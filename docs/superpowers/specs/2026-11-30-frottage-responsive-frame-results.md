@@ -148,9 +148,10 @@ Fixed in the walker: a transformed element's own size comes from its used width 
 
 | | Before | After |
 |---|---|---|
-| Layers in the Responsive frame | 743 | 681 |
-| Shared by every breakpoint | 242 of 383 (63%) | 264 of 383 (69%) |
-| Texts kept per breakpoint | 25 | 0 |
+| Layers in the Responsive frame | 743 | 686 |
+| Shared by every breakpoint | 242 of 383 (63%) | 262 of 383 (68%) |
+| Texts kept per breakpoint | 25 | 0 at the top (centred texts that move stay per breakpoint) |
+| Texts left without their text style | — | 1 |
 
 **Known limit, measured:** a shared text's width is each breakpoint's captured width. Inter, which Figma uses for the page's dmSans, sets wider. On Mainline's 45 wrapped texts in the device frames, set at their captured width in Figma, 11 break onto one more line than the page had, 33 keep their line count and one needs fewer. The device frames widen such texts; the Responsive frame does not, by the owner's call. The plugin counts each such text in "Text blocks that changed size", and the per-mode check names a top section that grows by more than 2 px. A later fix could widen in the build mode and write the widened widths back as the variable's values.
 
