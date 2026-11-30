@@ -450,7 +450,11 @@
         "semantic": {
          "tag": "a",
          "href": "http://localhost:4173/dashboard.html",
-         "className": "active"
+         "className": "active",
+         "a11y": {
+          "focusable": true,
+          "pointer": true
+         }
         },
         "kind": "element",
         "style": {
@@ -584,7 +588,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "a",
-         "href": "http://localhost:4173/dashboard.html"
+         "href": "http://localhost:4173/dashboard.html",
+         "a11y": {
+          "focusable": true,
+          "pointer": true
+         }
         },
         "kind": "element",
         "style": {
@@ -717,7 +725,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "a",
-         "href": "http://localhost:4173/dashboard.html"
+         "href": "http://localhost:4173/dashboard.html",
+         "a11y": {
+          "focusable": true,
+          "pointer": true
+         }
         },
         "kind": "element",
         "style": {
@@ -850,7 +862,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "a",
-         "href": "http://localhost:4173/dashboard.html"
+         "href": "http://localhost:4173/dashboard.html",
+         "a11y": {
+          "focusable": true,
+          "pointer": true
+         }
         },
         "kind": "element",
         "style": {
@@ -983,7 +999,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "a",
-         "href": "http://localhost:4173/dashboard.html"
+         "href": "http://localhost:4173/dashboard.html",
+         "a11y": {
+          "focusable": true,
+          "pointer": true
+         }
         },
         "kind": "element",
         "style": {

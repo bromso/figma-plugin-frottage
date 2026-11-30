@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Accessibility facts</title>
+    <style>
+      body { font: 16px sans-serif; margin: 0; }
+      .card { cursor: pointer; padding: 16px; background: #eef; width: 240px; }
+      button, input { margin: 8px; }
+    </style>
+  </head>
+  <body>
+    <button id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+    <button id="off" disabled>Off</button>
+    <label for="email">Email address</label>
+    <input id="email" type="email" required value="ada@example.com" />
+    <input id="agree" type="checkbox" checked />
+    <span id="lbl">Search the docs</span>
+    <div id="search" role="searchbox" tabindex="0" aria-labelledby="lbl" style="width: 200px; height: 24px; border: 1px solid #888"></div>
+    <div id="card" class="card"><a id="inner" href="/a11y.html">Read more</a></div>
+    <label>Message <textarea id="msg">SECRET-DEFAULT-TEXT</textarea></label>
+    <label>Country <select id="country"><option>Sweden</option><option selected>Norway</option></select></label>
+    <div id="hint">Hint <textarea>SECRET-HINT</textarea></div>
+    <button id="described" aria-describedby="hint">Send</button>
+    <img id="deco" alt="" src="assets/dot.gif" width="40" height="20" />
+  </body>
+</html>

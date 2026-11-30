@@ -7,6 +7,7 @@ import type {
   TextNode,
   TokenRefs,
 } from "@repo/capture-schema";
+import { a11yOf } from "./a11y";
 import { readBreakpoints } from "./breakpoints";
 import type { Rgba } from "./color";
 import { readComponents } from "./component";
@@ -211,6 +212,19 @@ function publicText(node: Node): string {
   if (node.nodeType === 3) return insideEditable(node) ? "" : (node.nodeValue ?? "");
   if (node.nodeType !== 1 || isPrivate(node as Element)) return "";
   return Array.from(node.childNodes, publicText).join("");
+}
+
+/**
+ * Text that names or describes something, as a label does: the public text, without what form
+ * controls hold, since a `<textarea>`'s text is its value and a `<select>`'s options aren't its
+ * name.
+ */
+function labelText(node: Node): string {
+  if (node.nodeType === 3) return publicText(node);
+  if (node.nodeType !== 1 || isPrivate(node as Element)) return "";
+  const tag = (node as Element).localName;
+  if (tag === "textarea" || tag === "select" || tag === "input") return "";
+  return Array.from(node.childNodes, labelText).join("");
 }
 
 export function captureDocument(doc: Document, env: CaptureEnv): Capture {
@@ -1049,6 +1063,15 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     if (className) semantic.className = className;
     const idName = idToken(el);
     if (idName) semantic.id = idName;
+    // Across a shadow root the parent is its host, where the cursor would come from.
+    const parent =
+      el.parentElement ?? ((el.getRootNode() as Partial<ShadowRoot>).host as Element | undefined);
+    const a11y = a11yOf(el, {
+      text: labelText,
+      cursor: cs(el).cursor,
+      parentCursor: parent ? cs(parent).cursor : "auto",
+    });
+    if (a11y) semantic.a11y = a11y;
     return semantic;
   }
 
@@ -1262,7 +1285,12 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       semantic.headingLevel ||
       semantic.landmark ||
       semantic.href ||
-      semantic.alt
+      semantic.alt ||
+      // A wrapper that takes focus, names something or has a state is a control, not a wrapper.
+      semantic.a11y?.focusable ||
+      semantic.a11y?.states ||
+      semantic.a11y?.labelledBy ||
+      semantic.a11y?.tabIndex !== undefined
     ) {
       return null;
     }
