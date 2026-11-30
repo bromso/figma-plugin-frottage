@@ -1507,6 +1507,10 @@ describe("a device set", () => {
     devices?: { device: string; breakpoint: string | null; w: number }[];
     /** Cancels after this many devices have begun, before that one ends. */
     cancelAt?: number;
+    /** Per device, the site page it is of. */
+    pages?: { index: number; name: string }[];
+    /** Devices that begin but never end, as a frame whose import failed. */
+    failing?: number[];
   };
   async function importDevices(f: ReturnType<typeof fakeFigma>, run_: Run = {}) {
     const plan = run_.plan ?? layers;
@@ -1518,11 +1522,13 @@ describe("a device set", () => {
       placement: run_.placement ?? "current-page",
     });
     for (const [index, d] of (run_.devices ?? DEVICES).entries()) {
+      const onPage = run_.pages?.[index];
       await a.begin({
         ...meta,
-        name: TITLE,
+        name: onPage?.name ?? TITLE,
         version: { index, label: d.device },
         device: { mode: d.device, breakpoint: d.breakpoint },
+        ...(onPage ? { page: onPage } : {}),
       });
       await a.importTokens(
         { textStyles: [], colors: [], collection: "example.com", layers: plan },
@@ -1536,6 +1542,7 @@ describe("a device set", () => {
         await a.cancel();
         return { a, r: null };
       }
+      if (run_.failing?.includes(index)) continue;
       await a.end();
     }
     return { a, r: await a.endSet() };
@@ -1577,6 +1584,64 @@ describe("a device set", () => {
     expect(section.height).toBeGreaterThanOrEqual(last.y + last.height);
     expect(f.page.selection).toEqual([section]);
     expect(f.pages).toHaveLength(1);
+  });
+
+  describe("a site's pages", () => {
+    const SITE_DEVICES = [DEVICES[0], DEVICES[2], DEVICES[0], DEVICES[2]] as typeof DEVICES;
+    const HOME = { index: 0, name: "Home" };
+    const PRICING = { index: 1, name: "Pricing" };
+    const sections = (f: ReturnType<typeof fakeFigma>) =>
+      f.created.filter((n) => n.type === "SECTION" && !n.removed && n.parent === f.page);
+
+    test("each page gets a section of its own, side by side in the run's order", async () => {
+      const f = fakeFigma();
+      const { r } = await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+      });
+      const [home, pricing] = sections(f);
+      expect(sections(f).map((n) => n.name)).toEqual(["Home", "Pricing"]);
+      expect(home.children.map((n: FakeNode) => n.name)).toEqual([
+        "Home — Desktop",
+        "Home — Phone",
+      ]);
+      expect(pricing.children.map((n: FakeNode) => n.name)).toEqual([
+        "Pricing — Desktop",
+        "Pricing — Phone",
+      ]);
+      expect(pricing.x).toBe(home.x + home.width + 200);
+      expect(pricing.y).toBe(home.y);
+      expect(pricing.children[0].x).toBe(home.children[0].x);
+      const last = pricing.children[1];
+      expect(pricing.width).toBeGreaterThanOrEqual(last.x + last.width);
+      expect(r?.rootIds).toHaveLength(4);
+      expect(f.page.selection).toEqual([home, pricing]);
+      // Every section reads the set's Device and Breakpoint modes through its frames.
+      const device = collectionNamed(f, "Device");
+      expect(pricing.children[1].explicitModes[device.id]).toBe(modeIn(device, "Phone"));
+    });
+
+    test("a page whose frames all fail leaves no section; the others stay", async () => {
+      const f = fakeFigma();
+      const { r } = await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        failing: [0, 1],
+      });
+      expect(sections(f).map((n) => n.name)).toEqual(["Pricing"]);
+      expect(r?.rootIds).toHaveLength(2);
+    });
+
+    test("cancel on a later page takes back every section", async () => {
+      const f = fakeFigma();
+      await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        cancelAt: 3,
+      });
+      expect(sections(f)).toEqual([]);
+      expect(f.tokens.collections.size).toBe(0);
+    });
   });
 
   test("each frame takes its Device and Breakpoint modes; a Light section stays on Auto", async () => {

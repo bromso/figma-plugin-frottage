@@ -55,6 +55,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
      * and at `importEnd` it is compared with the page's top layers in each mode.
      */
     responsive?: { checks: ResponsiveCheck[] };
+    /** In a site, the page this frame is of; a new page opens a section of its own. */
+    page?: { index: number; name: string };
   }): void;
   importTokens(tokens: PlanTokens, options: ImportOptions): void;
   importModes(tokens: PlanVersionTokens, options: ImportOptions): { droppedVersions: number[] };

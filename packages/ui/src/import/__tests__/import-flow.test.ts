@@ -28,6 +28,7 @@ import {
   repeatedFile,
   setFile,
   setFileWithImage,
+  siteFile,
   versionFile,
 } from "./helpers";
 
@@ -1538,6 +1539,110 @@ describe("a device set", () => {
     await runImports(files, port, (s) => states.push(s), session, signal);
     return { port, states, review, last: states.at(-1) as ImportState };
   }
+
+  describe("a site", () => {
+    const PAGES = [
+      { path: "/", title: "Home" },
+      { path: "/pricing", title: "Pricing" },
+    ];
+
+    test("imports as one device set, each frame with its page, in the run's order", async () => {
+      // Pricing's captures first in the file: the run's list orders the pages.
+      const pages = PAGES.map((p) => ({ url: `https://example.com${p.path}` }));
+      const file = siteFile([...PAGES].reverse(), (capture, page) => {
+        capture.site = { pages, index: 1 - page };
+      });
+      const { port, last, review } = await runDevices([file]);
+      expect(last.step).toBe("done");
+      expect(port.log.filter((l) => l.startsWith("beginDeviceSet"))).toHaveLength(1);
+      expect(port.deviceSetMeta?.name).toBe("example.com");
+      expect(port.begins.map((b) => [b.page?.index, b.page?.name, b.version?.label])).toEqual([
+        [0, "Home", "Laptop"],
+        [0, "Home", "Phone"],
+        [1, "Pricing", "Laptop"],
+        [1, "Pricing", "Phone"],
+      ]);
+      expect(review?.contents?.pages).toEqual([
+        { name: "Home", path: "/", on: true },
+        { name: "Pricing", path: "/pricing", on: true },
+      ]);
+      if (last.step !== "done") throw new Error("not done");
+      expect(last.sets).toHaveLength(1);
+      expect(last.sets[0]?.name).toBe("example.com");
+      expect(last.sets[0]?.notes).toContain("Pages: Home, Pricing");
+    });
+
+    test("each page gets its Responsive frame after its device frames", async () => {
+      const stamp = (node: { id: string; key?: string; children?: unknown[] }) => {
+        node.key = node.id;
+        for (const child of (node.children ?? []) as (typeof node)[]) stamp(child);
+      };
+      const file = siteFile(PAGES, (capture, page) => {
+        stamp(capture.root as unknown as Parameters<typeof stamp>[0]);
+        capture.keys = { document: `doc${page}` };
+      });
+      const { port, last } = await runDevices([file]);
+      expect(port.begins.map((b) => [b.page?.index, b.version?.label])).toEqual([
+        [0, "Laptop"],
+        [0, "Phone"],
+        [0, "Responsive"],
+        [1, "Laptop"],
+        [1, "Phone"],
+        [1, "Responsive"],
+      ]);
+      if (last.step !== "done") throw new Error("not done");
+      expect(last.versions).toHaveLength(6);
+    });
+
+    test("an unticked page makes no frames", async () => {
+      const { port } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
+        ...d,
+        contents: d.contents && { ...d.contents, pages: [true, false] },
+      }));
+      expect(port.begins.every((b) => b.page?.index === 0)).toBe(true);
+      expect(port.begins.length).toBeGreaterThan(0);
+    });
+
+    test("a site captured at one size still lists its pages", async () => {
+      const file = siteFile(PAGES, (capture) => {
+        if (capture.version?.device?.id === "phone") capture.site = undefined;
+      });
+      // Keep only the Laptop captures: drop the Phones, which lost their site.
+      const { packFrottageSet, unpackFrottageSet } = await import("@repo/capture-schema");
+      const { captures } = unpackFrottageSet(new Uint8Array(await file.arrayBuffer()));
+      const laptops = captures.filter((c) => c.site !== undefined);
+      const one = new File([packFrottageSet(laptops, new Map()) as BlobPart], "one.frottage");
+      const { review, port } = await runDevices([one]);
+      expect(review?.contents?.pages?.map((p) => p.name)).toEqual(["Home", "Pricing"]);
+      expect(port.begins.map((b) => b.page?.index)).toEqual([0, 1]);
+    });
+
+    test("progress counts only the ticked pages' frames", async () => {
+      const { states } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
+        ...d,
+        contents: d.contents && { ...d.contents, pages: [true, false] },
+      }));
+      const totals = states.flatMap((s) => (s.step === "working" ? [s.file.total] : []));
+      expect(totals.at(-1)).toBe(2);
+    });
+
+    test("an unticked device is left out on every page", async () => {
+      const { port } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
+        ...d,
+        contents: d.contents && { ...d.contents, devices: [true, false] },
+      }));
+      expect(port.begins.map((b) => b.version?.label)).toEqual(["Laptop", "Laptop"]);
+    });
+
+    test("pages without a run's list import page by page, as before", async () => {
+      const file = siteFile(PAGES, (capture) => {
+        delete capture.site;
+      });
+      const { port } = await runDevices([file]);
+      expect(port.log.filter((l) => l.startsWith("beginDeviceSet"))).toHaveLength(2);
+      expect(port.begins.some((b) => b.page !== undefined)).toBe(false);
+    });
+  });
 
   test("a page's named components reach the merge, so every frame shares them", async () => {
     const file = deviceSetFile({

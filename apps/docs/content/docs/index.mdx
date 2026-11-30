@@ -88,7 +88,13 @@ Capture takes every ticked page at every ticked size, including the extra breakp
 
 A page that fails to load, moves to another site or lands on a page already captured is left out: `/pricing couldn't be loaded, so it was left out.` A page that isn't HTML, such as a feed, is left out too: `/feed isn't a web page, so it was left out.` A page whose capture fails is left out whole, `/pricing couldn't be captured, so it was left out.`, and the run goes on. When a page doesn't fit in the file, it and the pages after it are left out and named, and the pages already captured are saved. Cancelling keeps the pages that finished. The tab returns to the page it started on. A run asked again from the popup on another page stops before capturing, because its first page must be the tab's page.
 
-In the plugin today, each page of the file imports as its own Section, as separate files of each page would.
+In the plugin, a file of several pages imports as one site. "What's in this file" lists the pages, all ticked, under `Pages`; the device and breakpoint ticks apply to every page. One import makes, on one Figma page:
+
+- one Section per page, in the order the popup listed them, side by side, named after each page's title, each with its device frames and its Responsive frame;
+- the components below all of them, made once for the whole site: a Button on Home and on Pricing is one component, and both pages hold its instances;
+- one set of collections: the variables and text styles are merged across every page.
+
+The report names the pages (`Pages: Home, Pricing`); lines about a later page's Responsive frame start with its path. The contents line under the ticks counts the first page's components. A file from an older build, without the run's page list, imports page by page as before.
 
 ## Good to know
 

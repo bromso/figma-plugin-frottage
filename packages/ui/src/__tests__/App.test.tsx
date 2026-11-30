@@ -14,6 +14,7 @@ import {
   languageSetFile,
   repeatedFile,
   setFile,
+  siteFile,
   themedFile,
   versionFile,
 } from "../import/__tests__/helpers";
@@ -919,5 +920,38 @@ describe("App (languages in what's in this file)", () => {
       })
     );
     expect(screen.queryByRole("group", { name: "Languages" })).toBeNull();
+  });
+});
+
+describe("App (a site's pages in what's in this file)", () => {
+  const PAGES = [
+    { path: "/", title: "Home" },
+    { path: "/pricing", title: "Pricing" },
+  ];
+  async function chosen(file: File) {
+    const user = userEvent.setup();
+    const port = fakePort();
+    render(<App port={port} />);
+    await user.upload(screen.getByLabelText("Choose .frottage files"), file);
+    await screen.findByText("What's in this file");
+    return { user, port };
+  }
+
+  it("lists the pages ticked, and an unticked page makes no frames", async () => {
+    const { user, port } = await chosen(siteFile(PAGES));
+    expect(screen.getByRole("group", { name: "Pages" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Home /" })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "Pricing /pricing" }));
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    await screen.findByText("Import complete");
+    expect(port.begins.every((b) => b.page?.index === 0)).toBe(true);
+  });
+
+  it("with no page ticked the import can't start", async () => {
+    const { user } = await chosen(siteFile(PAGES));
+    await user.click(screen.getByRole("checkbox", { name: "Home /" }));
+    await user.click(screen.getByRole("checkbox", { name: "Pricing /pricing" }));
+    expect(screen.getByText("Tick at least one page.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
   });
 });

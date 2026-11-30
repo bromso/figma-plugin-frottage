@@ -9,6 +9,8 @@ export type ContentsChoice = {
   placement: Placement;
   themes: ThemeChoice;
   languages: boolean[];
+  /** A site's pages, a tick each; empty for one page. */
+  pages: boolean[];
 };
 
 function TickRow({
@@ -73,6 +75,24 @@ export function ContentsSection({
       <p className="flex h-6 items-center font-semibold text-figma-text-secondary">
         What's in this file
       </p>
+      {contents.pages && contents.pages.length > 1 && (
+        <fieldset aria-label="Pages" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+          <p className="flex h-6 items-center text-figma-text-secondary">Pages</p>
+          {contents.pages.map((page, i) => (
+            <TickRow
+              key={page.path}
+              label={page.name === page.path ? page.path : `${page.name} ${page.path}`}
+              checked={choice.pages[i] ?? true}
+              onChange={(on) => onChange({ ...choice, pages: tick(choice.pages, i, on) })}
+            />
+          ))}
+          {!choice.pages.some(Boolean) && (
+            <p id="pages-hint" className="text-figma-text-danger">
+              Tick at least one page.
+            </p>
+          )}
+        </fieldset>
+      )}
       {contents.devices.length > 0 && (
         <fieldset aria-label="Devices" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Devices</p>

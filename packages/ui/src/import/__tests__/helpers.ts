@@ -551,3 +551,37 @@ export function addVariantButtons(capture: Capture): void {
     root.children.push(button);
   });
 }
+
+/**
+ * A File of a run over several pages of one site: each page on a Laptop and a Phone, every
+ * capture recording the run's pages and which one it is.
+ */
+export function siteFile(
+  pages: { path: string; title: string }[],
+  edit?: (capture: Capture, page: number) => void
+): File {
+  const list = pages.map((p) => ({ url: `https://example.com${p.path}` }));
+  const captures = pages.flatMap((p, index) =>
+    (
+      [
+        ["Laptop", 1512],
+        ["Phone", 390],
+      ] as const
+    ).map(([name, width]) => {
+      const capture = captureWithTexts(1);
+      capture.source.url = `https://example.com${p.path}`;
+      capture.source.title = p.title;
+      capture.source.viewport = { w: width, h: 800 };
+      capture.breakpoints = { widths: [640], unreadable: 0 };
+      capture.version = {
+        label: name,
+        kind: "viewport",
+        device: { id: name.toLowerCase(), name, height: 800 },
+      };
+      capture.site = { pages: list, index };
+      edit?.(capture, index);
+      return capture;
+    })
+  );
+  return new File([packFrottageSet(captures, new Map()) as BlobPart], "site.frottage");
+}
