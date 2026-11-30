@@ -25,7 +25,7 @@ import {
   stripTokens,
 } from "@repo/figma-mapper";
 import { messageForError } from "./messages";
-import { groupVersions, isExtra, type LoadedFile, type VersionSet } from "./versions";
+import { groupVersions, isExtra, type LoadedFile, siteOrder, type VersionSet } from "./versions";
 
 export { messageForError };
 
@@ -139,6 +139,8 @@ export type ReviewLanguage = { code: string; name: string; on: boolean; current:
  */
 export type ReviewContents = {
   devices: { name: string; width: number; on: boolean }[];
+  /** A site's pages, in the run's order, all ticked; the device ticks apply to every page. */
+  pages?: { name: string; path: string; on: boolean }[];
   extras: { breakpoint: string; width: number; on: boolean }[];
   themes: ReviewThemes;
   /** The current language first; none unless the file holds two or more. */
@@ -218,6 +220,8 @@ export type ImportPort = {
     components?: { keys: string[]; device: DeviceModes };
     /** This frame is the set's responsive one, checked against the page in each mode. */
     responsive?: { checks: ResponsiveCheck[] };
+    /** In a site, the page this frame is of; a new page opens a section of its own. */
+    page?: { index: number; name: string };
   }): Promise<void>;
   tokens(tokens: PlanTokens, options: ImportOptions): Promise<void>;
   /** A set's tokens. Gives the versions that got no mode, which must lose their tokens. */
@@ -296,6 +300,8 @@ export type ReviewDecision = {
     themes?: ThemeChoice;
     /** The codes of the languages to import; the current one is imported regardless. */
     languages?: string[];
+    /** A site's pages to import, a tick per page of the review's. */
+    pages?: boolean[];
   };
 };
 
@@ -388,6 +394,17 @@ async function verifyAssets(assets: Map<string, Uint8Array>): Promise<void> {
 export const MAX_FILES = 8;
 /** Captures in one drop, over all its files. */
 export const MAX_CAPTURES = 16;
+/** The most pages a site's file holds, each with up to `MAX_CAPTURES` captures. */
+export const MAX_SITE_PAGES = 10;
+
+/** An address's path, for listing a site's pages. */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
 export const MAX_TOTAL_BYTES = 600 * 1024 * 1024;
 
 /** Shared by the screen's partial and all-failed reports. */
@@ -445,6 +462,8 @@ export type PreparedVersion = {
   components?: { keys: string[]; device: DeviceModes };
   /** The set's responsive frame: what the sandbox checks it against. */
   responsive?: { checks: ResponsiveCheck[] };
+  /** In a site, the page this frame is of. */
+  page?: { index: number; name: string };
 };
 
 type VersionContext = {
@@ -514,7 +533,7 @@ export async function importVersion(
   ctx: VersionContext
 ): Promise<VersionReport | null> {
   const { port, onState, signal, file } = ctx;
-  const { plan, assets, version, setIndex, device, components, responsive } = prepared;
+  const { plan, assets, version, setIndex, device, components, responsive, page } = prepared;
   const inSet = setIndex !== undefined;
   const before = ctx.progress?.done ?? 0;
   let begun = false;
@@ -539,6 +558,7 @@ export async function importVersion(
       ...(device ? { device } : {}),
       ...(components ? { components } : {}),
       ...(responsive ? { responsive } : {}),
+      ...(page ? { page } : {}),
     });
     // A Cancel pressed while begin ran waits for it to return, then undoes what it made.
     if (signal?.aborted) return await stop();
@@ -612,6 +632,8 @@ type SetMember = {
   device?: DeviceModes;
   /** The page's responsive frame, built last from every mode's layers. */
   responsive?: { checks: ResponsiveCheck[] };
+  /** In a site, the page the frame is of. */
+  page?: { index: number; name: string };
 };
 
 /** A device set's definitions every frame shares, which the first frame that imports brings. */
@@ -629,6 +651,8 @@ type SetSpec = {
   /** The frames share one theme, which the set reports once rather than each frame. */
   sharedTheme: boolean;
   shared?: SharedComponents;
+  /** The set's name in the report, when not its first page's title: a site's. */
+  name?: string;
 };
 
 /** The theme its frames share, reported once: their raw values summed, their notes joined. */
@@ -813,7 +837,9 @@ function devicesSpec(
   set: VersionSet,
   ctx: SetContext,
   placement: Placement,
-  leftOut: string[]
+  leftOut: string[],
+  /** A site: per version its page, the pages' names, and the site's name. */
+  site?: { pages: number[]; names: string[]; name: string }
 ): SetSpec {
   const { port, signal, options, plans, components } = ctx;
   const merge = mergeDevices(
@@ -825,7 +851,11 @@ function devicesSpec(
       })
     ),
     // Its mode switches by variables: without them its breakpoints would all show at once.
-    { leftOut, responsive: options.responsiveFrame && options.tokens }
+    {
+      leftOut,
+      responsive: options.responsiveFrame && options.tokens,
+      ...(site ? { pages: site.pages } : {}),
+    }
   );
   plans.length = 0;
   components.length = 0;
@@ -851,12 +881,43 @@ function devicesSpec(
         }
       : undefined;
   const { responsive } = merge;
+  const pageMeta = (page: number | undefined) =>
+    site && page !== undefined ? { page: { index: page, name: site.names[page] ?? "" } } : {};
   const frames: SetMember[] = merge.frames.map((frame) => ({
     version: set.versions[frame.index] as LoadedFile,
     plan: merge.plans[frame.index] as Plan,
     label: frame.device,
     device: { mode: frame.device, breakpoint: frame.breakpoint },
+    ...pageMeta(frame.page),
   }));
+  /** A site's members: each page's frames, then its responsive frame, page after page. */
+  const sitePages = (): SetMember[] =>
+    (site?.names ?? []).flatMap((_, page) => {
+      const own = merge.frames.filter((f) => f.page === page);
+      const made = merge.responsivePages?.[page];
+      const wide = own.reduce<(typeof own)[number] | undefined>(
+        (best, f) =>
+          !best ||
+          rootWidth(merge.plans[f.index] as Plan) > rootWidth(merge.plans[best.index] as Plan)
+            ? f
+            : best,
+        undefined
+      );
+      const members = frames.filter((m, at) => merge.frames[at]?.page === page);
+      return made && wide
+        ? [
+            ...members,
+            {
+              version: set.versions[wide.index] as LoadedFile,
+              plan: made.plan,
+              label: RESPONSIVE_LABEL,
+              device: { mode: "", breakpoint: made.breakpoint },
+              responsive: { checks: made.checks },
+              ...pageMeta(page),
+            },
+          ]
+        : members;
+    });
   // After the device frames, on the widest breakpoint and no Device mode: it holds layers of every
   // width, so its images are the whole set's.
   const responsiveMember: SetMember[] =
@@ -872,12 +933,13 @@ function devicesSpec(
         ]
       : [];
   return {
-    members: [...frames, ...responsiveMember],
+    members: site ? sitePages() : [...frames, ...responsiveMember],
     ...(shared ? { shared } : {}),
+    ...(site ? { name: site.name } : {}),
     async open() {
       const first = set.versions[0] as LoadedFile;
       await port.beginDeviceSet({
-        name: importName(first.capture.source),
+        name: site?.name ?? importName(first.capture.source),
         layers,
         options,
         placement,
@@ -885,7 +947,7 @@ function devicesSpec(
       return signal?.aborted ? null : new Set();
     },
     notes(result, kept) {
-      const lines: string[] = [];
+      const lines: string[] = site ? [`Pages: ${site.names.join(", ")}`] : [];
       // The modes Figma made, not the ones planned: a mode limit can leave some out.
       const settled = result.layers?.modes ?? [];
       for (const kind of ["device", "breakpoint", "language"] as const) {
@@ -898,7 +960,9 @@ function devicesSpec(
       const dropped = [...new Set(result.layers?.modesDropped ?? [])];
       if (dropped.length > 0) lines.push(`Not created: ${dropped.join(", ")}.`);
       lines.push(...merge.report);
-      lines.push(...responsiveLines(kept.find((v) => v.responsive)?.responsive));
+      for (const made of kept.filter((v) => v.responsive)) {
+        lines.push(...responsiveLines(made.responsive));
+      }
       lines.push(...sharedLines(result.components));
       const plain = result.plainVersions?.length ?? 0;
       if (plain > 0) lines.push(plainFramesLine(plain));
@@ -976,6 +1040,7 @@ async function importSet(
             ...(member.device ? { device: member.device } : {}),
             ...(carry ? { components: { keys: carry.keys, device: carry.device } } : {}),
             ...(member.responsive ? { responsive: member.responsive } : {}),
+            ...(member.page ? { page: member.page } : {}),
           },
           { port, onState, signal, options, file, progress: { done, total } }
         );
@@ -1005,7 +1070,7 @@ async function importSet(
       versions: kept,
       cancelled: false,
       report: {
-        name: importName((set.versions[0] as LoadedFile).capture.source),
+        name: spec.name ?? importName((set.versions[0] as LoadedFile).capture.source),
         modes: result.modes,
         modesDropped: spec.modesOwnFrames ? result.modesDropped : 0,
         plainFrames,
@@ -1203,13 +1268,23 @@ export async function runImports(
       if (signal?.aborted) return onState({ step: "idle" });
     }
     if (light.length === 0) return finishWithError();
-    if (light.length > MAX_CAPTURES) return onState({ step: "error", message: TOO_MANY_CAPTURES });
+    // A site's file holds up to a page's captures for each of its pages.
+    if (light.length > MAX_CAPTURES * MAX_SITE_PAGES) {
+      return onState({ step: "error", message: TOO_MANY_CAPTURES });
+    }
     const single = light.length === 1;
     if (!single) for (const one of light) one.assets = new Map();
     // Progress counts versions from here on.
     counted = light.length;
 
-    const sets = groupVersions(light);
+    const grouped = groupVersions(light);
+    /** A run over several pages: its pages in the run's order, imported as one site. */
+    const site = siteOrder(grouped);
+    const sets = site ?? grouped;
+    const tooMany = site
+      ? sets.length > MAX_SITE_PAGES || sets.some((set) => set.versions.length > MAX_CAPTURES)
+      : light.length > MAX_CAPTURES;
+    if (tooMany) return onState({ step: "error", message: TOO_MANY_CAPTURES });
     const ordered = sets.flatMap((s) => s.versions);
     // Grouping may relabel (copy) a file, but its capture's source object stays the same.
     const sourceOf = (v: LoadedFile) =>
@@ -1251,7 +1326,8 @@ export async function runImports(
             previewParts,
             await readModeLimit(port),
             (v, themes) => mapCaptureParts(v.capture, available, { ...alone(options), themes }),
-            reviewed === firstDevices
+            reviewed === firstDevices,
+            site ?? undefined
           )
         : undefined;
 
@@ -1259,6 +1335,26 @@ export async function runImports(
     let deviceChoice: ReviewDecision["contents"];
     /** A set as it imports: without the captures the user unticked, of the set the review showed. */
     const keptOf = (whole: VersionSet): VersionSet => {
+      // A site's other pages keep the devices and breakpoints ticked for its first.
+      if (site && deviceChoice && firstDevices && whole !== firstDevices) {
+        const first = firstDevices.versions;
+        const own = first.filter((v) => !isExtra(v) && !otherLanguage(v, first));
+        const extras = first.filter(isExtra);
+        const onDevices = new Set(
+          own.filter((_, i) => deviceChoice?.devices[i] !== false).map(deviceOf)
+        );
+        const onExtras = new Set(
+          extras
+            .filter((_, i) => deviceChoice?.extras[i] !== false)
+            .map((v) => v.capture.version?.breakpoint)
+        );
+        return {
+          ...whole,
+          versions: whole.versions.filter((v) =>
+            isExtra(v) ? onExtras.has(v.capture.version?.breakpoint) : onDevices.has(deviceOf(v))
+          ),
+        };
+      }
       const choice = whole === firstDevices ? deviceChoice : undefined;
       return choice
         ? {
@@ -1344,8 +1440,50 @@ export async function runImports(
     };
     const placement = deviceChoice?.placement ?? "new-page";
     countFrames();
+    if (site) {
+      const pages = sets
+        .filter((_, p) => deviceChoice?.pages?.[p] !== false)
+        .map((whole) => ({ whole, kept: keptOf(whole) }))
+        .filter(({ kept }) => kept.versions.some((v) => !isExtra(v)));
+      const versionsOf = pages.flatMap(({ kept }) => kept.versions);
+      if (versionsOf.length > 0) {
+        const chosen = deviceChoice?.themes;
+        const planOptions = chosen ? { ...alone(options), themes: chosen } : alone(options);
+        const made = versionsOf.map((v) =>
+          mapCaptureParts(v.capture, available, planOptions, overrides)
+        );
+        const whole: VersionSet = { url: pages[0]?.kept.url ?? "", versions: versionsOf };
+        onState(working(1, versionsOf[0]?.name ?? ""));
+        const ctx: SetContext = {
+          port,
+          onState,
+          signal,
+          options,
+          plans: made.map((m) => m.plan),
+          components: made.map((m) => m.components),
+          firstFile: 1,
+          totalFiles: counted,
+          assetsOf,
+          fail,
+          unit,
+        };
+        const leftOut = [...new Set(pages.flatMap(({ whole: w, kept }) => leftOutOf(w, kept)))];
+        const outcome = await importSet(whole, ctx, () =>
+          devicesSpec(whole, ctx, placement, leftOut, {
+            pages: pages.flatMap(({ kept }, p) => kept.versions.map(() => p)),
+            names: pages.map(({ kept }) =>
+              importName((kept.versions[0] as LoadedFile).capture.source)
+            ),
+            name: hostname || importName((versionsOf[0] as LoadedFile).capture.source),
+          })
+        );
+        if (outcome.cancelled) return cancelled();
+        versions.push(...outcome.versions);
+        if (outcome.report) reports.push(outcome.report);
+      }
+    }
     let index = 0;
-    for (const whole of sets) {
+    for (const whole of site ? [] : sets) {
       const devices = isDeviceSet(whole);
       const set = keptOf(whole);
       const firstFile = index + 1;
@@ -1464,7 +1602,9 @@ async function reviewContents(
   parts: ReadonlyMap<LoadedFile, Parts>,
   limit: number | null,
   replan: (v: LoadedFile, themes: ThemeChoice) => Parts,
-  deviceSet: boolean
+  deviceSet: boolean,
+  /** A site's pages, in the run's order: the review lists them, and `set` is the first. */
+  site?: VersionSet[]
 ): Promise<ReviewContents> {
   await yieldToPaint();
   // The width a capture was laid out at, as the merge places it; a device without device data
@@ -1529,6 +1669,14 @@ async function reviewContents(
     })),
     themes: shown,
     languages: deviceSet ? languagesOf(set.versions) : [],
+    ...(site
+      ? {
+          pages: site.map((page) => {
+            const source = (page.versions[0] as LoadedFile).capture.source;
+            return { name: importName(source), path: pathOf(source.url), on: true };
+          }),
+        }
+      : {}),
     placement: "new-page",
     ...summarize(
       devices.map(() => true),
@@ -1566,6 +1714,7 @@ function sanitizeContents(raw: ReviewDecision["contents"]): ReviewDecision["cont
   return {
     devices: ticks(raw.devices),
     extras: ticks(raw.extras),
+    ...(Array.isArray(raw.pages) ? { pages: ticks(raw.pages) } : {}),
     placement: raw.placement === "current-page" ? "current-page" : "new-page",
     ...(raw.themes
       ? { themes: { light: raw.themes.light !== false, dark: raw.themes.dark !== false } }

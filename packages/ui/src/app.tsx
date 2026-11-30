@@ -293,6 +293,7 @@ function Review({
             dark: contents.themes.dark?.on ?? false,
           },
           languages: contents.languages.map((l) => l.on),
+          pages: contents.pages?.map((p) => p.on) ?? [],
         }
       : null
   );
@@ -342,6 +343,7 @@ function Review({
   const noDevice = picked !== null && picked.devices.length > 0 && !picked.devices.some(Boolean);
   // A file's themes need one ticked; a file with no choice to make has no themes to tick.
   const noTheme = picked !== null && !picked.themes.light && !picked.themes.dark;
+  const noPage = picked !== null && picked.pages.length > 0 && !picked.pages.some(Boolean);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <SectionTitle ref={headingRef} tabIndex={-1} className="outline-none">
@@ -383,8 +385,8 @@ function Review({
           Cancel
         </Button>
         <Button
-          disabled={noDevice || noTheme}
-          aria-describedby={noTheme ? "themes-hint" : undefined}
+          disabled={noDevice || noTheme || noPage}
+          aria-describedby={noTheme ? "themes-hint" : noPage ? "pages-hint" : undefined}
           onClick={() =>
             onDecide({
               options,
@@ -401,6 +403,7 @@ function Review({
                       placement: picked.placement,
                       ...(themesChanged ? { themes: picked.themes } : {}),
                       ...(languagesChanged ? { languages } : {}),
+                      ...(picked.pages.length > 0 ? { pages: picked.pages } : {}),
                     },
                   }
                 : {}),

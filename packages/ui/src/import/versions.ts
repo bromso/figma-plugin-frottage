@@ -78,3 +78,15 @@ export function groupVersions(files: LoadedFile[]): VersionSet[] {
   for (const set of sets.values()) set.versions.sort(compareVersions);
   return [...sets.values()];
 }
+
+/**
+ * A run over several pages of one site, as its sets in the run's order: by the page each capture
+ * says it is. Null when the file isn't one: fewer than two sets, or a set whose captures don't
+ * record the run's pages.
+ */
+export function siteOrder(sets: VersionSet[]): VersionSet[] | null {
+  if (sets.length < 2) return null;
+  const indexOf = (set: VersionSet) => set.versions[0]?.capture.site?.index;
+  if (sets.some((set) => set.versions.some((v) => v.capture.site === undefined))) return null;
+  return [...sets].sort((a, b) => (indexOf(a) ?? 0) - (indexOf(b) ?? 0));
+}
