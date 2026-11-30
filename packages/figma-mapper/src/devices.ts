@@ -1365,13 +1365,15 @@ function finishResponsive(draft: ResponsiveDraft, plans: LayerPlan[]): DeviceMer
   const fonts = new Map(sources.flatMap((p) => p.fonts.map((f) => [`${f.family}\0${f.style}`, f])));
   const first = sources[0] as LayerPlan;
   const count = (kind: PlanOp["op"]) => ops.filter((op) => op.op === kind).length;
+  // Its layers are the device frames' over again, so what they left unbound is counted there.
+  const { raw: _counted, ...report } = first.report;
   const plan: LayerPlan = {
     ...first,
     ops,
     fonts: [...fonts.values()],
     assetHashes: [...new Set(sources.flatMap((p) => p.assetHashes))],
     report: {
-      ...first.report,
+      ...report,
       nodes: ops.length,
       texts: count("text"),
       images: count("image"),

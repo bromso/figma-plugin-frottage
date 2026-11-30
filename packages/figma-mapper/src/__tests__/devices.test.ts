@@ -1583,6 +1583,9 @@ describe("components across devices", () => {
         values: [true, false],
       });
       expect(made?.plan.ops.some((o) => o.nodeKey !== undefined)).toBe(false);
+      // Its layers are the devices' own again: counted there, not twice.
+      expect(merge.plans[0]?.report.raw).toBeDefined();
+      expect(made?.plan.report.raw).toBeUndefined();
       expect(made?.checks.map((c) => c.mode)).toEqual(["min 1400", "base"]);
       expect(merge.report).toContain(
         "Responsive frame: 1 of 5 layers shared across 2 breakpoints."

@@ -44,6 +44,21 @@ Almost nothing is shared, as this stage's rule gives: `Main` has a fixed size th
 - A real import in Figma. The checks the owner's import should show: a frame named `… — Responsive` after the devices; switching its Breakpoint mode changes its width and which `Main · <mode>` shows; component instances inside take the mode's sizes; the report's `Responsive frame:` lines.
 - A capture with the real extension, which is what gives the file its keys.
 
+## The owner's import (2026-11-30, a new capture with the extension, Desktop Bridge)
+
+A real capture carried keys, and the import made the frame: 2,871 layers, 88 instances, `Responsive frame: 2 of 382 layers shared across 6 breakpoints.`, and no line from the per-mode check.
+
+Checked in the file by switching the frame through all six modes:
+
+- In `base`, `md` and `min 1400` the frame's size and its top layers' places and sizes equal the Phone, Tablet and Laptop frames exactly (390 × 9523, 834 × 6890, 1512 × 7408).
+- In `sm`, `lg` and `xl` it shows the extra captures' layouts at 640, 1024 and 1280 px.
+- Instances carry no modes of their own and follow the frame: the carousel arrows' icon is 32 px in `min 1400` and 24 px in `md` and `base`, the carousel picture 328 and 288 px.
+
+Two report faults found there and fixed:
+
+- `7 styles or variables could not be made or applied`: the seven `show/…` booleans. Figma throws on setting scopes on a boolean variable (`Invalid scope for this variable type`); they were made and bound all the same. Booleans now get no scopes.
+- `Raw values left unbound` counted the Laptop's twice, once for the responsive frame. The frame's report no longer carries them.
+
 ## Found by an independent review and fixed
 
 - **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.

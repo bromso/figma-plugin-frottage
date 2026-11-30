@@ -582,7 +582,8 @@ export function createLayerSet(api: PluginAPI) {
         throw e;
       }
       try {
-        variable.scopes = token.scopes as VariableScope[];
+        // Measured in Figma: a boolean variable takes no scopes, and setting any throws.
+        if (token.type !== "BOOLEAN") variable.scopes = token.scopes as VariableScope[];
       } catch {
         // It still binds, in every field.
         failures++;

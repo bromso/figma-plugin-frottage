@@ -2764,20 +2764,22 @@ describe("a device set", () => {
       );
       await a.applyBatch(ops);
       const r = await a.end();
-      await a.endSet();
+      const set = await a.endSet();
       const [frameNode] = sectionOf(f).children as [FakeNode];
       const breakpoint = collectionNamed(f, "Breakpoint");
       const on = (mode: string) => {
         frameNode.explicitModes[breakpoint.id] = modeIn(breakpoint, mode);
       };
-      return { f, r, frameNode, breakpoint, on };
+      return { f, r, set, frameNode, breakpoint, on };
     }
 
     test("is named Responsive, ends on the widest mode, and shows each layer in its own", async () => {
-      const { r, frameNode, breakpoint, on, f } = await importResponsive(page(), [
+      const { r, set, frameNode, breakpoint, on, f } = await importResponsive(page(), [
         { mode: "lg", sections: [main(50)] },
         { mode: "base", sections: [main(50)] },
       ]);
+      // Measured in Figma: a boolean variable takes no scopes, and setting any throws.
+      expect(set.tokenFailures).toBe(0);
       expect(frameNode.name).toBe(`${TITLE} — Responsive`);
       expect(r.failedOps).toBe(0);
       expect(r.responsive).toEqual({ off: [], unchecked: [], bindFailures: 0 });
