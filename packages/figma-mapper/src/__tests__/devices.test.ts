@@ -1624,7 +1624,7 @@ describe("components across devices", () => {
         )
       );
 
-    test("an extra capture changes nothing the device frames have: no variable, no line, no main", () => {
+    test("the responsive frame changes nothing the device frames have: no variable, no line, no main", () => {
       const devices = () => [
         withKeys(on("Laptop", iconButtons("l", 32))),
         withKeys(on("Phone", iconButtons("p", 32))),
@@ -1645,6 +1645,111 @@ describe("components across devices", () => {
       expect(added.every((v) => v.name === "breakpoint/width" || v.name.startsWith("show/"))).toBe(
         true
       );
+    });
+
+    const builtIn = (merge: ReturnType<typeof mergeDevices>, mode: string) =>
+      (merge.responsive?.plan.ops ?? []).filter((o) => o.buildMode === mode || o.keepLayout);
+    const instancesIn = (merge: ReturnType<typeof mergeDevices>, mode: string) =>
+      builtIn(merge, mode).filter((o) => o.op === "instance").length;
+    const withExtra = (extraButtons: CaptureNode[], deviceButtons = () => pair("l")) => {
+      const devices = () => [
+        withKeys(on("Laptop", deviceButtons())),
+        withKeys(
+          on(
+            "Phone",
+            deviceButtons().map((b) => ({ ...b }))
+          )
+        ),
+      ];
+      const off = mergeDevices([...devices(), extraOf(extraButtons)]);
+      const onIt = mergeDevices([...devices(), extraOf(extraButtons)], { responsive: true });
+      return { off, onIt };
+    };
+
+    test("an extra capture's buttons that are the devices' Button are instances in its mode too", () => {
+      const { off, onIt } = withExtra(pair("l"));
+      // Every mode shows the same four instances: nothing is kept per breakpoint for them.
+      const buttons = (onIt.responsive?.plan.ops ?? []).filter((o) => o.op === "instance");
+      expect(buttons).toHaveLength(4);
+      expect(buttons.every((o) => o.visibleKey === undefined)).toBe(true);
+      expect(onIt.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
+      // And the device frames are what they are without the frame.
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+    });
+
+    test("an extra capture gives a size variable its own breakpoint's value, and its buttons are instances", () => {
+      const devices = () => [
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 24))),
+      ];
+      const NAME = "size/button/icon/size";
+      const without = mergeDevices(devices());
+      // No extra: the lg range has no capture, and no mode.
+      expect(modesOf(without.layers, "Breakpoint")).toEqual(["base", "min 1400"]);
+      const off = mergeDevices([...devices(), extraOf(iconButtons("x", 28))]);
+      const onIt = mergeDevices([...devices(), extraOf(iconButtons("x", 28))], {
+        responsive: true,
+      });
+      for (const merge of [off, onIt]) {
+        expect(modesOf(merge.layers, "Breakpoint")).toEqual(["base", "lg", "min 1400"]);
+        // What the page measured at lg, not the Laptop's 32.
+        expect(varOf(merge.layers, `spacing:lg/${NAME}`)?.values).toEqual([28]);
+        expect(varOf(merge.layers, `spacing:base/${NAME}`)?.values).toEqual([24]);
+        expect(varOf(merge.layers, `spacing:min 1400/${NAME}`)?.values).toEqual([32]);
+      }
+      // The same with the responsive frame and without: the extra's say does not hang on it.
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const inLg = (onIt.responsive?.plan.ops ?? []).filter(
+        (o) => o.op === "instance" && (o.buildMode === "lg" || o.keepLayout)
+      );
+      expect(inLg).toHaveLength(2);
+      expect(onIt.responsive?.plan.ops.some((o) => o.op === "svg")).toBe(false);
+    });
+
+    test("a size that differs only in an extra's breakpoint gets a variable, and its buttons are instances", () => {
+      const { off, onIt } = withExtra(iconButtons("l", 24), () => iconButtons("l", 32));
+      const NAME = "size/button/icon/size";
+      for (const merge of [off, onIt]) {
+        // Every device has 32; only the page at lg has 24.
+        expect(varOf(merge.layers, `spacing:base/${NAME}`)?.values).toEqual([32]);
+        expect(varOf(merge.layers, `spacing:lg/${NAME}`)?.values).toEqual([24]);
+        expect(varOf(merge.layers, `spacing:min 1400/${NAME}`)?.values).toEqual([32]);
+        expect(merge.report).toContain("Button: 1 size follows the breakpoint.");
+        const icon = merge.components.find((o) => o.sizeKeys);
+        expect(icon?.sizeKeys).toEqual({ w: `theme:${NAME}`, h: `theme:${NAME}` });
+        // Each device frame's buttons are instances as before.
+        expect(merge.plans.slice(0, 2).map((p) => instancesOf(p).length)).toEqual([2, 2]);
+      }
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const all = onIt.responsive?.plan.ops ?? [];
+      expect(all.filter((o) => o.op === "instance")).toHaveLength(2);
+      expect(all.some((o) => o.op === "svg")).toBe(false);
+    });
+
+    test("without the extra the same devices bind no size", () => {
+      const merge = mergeDevices([
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 32))),
+      ]);
+      expect(merge.layers.variables.some((v) => v.name.includes("size/"))).toBe(false);
+      expect(merge.components.some((o) => o.sizeKeys)).toBe(false);
+    });
+
+    test("an extra's button with an icon the devices never show stays plain: the Button has no Icon to swap", () => {
+      const other = iconButtons("l", 32).map((b) => ({
+        ...b,
+        children: b.children.map((c) =>
+          c.kind === "svg" ? { ...c, markup: c.markup.replace("M1 1", "M9 9") } : c
+        ),
+      }));
+      const { off, onIt } = withExtra(other, () => iconButtons("l", 32));
+      const inLg = (onIt.responsive?.plan.ops ?? []).filter((o) => o.buildMode === "lg");
+      expect(inLg.some((o) => o.op === "instance")).toBe(false);
+      expect(onIt.components).toEqual(off.components);
+      expect(instancesIn(onIt, "min 1400")).toBeGreaterThan(0);
     });
 
     test("a mode whose buttons did not join is not left out: its keys are counted before components", () => {

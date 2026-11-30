@@ -1010,7 +1010,12 @@ function shareComponents(
   widths: number[],
   framed: boolean[],
   /** The merge's Breakpoint modes, where a main's fixed sizes may follow them. */
-  sizing?: Pick<SetMerge, "rangeAt" | "sizeRoom" | "bindSize"> & { modes: number }
+  sizing?: Pick<SetMerge, "rangeAt" | "sizeRoom" | "bindSize"> & { modes: number },
+  /**
+   * Entries that make no frame: an extra capture of a breakpoint. It gives the sizes the mains
+   * bind its own mode's value, and a responsive frame its page with instances all the same.
+   */
+  extras: boolean[] = []
 ): Shared {
   const tokensOf = (plans.find((_, i) => framed[i]) ?? plans[0])?.tokens;
   const switchingKeys = switchingOf(tokensOf);
@@ -1031,16 +1036,59 @@ function shareComponents(
   at.sort((a, b) => rank(a) - rank(b) || (widths[b] ?? 0) - (widths[a] ?? 0) || a - b);
   // A Theme token aliasing a Breakpoint variable, or a text style bound to one, holds each
   // device's value.
-  const shared = shareVariantSets(
-    at.map((i) => ({ ...(inputs[i] as ComponentInput), decides: decides[i] === true })),
-    switches,
-    sizing && sizing.sizeRoom() > 0
-      ? { rangeAt: at.map((i) => sizing.rangeAt[i] ?? -1), room: sizing.sizeRoom() }
-      : undefined
-  );
+  const room = sizing?.sizeRoom() ?? 0;
+  const sizingOf = (entries: number[]) =>
+    sizing && room > 0 ? { rangeAt: entries.map((i) => sizing.rangeAt[i] ?? -1), room } : undefined;
+  const inputOf = (i: number) => ({
+    ...(inputs[i] as ComponentInput),
+    // An entry that makes no frame takes the frames' components and adds none.
+    decides: decides[i] === true && framed[i] === true,
+  });
+  const shared = shareVariantSets(at.map(inputOf), switches, sizingOf(at));
   if (!shared) return none;
   const components = shared.definitions.flatMap((d) => d.ops);
-  const sizeLines = sizing ? bindSizes(shared.sizes, components, at, sizing) : [];
+  // Before the sizes bind: an extra's page compares the mains as they were made.
+  const extraAt = inputs.flatMap((input, i) =>
+    input && input.named.size > 0 && extras[i] && !framed[i] ? [i] : []
+  );
+  const again =
+    extraAt.length > 0
+      ? shareVariantSets([...at, ...extraAt].map(inputOf), switches, sizingOf([...at, ...extraAt]))
+      : null;
+  const made1 = definitionLooks(shared.definitions);
+  // A size the mains bind takes each extra's own value in the extra's mode, where the extra has
+  // the very main: what the page measured there, not the nearest device's.
+  const everyAt = [...at, ...extraAt];
+  const mainOf = new Map(
+    shared.definitions.flatMap(({ ops }) => {
+      const [root] = ops;
+      const key = root?.op === "frame" ? root.component?.key : undefined;
+      return key === undefined ? [] : ops.map((op): [string, string] => [op.id, key]);
+    })
+  );
+  const made2 = again ? definitionLooks(again.definitions) : new Map<string, string>();
+  const fromExtras = new Map(
+    (again?.sizes ?? []).flatMap((need): [string, (number | undefined)[]][] => {
+      const key = mainOf.get(need.id);
+      const same = key !== undefined && made1.get(key) === made2.get(key);
+      return same ? [[`${need.id}|${need.field}`, need.values.slice(at.length)]] : [];
+    })
+  );
+  const sizes = shared.sizes.map((need) => ({
+    ...need,
+    values: [
+      ...need.values,
+      ...(fromExtras.get(`${need.id}|${need.field}`) ?? extraAt.map(() => undefined)),
+    ],
+  }));
+  // A size every device agrees on and only an extra's breakpoint has otherwise: bound too, from
+  // the pass that saw the extra, so the main shows the page's size there.
+  const ownNeeds = new Set(shared.sizes.map((need) => `${need.id}|${need.field}`));
+  for (const need of again?.sizes ?? []) {
+    const id = `${need.id}|${need.field}`;
+    if (!ownNeeds.has(id) && fromExtras.has(id)) sizes.push(need);
+  }
+  const sizeLines = sizing ? bindSizes(sizes, components, everyAt, sizing) : [];
   const own = new Set(components);
   const owned = new Map<number, PlanOp[]>();
   for (const { owner, ops } of shared.definitions) {
@@ -1051,6 +1099,31 @@ function shareComponents(
   const inMains = canvasInstances(components);
   const next = [...plans];
   const pages = new Map(at.map((i, k) => [i, shared.pages[k] ?? []]));
+  if (again && sizing) {
+    const held = {
+      looks: made1,
+      /** The value each bound size holds in each mode, by definition op and side. */
+      bound: new Map(
+        sizes.flatMap((need): [string, number[]][] => {
+          const op = components.find((o) => o.id === need.id);
+          const values = sizeByMode(need.values, everyAt, sizing);
+          return op?.sizeKeys?.[need.field] && values ? [[`${need.id}|${need.field}`, values]] : [];
+        })
+      ),
+    };
+    for (const [n, i] of extraAt.entries()) {
+      pages.set(
+        i,
+        extraPage(
+          again,
+          at.length + n,
+          sizing.rangeAt[i] ?? -1,
+          held,
+          (inputs[i] as ComponentInput).ops
+        )
+      );
+    }
+  }
   at.forEach((i, k) => {
     const input = inputs[i] as ComponentInput;
     const plan = plans[i] as LayerPlan;
@@ -1108,31 +1181,156 @@ function switchingOf(tokens: LayerPlan["tokens"] | undefined): Set<string> {
  * of the nearest wider mode that has one, else the nearest narrower. A layer as wide as it is
  * high in every mode binds both to one `…/size`.
  */
+/**
+ * A size per Breakpoint mode from one per input: a mode none of the inputs is in takes the size of
+ * the nearest wider mode that has one, else the nearest narrower. Null when no input has one.
+ */
+function sizeByMode(
+  values: (number | undefined)[],
+  at: number[],
+  sizing: { rangeAt: number[]; modes: number }
+): number[] | null {
+  const known: (number | undefined)[] = Array.from({ length: sizing.modes });
+  for (const [k, value] of values.entries()) {
+    const mode = sizing.rangeAt[at[k] as number] ?? -1;
+    if (value !== undefined && mode >= 0) known[mode] ??= value;
+  }
+  const filled = known.map((value, m) => {
+    if (value !== undefined) return value;
+    const wider = known.slice(m + 1).find((v) => v !== undefined);
+    return (
+      wider ??
+      known
+        .slice(0, m)
+        .reverse()
+        .find((v) => v !== undefined)
+    );
+  });
+  return filled.every((v): v is number => v !== undefined) ? filled : null;
+}
+
+type Definitions = { owner: number; ops: PlanOp[] }[];
+
+/** Each main as made, by its component's key: what an instance of it relies on. */
+function definitionLooks(definitions: Definitions): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const { ops } of definitions) {
+    const [root] = ops;
+    if (root?.op !== "frame" || !root.component) continue;
+    out.set(
+      root.component.key,
+      JSON.stringify(ops, (key, value) =>
+        key === "sizeKeys" || key === "nodeKey" ? undefined : value
+      )
+    );
+  }
+  return out;
+}
+
+const EXTRA_SIZE_TOLERANCE = 0.05;
+
+/**
+ * An extra capture's page for the responsive frame, with the page's components as instances where
+ * that is true to the page. `again` shared the components once more with the extras among the
+ * inputs, which the frames' own sharing never saw; an instance from it stands only where the main
+ * it names is the very main the frames made, with the same properties and slot, every swap and
+ * icon it names exists among them, and each size the main would show in the extra's mode is the
+ * size the extra has. Anything else goes back to the layers it was captured as.
+ */
+function extraPage(
+  again: NonNullable<ReturnType<typeof shareVariantSets>>,
+  input: number,
+  mode: number,
+  held: { looks: Map<string, string>; bound: Map<string, number[]> },
+  raw: PlanOp[]
+): PlanOp[] {
+  const looks = definitionLooks(again.definitions);
+  const owners = new Map(
+    again.definitions.flatMap(({ owner, ops }): [string, number][] => {
+      const [root] = ops;
+      return root?.op === "frame" && root.component ? [[root.component.key, owner]] : [];
+    })
+  );
+  const known = (key: string) => held.looks.has(key) && held.looks.get(key) === looks.get(key);
+  const sized = (key: string): boolean =>
+    again.sizes
+      .filter((need) => need.id.startsWith(`${key}/`))
+      .every((need) => {
+        const own = need.values[input];
+        if (own === undefined) return true;
+        const main = need.values[owners.get(key) ?? -1];
+        const shows = held.bound.get(`${need.id}|${need.field}`)?.[mode] ?? main;
+        return shows !== undefined && Math.abs(own - shows) <= EXTRA_SIZE_TOLERANCE;
+      });
+  /** The components a main holds instances of, by its key. */
+  const nested = new Map(
+    again.definitions.flatMap(({ ops }): [string, string[]][] => {
+      const [root] = ops;
+      const key = root?.op === "frame" ? root.component?.key : undefined;
+      const held = ops.flatMap((op) => (op.op === "instance" ? [op.key] : []));
+      return key === undefined ? [] : [[key, held]];
+    })
+  );
+  const stands = (op: Extract<PlanOp, { op: "instance" }>): boolean => {
+    // The instance shows its main and every main inside it or swapped into it, so each of those
+    // must be the frames' own and the size the page has here.
+    const reached = new Set<string>();
+    const queue = [
+      op.key,
+      ...op.overrides.flatMap((over) => (over.kind === "swap" ? [over.key] : [])),
+      ...Object.values(op.properties ?? {}).filter(
+        (v): v is string => typeof v === "string" && v.startsWith("icon:")
+      ),
+    ];
+    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+      if (reached.has(key)) continue;
+      reached.add(key);
+      if (!known(key) || !sized(key)) return false;
+      queue.push(...(nested.get(key) ?? []));
+    }
+    return true;
+  };
+  const out: PlanOp[] = [];
+  const gone = new Set<string>();
+  for (const op of again.pages[input] ?? []) {
+    const parent = op.parent?.replace(/#slot\d+$/, "");
+    if (parent !== undefined && parent !== null && gone.has(parent)) {
+      gone.add(op.id);
+      continue;
+    }
+    if (op.op !== "instance" || stands(op)) {
+      out.push(op);
+      continue;
+    }
+    // As it was captured, where the instance sat.
+    gone.add(op.id);
+    const within = new Set([op.id]);
+    for (const layer of raw) {
+      if (layer.id === op.id) {
+        const { childLayout } = op;
+        out.push({
+          ...layer,
+          parent: op.parent,
+          x: op.x,
+          y: op.y,
+          ...(childLayout ? { childLayout } : {}),
+        } as PlanOp);
+      } else if (layer.parent !== null && within.has(layer.parent)) {
+        within.add(layer.id);
+        out.push(layer);
+      }
+    }
+  }
+  return out;
+}
+
 function bindSizes(
   needs: SizeNeed[],
   components: PlanOp[],
   at: number[],
   sizing: Pick<SetMerge, "rangeAt" | "bindSize"> & { modes: number }
 ): string[] {
-  const perMode = (need: SizeNeed): number[] | null => {
-    const known: (number | undefined)[] = Array.from({ length: sizing.modes });
-    for (const [k, value] of need.values.entries()) {
-      const mode = sizing.rangeAt[at[k] as number] ?? -1;
-      if (value !== undefined && mode >= 0) known[mode] ??= value;
-    }
-    const filled = known.map((value, m) => {
-      if (value !== undefined) return value;
-      const wider = known.slice(m + 1).find((v) => v !== undefined);
-      return (
-        wider ??
-        known
-          .slice(0, m)
-          .reverse()
-          .find((v) => v !== undefined)
-      );
-    });
-    return filled.every((v): v is number => v !== undefined) ? filled : null;
-  };
+  const perMode = (need: SizeNeed): number[] | null => sizeByMode(need.values, at, sizing);
   const byId = new Map<string, SizeNeed[]>();
   for (const need of needs) byId.set(need.id, [...(byId.get(need.id) ?? []), need]);
   const made = new Map<string, number>();
@@ -1243,8 +1441,9 @@ type ResponsiveDraft = {
 /**
  * Lays the page's modes into one responsive frame and adds its Breakpoint variables: the frame's
  * width, and a boolean per set of modes a layer shows in. A device's page has the instances the
- * frames share; an extra capture makes no frame and takes no part in components, so its page is
- * plain layers, which keeps the device frames exactly what they are without this. A mode takes part when its capture was
+ * frames share. An extra capture makes no frame and adds nothing to the components, which keeps
+ * the device frames exactly what they are without this; its page has instances where the
+ * components the frames made are true to it (`extraPage`), and plain layers elsewhere. A mode takes part when its capture was
  * taken in the widest capture's document, so their keys are one element's, and most of its layers
  * have a key the widest has. A mode left out reads the nearest wider mode's values.
  */
@@ -1474,7 +1673,8 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       entries.map(() => true),
       widths,
       framed,
-      { rangeAt, modes, sizeRoom, bindSize }
+      { rangeAt, modes, sizeRoom, bindSize },
+      framed.map((f) => !f)
     );
     const made = options.responsive
       ? draftResponsive(
@@ -1553,7 +1753,9 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       modes: set.modes,
       sizeRoom: set.sizeRoom,
       bindSize: set.bindSize,
-    }
+    },
+    // The page's own language's extras: another language's captures are other documents.
+    entries.map((e, i) => !framed[i] && codeOf(e) === current.code)
   );
   const { plans, components, sets, plain } = shared;
   // Before Language joins the collections: this adds to Breakpoint.
