@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import manifest from "../../chrome.manifest";
 import pkg from "../../package.json";
 
@@ -26,6 +27,17 @@ describe("manifest", () => {
 
   test("version comes from package.json", () => {
     expect(manifest.version).toBe(pkg.version);
+  });
+
+  test("shows the Frottage icon in the toolbar and the extensions page, at Chrome's sizes", () => {
+    const sizes = ["16", "32", "48", "128"];
+    expect(Object.keys(manifest.icons)).toEqual(sizes);
+    for (const size of sizes) {
+      const file = manifest.icons[size as keyof typeof manifest.icons];
+      expect(file).toBe(`icons/icon-${size}.png`);
+      expect(existsSync(new URL(`../../${file}`, import.meta.url))).toBe(true);
+    }
+    expect(manifest.action.default_icon).toEqual(manifest.icons);
   });
 
   test("declares no content scripts and a module worker", () => {

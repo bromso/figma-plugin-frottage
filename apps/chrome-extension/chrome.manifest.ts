@@ -1,6 +1,15 @@
 // https://developer.chrome.com/docs/extensions/reference/manifest
 import pkg from "./package.json";
 
+// Chrome's sizes: 16 and 32 for the toolbar, 48 for the extensions page, 128 for the store. Made
+// from `icons/frottage-icon.png`; `build.ts` copies them beside the manifest.
+const icons = {
+  "16": "icons/icon-16.png",
+  "32": "icons/icon-32.png",
+  "48": "icons/icon-48.png",
+  "128": "icons/icon-128.png",
+};
+
 export default {
   manifest_version: 3,
   name: "Frottage",
@@ -12,6 +21,7 @@ export default {
   permissions: ["activeTab", "scripting", "downloads", "offscreen"],
   // Asked for at runtime, from a click, so blocked CDN images can be fetched by the worker.
   optional_host_permissions: ["<all_urls>"],
-  action: { default_title: "Frottage", default_popup: "popup.html" },
+  icons,
+  action: { default_title: "Frottage", default_popup: "popup.html", default_icon: icons },
   background: { service_worker: "service-worker.js", type: "module" },
 };
