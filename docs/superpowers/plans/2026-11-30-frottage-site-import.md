@@ -4,7 +4,7 @@
 
 **Goal:** A file from a run over several pages imports in one go: one Figma page, one Section per site page in the run's order with its device frames and Responsive frame, one components Section below them all, and one set of collections.
 
-**Architecture:** The device merge already shares tokens and named components across a page's device captures. A site merge gives it every page's captures at once, each tagged with its page: tokens, text styles and components are merged across all of them, the Device modes are the run's devices (one per device, not per capture), and each page gets its own Responsive frame. The plugin opens one device set; each frame says which page it belongs to, and a new page starts a new Section to the right of the last.
+**Architecture:** Each page is merged on its own, exactly as it would import alone, so its frames hold its own values. The pages' variables and text styles then join into one set by name and value; a name that holds other values on another page is numbered on (`-2`), and that page's keys are renamed to it. The named components are shared across every page's captures as across one page's devices, and each page gets its own Responsive frame. The plugin opens one device set; each frame says which page it belongs to, and a new page starts a new Section to the right of the last.
 
 **Tech Stack:** TypeScript, Bun test, the plugin's fake Figma, React (contents screen).
 
@@ -22,7 +22,8 @@
 
 ## Rulings
 
-- `MergeOptions.pages?: number[]` gives each entry's page; the merge then returns `frames[].page` and `responsivePages`, one Responsive frame (or none) per page, instead of `responsive`.
+- `MergeOptions.pages?: number[]` gives each entry's page; the merge (`mergeSite`) then returns `frames[].page` and `responsivePages`, one Responsive frame (or none) per page, instead of `responsive`. (First built as one merge over every capture; review showed a later page then read the first page's values at the same width, so it was rebuilt per page.)
+- A drop is one site only when every capture lists the same pages and each page index is one set; otherwise the pages import one by one as before.
 - Responsive frame variables are shared by name across pages: `breakpoint/width` and `show/<modes>` with the same values are one variable; a layout variable gets a free name across pages.
 - Report: one set report for the site, named after the site, with a `Pages: <titles>` line; a responsive line from page n > 1 is prefixed with that page's path.
 
