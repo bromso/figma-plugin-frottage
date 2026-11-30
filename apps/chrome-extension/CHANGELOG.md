@@ -1,5 +1,16 @@
 # @repo/chrome-extension
 
+## 0.9.0
+
+### Patch Changes
+
+- [#38](https://github.com/bromso/figma-plugin-frottage/pull/38) [`b7b8713`](https://github.com/bromso/figma-plugin-frottage/commit/b7b8713f6b27846d6d4dbee1cb899f0107191e83) Thanks [@bromso](https://github.com/bromso)! - The extension has an icon: in Chrome's toolbar, on the extensions page and in the store listing.
+- Updated dependencies []:
+  - @repo/capture-dom@0.9.0
+  - @repo/ui@2.6.1
+  - @repo/capture-schema@0.9.0
+  - @repo/component-probe@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

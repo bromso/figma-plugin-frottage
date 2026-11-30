@@ -1,5 +1,14 @@
 # @repo/design-plugin
 
+## 0.9.0
+
+### Patch Changes
+
+- [#40](https://github.com/bromso/figma-plugin-frottage/pull/40) [`7bcdcc4`](https://github.com/bromso/figma-plugin-frottage/commit/7bcdcc4cad093bf7e2e3c4b842b86e4817dcdce6) Thanks [@bromso](https://github.com/bromso)! - The Responsive frame now shares a layer between breakpoints where it differs only in size, padding or gaps, which follow `layout/…` variables in the Breakpoint collection, or in a layout guess that changes nothing visible. A row that becomes a column is one wrapping row, and a layer that moves gets a small frame whose padding places it. On the reference page the frame went from 2,876 layers to about 1,000.
+- Updated dependencies []:
+  - @repo/common@2.6.1
+  - @repo/ui@2.6.1
+
 ## 0.8.0
 
 ### Minor Changes
