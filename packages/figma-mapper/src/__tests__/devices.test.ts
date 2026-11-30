@@ -1967,4 +1967,72 @@ describe("components across devices", () => {
       expect(shared?.sizes).toEqual([]);
     });
   });
+
+  describe("a site's pages", () => {
+    /** A page of the site at Laptop and Phone, in its own document, its buttons named by prefix. */
+    const sitePage = (path: string, doc: string) =>
+      (["Laptop", "Phone"] as const).map((name) => {
+        const prefix = `${path.replace(/\W/g, "") || "h"}${name[0]}`;
+        const made = withKeys(on(name, pair(prefix)), (id) => id.slice(prefix.length), doc);
+        made.capture.source.url = `https://mainline.example.com${path}`;
+        return made;
+      });
+    const site = () => [...sitePage("/", "home"), ...sitePage("/pricing", "pricing")];
+    const PAGES = [0, 0, 1, 1];
+
+    test("one Device mode per device, and each frame knows its page", () => {
+      const merge = mergeDevices(site(), { pages: PAGES });
+      expect(merge.frames.map((f) => [f.page, f.device])).toEqual([
+        [0, "Laptop"],
+        [0, "Phone"],
+        [1, "Laptop"],
+        [1, "Phone"],
+      ]);
+      expect(modesOf(merge.layers, "Device")).toEqual(["Laptop", "Phone"]);
+      expect(varOf(merge.layers, "device:device/width")?.values).toEqual([1512, 390]);
+      expectResolves(merge.layers, merge.plans);
+    });
+
+    test("a component on both pages is one main, with instances on every page", () => {
+      const merge = mergeDevices(site(), { pages: PAGES });
+      const alone = mergeDevices(sitePage("/", "home"));
+      expect(mainsOf(merge.components).length).toBe(mainsOf(alone.components).length);
+      for (const plan of merge.plans) expect(instancesOf(plan).length).toBe(4);
+      expect(merge.sets.map((s) => s.name)).toEqual(alone.sets.map((s) => s.name));
+    });
+
+    test("a page's frames are as that page imported alone", () => {
+      const merge = mergeDevices(site(), { pages: PAGES });
+      const alone = mergeDevices(sitePage("/pricing", "pricing"));
+      const shape = (plan: LayerPlan) =>
+        plan.ops.map((o) => [o.op, o.name, "x" in o ? o.x : 0, "w" in o ? o.w : 0]);
+      expect(merge.plans.slice(2).map(shape)).toEqual(alone.plans.map(shape));
+      expect(merge.report.some((line) => line.includes("shares the"))).toBe(false);
+    });
+
+    test("each page gets its own responsive frame, sharing the width variable", () => {
+      const merge = mergeDevices(site(), { pages: PAGES, responsive: true });
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.responsivePages).toHaveLength(2);
+      for (const made of merge.responsivePages ?? []) {
+        expect(made?.plan.ops[0]?.sizeKeys).toEqual({ w: "breakpoint:breakpoint/width" });
+      }
+      const keys = merge.layers.variables.map((v) => v.key);
+      expect(keys.filter((k) => k === "breakpoint:breakpoint/width")).toHaveLength(1);
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(merge.report.filter((l) => l.startsWith("Responsive frame:")).length).toBe(1);
+      expect(merge.report).toContain(
+        "/pricing: Responsive frame: 1 of 5 layers shared across 2 breakpoints."
+      );
+      const all = [...(merge.responsivePages ?? []).flatMap((r) => r?.plan.ops ?? [])];
+      expect(all.some((o) => o.nodeKey !== undefined)).toBe(false);
+    });
+
+    test("without pages the merge is today's", () => {
+      const once = mergeDevices(sitePage("/", "home"), { responsive: true });
+      const tagged = mergeDevices(sitePage("/", "home"), { responsive: true, pages: [0, 0] });
+      expect(tagged.plans).toEqual(once.plans);
+      expect(tagged.responsivePages?.[0]?.plan).toEqual(once.responsive?.plan);
+    });
+  });
 });

@@ -270,7 +270,9 @@ export function unifyPages(
   pages: ModePage[],
   joiner: Joiner,
   allModes: string[],
-  room = Number.POSITIVE_INFINITY
+  room = Number.POSITIVE_INFINITY,
+  /** Layout variable names already used, by another page's frame of one site. */
+  taken: Set<string> = new Set()
 ): ResponsiveFrame | null {
   const roots = pages.map((p) => treeOf(p.ops));
   if (roots.some((r) => r === null) || pages.length < 2) return null;
@@ -424,7 +426,6 @@ export function unifyPages(
 
   const layout: LayoutVariable[] = [];
   const byValues = new Map<string, string>();
-  const taken = new Set<string>();
   /** The key of the variable holding `values`, one per mode of `modes`; null without room. */
   const variableFor = (
     field: LayoutField,
