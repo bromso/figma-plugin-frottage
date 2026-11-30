@@ -123,6 +123,16 @@ Known limits: an occurrence without its main's icon is not size-checked for its 
 
 Not run: a real import in Figma with these three changes.
 
+## The 1–2 px drift of the carousel's pictures (2026-11-30)
+
+In the owner's import with the extras' changes, carousel pictures 2 to 8 sat 1 to 2 px from where the Tablet and Laptop frames have them. Tracked down through the Desktop Bridge and the captures:
+
+- The capture itself was off. For an element with a CSS transform the walker took `offsetWidth`, a whole number, so each slide was 324 px wide where the page has 324.47, at its true x.
+- The device frames hid this: their carousel row fails layout verification, falls back to absolute positions and so keeps each slide's x.
+- The responsive frame keeps the row's auto layout, as a layer that stands for several breakpoints must, so eight slides 0.47 px short add up.
+
+Fixed in the walker: a transformed element's own size comes from its used width and height, to the fraction, checked against the offset size. On a new capture of Mainline the slides are 324.47 px wide and 324.47 px apart at 1512, and likewise at the other five widths; the report lines and the sharing are unchanged. It needs a new capture to take effect.
+
 ## Found by an independent review and fixed
 
 - **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.
