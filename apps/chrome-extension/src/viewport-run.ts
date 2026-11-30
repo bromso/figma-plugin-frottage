@@ -2,7 +2,7 @@ import type { PageLanguage } from "@repo/capture-schema";
 import { NO_ROOM, type RunStatus } from "./capture-run";
 import type { Reply } from "./messages";
 import { friendlyError, joinList, type SiteRecord } from "./page";
-import { MAX_PAGES } from "./pages";
+import { MAX_PAGES, pageKeyOf } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { ReleaseOutcome } from "./tab-hold";
 
@@ -139,6 +139,8 @@ export type ViewportDeps = {
   address: () => Promise<string | null>;
   /** Loads an address in the tab and waits for it; throws when it doesn't load. */
   navigate: (url: string) => Promise<void>;
+  /** The loaded page's `document.contentType`; null when it can't be read. */
+  pageType: () => Promise<string | null>;
   /** The loaded page's `<html lang>`; null or empty when it has none. Throws when it can't be read. */
   pageLanguage: () => Promise<string | null>;
   /** Gives the tab back; "stranded" means it is still in the small window. */
@@ -190,6 +192,9 @@ const noRoom = (width: number) => `${width} didn't fit in the file, so the run s
 const notLoaded = (language: PageLanguage) =>
   `${language.name} couldn't be loaded, so it was left out.`;
 const pageNotLoaded = (path: string) => `${path} couldn't be loaded, so it was left out.`;
+const notHtml = (path: string) => `${path} isn't a web page, so it was left out.`;
+const NOT_FIRST =
+  "The tab isn't on the run's first page, so the run stopped. Open the popup on that page and capture again.";
 const pageFailed = (path: string) => `${path} couldn't be captured, so it was left out.`;
 const pageNoRoom = (paths: string[]) =>
   paths.length === 1
@@ -432,6 +437,12 @@ export class ViewportRun {
       done.stopped = NO_ADDRESS;
       return;
     }
+    // A run over pages captures its first page where the tab is, so the tab must be on it.
+    const first = passes[0]?.page;
+    if (first && start !== null && pageKeyOf(start) !== pageKeyOf(first.url)) {
+      done.stopped = NOT_FIRST;
+      return;
+    }
     try {
       await this.deps.hold();
     } catch {
@@ -521,7 +532,9 @@ export class ViewportRun {
             ? await this.loadPage(pass.page.url, away)
             : home
         : home;
-      if (page === null) {
+      if (page === "not-html" && pass.page) {
+        leftOut(done, notHtml(pass.page.path));
+      } else if (page === null || page === "not-html") {
         const line = pass.language
           ? notLoaded(pass.language)
           : pass.page
@@ -531,11 +544,24 @@ export class ViewportRun {
       } else if (pass.page && site) {
         // A page is kept whole or not at all.
         const mark = this.deps.mark();
-        const saved = done.saved.length;
+        const before = {
+          saved: done.saved.length,
+          mismatched: done.mismatched.length,
+          skipped: done.skipped.length,
+          nodes: done.nodes,
+          nodeLimit: done.nodeLimit,
+          blockedImages: done.blockedImages,
+        };
         const end = await this.sweep(pass, page, done, { offset, total }, site);
         if (!end.complete) {
+          // What the page's captures added goes with them.
           this.deps.rollback(mark);
-          done.saved.length = saved;
+          done.saved.length = before.saved;
+          done.mismatched.length = before.mismatched;
+          done.skipped.length = before.skipped;
+          done.nodes = before.nodes;
+          done.nodeLimit = before.nodeLimit;
+          done.blockedImages = before.blockedImages;
         }
         if (end.stopped) return end.stopped;
         if (end.left === "room") {
@@ -560,7 +586,7 @@ export class ViewportRun {
    * Loads one of the site's pages in the tab; its page, or null when it didn't load, landed on
    * another site, or landed on one of the `away` pages already captured.
    */
-  private async loadPage(url: string, away: string[]): Promise<string | null> {
+  private async loadPage(url: string, away: string[]): Promise<string | null | "not-html"> {
     try {
       await this.deps.navigate(url);
     } catch {
@@ -569,7 +595,10 @@ export class ViewportRun {
     await this.deps.settle();
     const address = await this.address();
     if (address === null || originOf(address) !== originOf(url)) return null;
-    if (away.some((seen) => samePage(address, seen))) return null;
+    // Pages are told apart as the popup and the plugin do: the query and the fragment don't count.
+    if (away.some((seen) => pageKeyOf(seen) === pageKeyOf(address))) return null;
+    const type = await this.deps.pageType().catch(() => null);
+    if (type !== null && !/^(text\/html|application\/xhtml\+xml)\b/i.test(type)) return "not-html";
     return this.origin();
   }
 

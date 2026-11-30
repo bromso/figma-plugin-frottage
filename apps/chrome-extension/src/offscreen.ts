@@ -100,6 +100,10 @@ const viewport: ViewportRun = new ViewportRun({
   navigate: async (url) => {
     await askWorker({ target: "sw", type: "load-tab", tabId: viewportTab, url });
   },
+  pageType: async () => {
+    const reply = await askWorker({ target: "sw", type: "page-type", tabId: viewportTab });
+    return reply.contentType ?? null;
+  },
   pageLanguage: async () => {
     const reply = await askWorker({ target: "sw", type: "page-language", tabId: viewportTab });
     return reply.lang ?? null;

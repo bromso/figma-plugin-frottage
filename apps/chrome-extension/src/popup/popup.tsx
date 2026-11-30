@@ -159,12 +159,13 @@ function Popup() {
               setTickedCodes(found.ticked);
               if (reply?.ok && reply.pages) {
                 const offered = reply.pages;
-                // Pages the user added before the probe answered stay, after the offered ones.
-                setSitePages((added) => [
-                  ...offered,
-                  ...added.filter(
-                    (a) => !offered.some((o) => pageKeyOf(o.url) === pageKeyOf(a.url))
-                  ),
+                const listed = (url: string) =>
+                  offered.find((o) => pageKeyOf(o.url) === pageKeyOf(url));
+                // Pages the user added before the probe answered stay, after the offered ones; a
+                // tick on one the probe also lists moves to the probe's entry.
+                setSitePages((added) => [...offered, ...added.filter((a) => !listed(a.url))]);
+                setTickedPages((ticked) => [
+                  ...new Set(ticked.map((url) => listed(url)?.url ?? url)),
                 ]);
               }
               setBreakpointsRead(true);
@@ -223,8 +224,9 @@ function Popup() {
   const pagesLocked = chosenLanguages.length > 1;
   const languagesLocked = chosenPages.length > 0;
   const pagesFull = 1 + chosenPages.length >= MAX_PAGES;
+  // A device at another device's width is captured once, so it is counted once.
   const countLine = captureCountLine(
-    devices.length,
+    wanted.length - plan.extras.length,
     chosenLanguages.length,
     plan.extras.length,
     Math.max(1, runPages.length)
@@ -233,7 +235,7 @@ function Popup() {
     runPages.length > 1
       ? wanted.length * runPages.length
       : chosenLanguages.length > 1
-        ? devices.length * chosenLanguages.length + plan.extras.length
+        ? (wanted.length - plan.extras.length) * chosenLanguages.length + plan.extras.length
         : wanted.length;
 
   function addPage() {

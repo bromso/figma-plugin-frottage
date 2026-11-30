@@ -76,6 +76,8 @@ export type SwMessage =
   /** Loads a language's address in the held tab and answers once it has loaded. */
   | { target: "sw"; type: "load-tab"; tabId: number; url: string }
   | { target: "sw"; type: "page-width"; tabId: number }
+  /** Reads a loaded page's `document.contentType`. */
+  | { target: "sw"; type: "page-type"; tabId: number }
   /** Reads a loaded language page's `<html lang>`. */
   | { target: "sw"; type: "page-language"; tabId: number }
   /** Moves the tab to a small window and holds its place with the run page. */
@@ -117,6 +119,8 @@ export type Reply =
       open?: boolean;
       width?: number;
       lang?: string | null;
+      /** The loaded page's content type, answering `page-type`. */
+      contentType?: string | null;
       /** The page's breakpoints, answering `breakpoints`. */
       breakpoints?: number[];
       /** Whether the page defines a dark theme, answering `breakpoints`. */

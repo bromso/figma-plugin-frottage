@@ -264,6 +264,15 @@ chrome.runtime.onMessage.addListener((message: SwMessage, _sender, sendResponse)
       return { ok: true, width: frame?.result };
     }, sendResponse);
   }
+  if (message.type === "page-type") {
+    return answer(async () => {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: message.tabId },
+        func: () => document.contentType,
+      });
+      return { ok: true, contentType: typeof frame?.result === "string" ? frame.result : null };
+    }, sendResponse);
+  }
   if (message.type === "page-language") {
     // Same-origin languages keep the toolbar click's access; another site's was asked for.
     return answer(async () => {

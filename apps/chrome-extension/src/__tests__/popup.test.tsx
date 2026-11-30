@@ -440,6 +440,62 @@ describe("popup pages", () => {
     expect(text()).toContain(`of ${total})`);
   });
 
+  test("a page added before the probe answers stays ticked when the probe lists it", async () => {
+    pages = [{ url: "https://site.test/pricing/", path: "/pricing", text: "Pricing" }];
+    languages = [en];
+    let answer: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const send = (globalThis as { chrome: { runtime: { sendMessage: unknown } } }).chrome.runtime;
+    const original = send.sendMessage as (m: Sent) => Promise<unknown>;
+    send.sendMessage = async (m: Sent) => {
+      if (m.type === "breakpoints") await held;
+      return original(m);
+    };
+    try {
+      window.document.body.innerHTML = '<div id="root"></div>';
+      window.localStorage.clear();
+      await act(async () => {
+        await import(`../popup/popup?${Math.random()}`);
+      });
+      await waitFor(() => addField() !== null);
+      await typeAddress("/pricing");
+      await act(async () => {
+        answer?.();
+        await held;
+      });
+      await waitFor(
+        () =>
+          window.document.querySelectorAll("[data-page]").length === 1 && text().includes("Pricing")
+      );
+      await waitFor(() => /captures: \d+ devices? × 2 pages/.test(text()));
+      await capture();
+      expect(startOf()?.pages).toEqual(["https://site.test/", "https://site.test/pricing/"]);
+    } finally {
+      send.sendMessage = original;
+    }
+  });
+
+  test("two devices at one width count once", async () => {
+    await openWith(PAGE_LIST);
+    const width = window.document.querySelector(
+      'input[aria-label="Tablet portrait width in pixels"]'
+    ) as unknown as HTMLInputElement;
+    const laptop = window.document.querySelector(
+      'input[aria-label="Laptop width in pixels"]'
+    ) as unknown as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(width), "value")?.set;
+      set?.call(width, laptop.value);
+      width.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+    await press(box("page-0"));
+    const line = /(\d+) captures: (\d+) devices?/.exec(text());
+    const button = /Capture (\d+)/.exec(text());
+    expect(line?.[1]).toBe(button?.[1]);
+  });
+
   test("one page sends no pages", async () => {
     await openWith(PAGE_LIST);
     await capture();

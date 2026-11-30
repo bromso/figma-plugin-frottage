@@ -54,6 +54,8 @@ type Over = {
   address?: () => string | null;
   /** Where loading `url` ends up; it throws to fail the load. */
   navigate?: (url: string) => string;
+  /** The loaded page's content type, given the tab's address; by default an HTML page. */
+  pageType?: (url: string) => string | null;
   /** The loaded page's `<html lang>`, given the tab's address; it throws to fail the read. */
   pageLanguage?: (url: string) => string | null;
   capture?: (label: string, run: ViewportRun, count: number) => Promise<CaptureResult> | null;
@@ -95,6 +97,7 @@ function setup(over: Over = {}) {
       if (over.navigate) tab.url = over.navigate(url);
     },
     pageLanguage: async () => (over.pageLanguage ? over.pageLanguage(tab.url) : null),
+    pageType: async () => (over.pageType ? over.pageType(tab.url) : "text/html"),
     hold: async () => {
       events.push("hold");
       await over.hold?.();
@@ -1254,6 +1257,50 @@ describe("ViewportRun with pages", () => {
     await t.run.start(asked, { pages: SITE });
     expect(indexes(t.kept)).toEqual([0, 0, 0]);
     expect(t.final().stopped).toBe("The window was closed, so the run stopped.");
+  });
+
+  test("a redirect onto a captured page with another query is left out", async () => {
+    const t = setup({
+      origin: byPage,
+      url: `${HOME}?utm_source=x`,
+      navigate: (url) => (url.endsWith("/login") ? `${HOME}?next=%2Flogin` : url),
+    });
+    await t.run.start(asked, { pages: [`${HOME}?utm_source=x`, `${HOME}login`, `${HOME}faq`] });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 2, 2, 2]);
+    expect(t.final().leftOut).toEqual(["/login couldn't be loaded, so it was left out."]);
+  });
+
+  test("a page that isn't HTML is left out", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      pageType: (url) => (url.endsWith("/feed") ? "application/json" : "text/html"),
+    });
+    await t.run.start(asked, { pages: [HOME, `${HOME}feed`, `${HOME}faq`] });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 2, 2, 2]);
+    expect(t.final().leftOut).toEqual(["/feed isn't a web page, so it was left out."]);
+  });
+
+  test("a run whose first page isn't the tab's page stops before capturing", async () => {
+    const t = setup({ origin: byPage, url: "https://other.test/" });
+    await t.run.start(asked, { pages: SITE });
+    expect(t.kept).toEqual([]);
+    expect(t.final().stopped).toBe(
+      "The tab isn't on the run's first page, so the run stopped. Open the popup on that page and capture again."
+    );
+    expect(t.events).not.toContain("hold");
+  });
+
+  test("a page left out takes its node count with it", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      nodes: (count) => (count === 3 ? 9000 : 10),
+      capture: (_label, _run, count) =>
+        count === 4 ? Promise.resolve({ ok: false, message: "boom" }) : null,
+    });
+    await t.run.start([{ width: 1512 }, { width: 390 }], { pages: SITE.slice(0, 2) });
+    expect(t.final().nodes).toBe(10);
   });
 
   test("eleven pages capture ten", async () => {
