@@ -2334,11 +2334,22 @@ describe("a device set", () => {
     }
     const device = collectionNamed(f, "Device");
     const breakpoint = collectionNamed(f, "Breakpoint");
+    // The section holds the widest frame's modes; a main with its own would hold every instance
+    // to them, so the mains and the instances have none and read where they sit.
+    expect(holder.explicitModes).toMatchObject({
+      [device.id]: modeIn(device, "Desktop"),
+      [breakpoint.id]: modeIn(breakpoint, "lg"),
+    });
     for (const v of set.children as FakeNode[]) {
-      expect(v.explicitModes).toMatchObject({
-        [device.id]: modeIn(device, "Desktop"),
-        [breakpoint.id]: modeIn(breakpoint, "lg"),
-      });
+      expect(Object.keys(v.explicitModes)).not.toContain(device.id);
+      expect(Object.keys(v.explicitModes)).not.toContain(breakpoint.id);
+      expect(f.modeOf(v, breakpoint.id)).toBe(modeIn(breakpoint, "lg"));
+    }
+    for (const [i, frameNode] of (section.children as FakeNode[]).entries()) {
+      for (const b of frameNode.children as FakeNode[]) {
+        expect(Object.keys(b.explicitModes ?? {})).not.toContain(breakpoint.id);
+        expect(f.modeOf(b, breakpoint.id)).toBe(modeIn(breakpoint, devices[i]?.breakpoint ?? ""));
+      }
     }
   });
   /** Button's two variants, with a Label, as a device merge shares them. */
@@ -2492,7 +2503,8 @@ describe("a device set", () => {
     const device = collectionNamed(f, "Device");
     const id = themeVariable(f, "color/card").id;
     for (const v of buttons.children as FakeNode[]) {
-      expect(v.explicitModes[device.id]).toBe(modeIn(device, "Desktop"));
+      // Read from their section, which carries the widest frame's modes.
+      expect(f.modeOf(v, device.id)).toBe(modeIn(device, "Desktop"));
       expect(v.fills[0].boundVariables.color.id).toBe(id);
     }
     const [phone, desktop] = sectionOf(f).children as [FakeNode, FakeNode];
@@ -2556,10 +2568,10 @@ describe("a device set", () => {
         expect(f.modeOf(button, breakpoint.id)).toBe(modeIn(breakpoint, b));
       }
     }
-    // The mains stay on the widest frame's modes.
+    // The mains stay on the widest frame's modes, through their section.
     const [buttons] = liveSets(f) as [FakeNode];
     for (const v of buttons.children as FakeNode[])
-      expect(v.explicitModes[breakpoint.id]).toBe(modeIn(breakpoint, "lg"));
+      expect(f.modeOf(v, breakpoint.id)).toBe(modeIn(breakpoint, "lg"));
   });
 
   test("a shared main nested in another's instance reads its frame's modes, not its main's", async () => {
@@ -2606,6 +2618,85 @@ describe("a device set", () => {
     expect(nested.type).toBe("INSTANCE");
     expect(f.modeOf(cardOnPhone, breakpoint.id)).toBe(modeIn(breakpoint, "base"));
     expect(f.modeOf(nested, breakpoint.id)).toBe(modeIn(breakpoint, "base"));
+  });
+
+  const TWO = [
+    { device: "Desktop", breakpoint: "lg", w: 1440 },
+    { device: "Phone", breakpoint: "base", w: 390 },
+  ];
+  const holderOf = (f: ReturnType<typeof fakeFigma>) => (liveSets(f)[0] as FakeNode).parent;
+  const ownModes = (n: FakeNode, f: ReturnType<typeof fakeFigma>) => {
+    const ids = [collectionNamed(f, "Device").id, collectionNamed(f, "Breakpoint").id];
+    return ids.filter((id) => n.explicitModes?.[id] !== undefined).length;
+  };
+
+  test("a section that refuses its modes leaves mains and instances on their own", async () => {
+    const { f } = await importShared({
+      devices: TWO,
+      brings: [sharedButtons(), null],
+      f: fakeFigma({ failSectionMode: true }),
+    });
+    const breakpoint = collectionNamed(f, "Breakpoint");
+    const [set] = liveSets(f) as [FakeNode];
+    for (const v of set.children as FakeNode[]) expect(ownModes(v, f)).toBe(2);
+    const [, phone] = sectionOf(f).children as [FakeNode, FakeNode];
+    for (const b of phone.children as FakeNode[]) {
+      expect(b.explicitModes[breakpoint.id]).toBe(modeIn(breakpoint, "base"));
+    }
+  });
+
+  test("a hover variant of a shared main takes no modes of its own", async () => {
+    const f = fakeFigma();
+    const applier = createApplier(f.figma);
+    await applier.beginDeviceSet({
+      ...open("current-page"),
+      options: { ...DEFAULT_IMPORT_OPTIONS, hoverComponents: true },
+    });
+    for (const [index, d] of TWO.entries()) {
+      await applier.begin({
+        ...meta,
+        name: TITLE,
+        version: { index, label: d.device },
+        device: { mode: d.device, breakpoint: d.breakpoint },
+        ...(index === 0
+          ? { components: { keys: SHARED_KEYS, device: { mode: "Desktop", breakpoint: "lg" } } }
+          : {}),
+      });
+      await applier.importTokens(
+        { textStyles: [], colors: [], collection: "example.com", layers },
+        { ...DEFAULT_IMPORT_OPTIONS, hoverComponents: true }
+      );
+      await applier.applyBatch([
+        ...(index === 0 ? sharedButtons({ hover: [{ path: [], opacity: 0.5 }] }) : []),
+        frame("a", null, { w: d.w, h: 800, fills, childCount: 2 }),
+        buttonOn(`b1-${index}`, "default"),
+        buttonOn(`b2-${index}`, "outline"),
+      ]);
+      await applier.end();
+    }
+    const done = await applier.endSet();
+    expect(done.components?.hoverVariants).toBe(2);
+    const mains = f.created.filter((n) => n.type === "COMPONENT" && !n.removed);
+    expect(mains.length).toBeGreaterThanOrEqual(4);
+    for (const main of mains) expect(ownModes(main, f)).toBe(0);
+  });
+
+  test("a reused set's section takes the modes and its variants lose theirs", async () => {
+    const { f } = await importShared({ devices: TWO, brings: [sharedButtons(), null] });
+    const device = collectionNamed(f, "Device");
+    const breakpoint = collectionNamed(f, "Breakpoint");
+    const [set] = liveSets(f) as [FakeNode];
+    const holder = holderOf(f);
+    // As an import before this change left it: modes on the variants, none on the section.
+    for (const id of [device.id, breakpoint.id]) delete holder.explicitModes[id];
+    for (const v of set.children as FakeNode[]) {
+      v.explicitModes[device.id] = modeIn(device, "Desktop");
+      v.explicitModes[breakpoint.id] = modeIn(breakpoint, "lg");
+    }
+    await importShared({ devices: TWO, brings: [sharedButtons(), null], f });
+    expect(liveSets(f)).toEqual([set]);
+    expect(ownModes(holder, f)).toBe(2);
+    for (const v of set.children as FakeNode[]) expect(ownModes(v, f)).toBe(0);
   });
 
   test("the shared sets report with the set, not with the frame that made them", async () => {
