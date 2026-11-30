@@ -138,6 +138,13 @@ async function writeManifest() {
   );
 }
 
+/** The manifest's icons, copied as they are: Chrome reads them by path. */
+async function copyIcons() {
+  for (const file of Object.values(loadManifest().icons)) {
+    await Bun.write(path.join(outdir, file), Bun.file(path.join(root, file)));
+  }
+}
+
 async function build() {
   const started = performance.now();
   await buildPages();
@@ -146,6 +153,7 @@ async function build() {
   await buildPageScript("breakpoints-entry", "breakpoints script");
   await buildCompletionScript("component-probe-entry", "component probe");
   await writeManifest();
+  await copyIcons();
   const ms = Math.round(performance.now() - started);
   console.log(`[build] ${isProd ? "production" : "development"} build done in ${ms}ms → ${outdir}`);
 }
