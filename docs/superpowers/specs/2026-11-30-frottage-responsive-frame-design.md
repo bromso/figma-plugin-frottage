@@ -1,6 +1,6 @@
 # Frottage responsive frame: design
 
-Date: 2026-11-30. Status: proposed, waiting for the owner's approval. A builder check was run on 2026-11-30; its questions are answered in the text. Stage 3 ("Responsive single frame") of `2026-11-03-frottage-intent-design.md`. Builds on `2026-11-04-frottage-devices-themes-languages-design.md` (Device and Breakpoint collections, one frame per device) and `2026-11-17-frottage-breakpoint-sizes-design.md` (sizes bound to Breakpoint variables in component mains).
+Date: 2026-11-30. Status: approved by the owner on 2026-11-30. A builder check was run on 2026-11-30; its questions are answered in the text. Stage 3 ("Responsive single frame") of `2026-11-03-frottage-intent-design.md`. Builds on `2026-11-04-frottage-devices-themes-languages-design.md` (Device and Breakpoint collections, one frame per device) and `2026-11-17-frottage-breakpoint-sizes-design.md` (sizes bound to Breakpoint variables in component mains).
 
 ## Why
 
