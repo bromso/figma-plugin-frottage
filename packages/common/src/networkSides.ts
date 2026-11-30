@@ -123,6 +123,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     plainVersions: number[];
     /** A device set's shared definitions: what Figma made of their sets and Hover variants. */
     components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
+    /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
+    links?: { made: number; failed: number };
     stylesCreated: number;
     stylesReused: number;
     variablesCreated: number;
