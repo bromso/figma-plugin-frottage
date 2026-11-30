@@ -1594,6 +1594,43 @@ describe("a device set", () => {
       expect(last.versions).toHaveLength(6);
     });
 
+    test("pages that share a title are named by their paths", async () => {
+      const same = PAGES.map((p) => ({ ...p, title: "Mainline" }));
+      const { port, last } = await runDevices([siteFile(same)]);
+      expect(port.begins.map((b) => [b.page?.name, b.name])).toEqual([
+        ["/", "/"],
+        ["/", "/"],
+        ["/pricing", "/pricing"],
+        ["/pricing", "/pricing"],
+      ]);
+      if (last.step !== "done") throw new Error("not done");
+      expect(last.sets[0]?.notes).toContain("Pages: /, /pricing");
+    });
+
+    test("Home's link to Pricing reaches the sandbox as a page, and no address does", async () => {
+      const file = siteFile(PAGES, (capture, page) => {
+        if (page !== 0) return;
+        const stack = [
+          capture.root as unknown as {
+            kind: string;
+            runs?: { href?: string }[];
+            children?: unknown[];
+          },
+        ];
+        for (let node = stack.pop(); node; node = stack.pop()) {
+          if (node.kind === "text" && node.runs?.[0]) {
+            node.runs[0].href = "https://example.com/pricing";
+            break;
+          }
+          stack.push(...((node.children ?? []) as (typeof stack)[number][]));
+        }
+      });
+      const { port } = await runDevices([file]);
+      const ops = port.batches.flat();
+      expect(ops.filter((o) => o.linkPage === 1).length).toBe(2);
+      expect(ops.some((o) => o.link !== undefined)).toBe(false);
+    });
+
     test("an unticked page makes no frames", async () => {
       const { port } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
         ...d,

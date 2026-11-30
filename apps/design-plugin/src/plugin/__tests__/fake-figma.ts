@@ -25,6 +25,8 @@ type Options = LayoutOptions &
     svgThrows?: boolean;
     /** selection assignment or scrollAndZoomIntoView throws. */
     viewportThrows?: boolean;
+    /** `setReactionsAsync` rejects, as Figma does for a reaction it refuses. */
+    reactionsThrow?: boolean;
     /** Text measure rule: every character is this wide (default 5). */
     charWidth?: number;
     /** Auto line height when no pixel line height is set (default 12). */
@@ -87,6 +89,7 @@ export function fakeFigma(opts: Options = {}) {
 
   const pageKids: FakeNode[] = [];
   const page: FakeNode = {
+    flowStartingPoints: [],
     id: "page",
     type: "PAGE",
     children: pageKids,
@@ -126,6 +129,7 @@ export function fakeFigma(opts: Options = {}) {
         return [...kids];
       },
       selection: [],
+      flowStartingPoints: [],
       removed: false,
       findAllWithCriteria({ types }: { types: string[] }) {
         if (!loaded) throw new Error("page not loaded");
@@ -317,6 +321,11 @@ export function fakeFigma(opts: Options = {}) {
       y: 0,
       width: 100,
       height: 100,
+      reactions: [],
+      async setReactionsAsync(reactions: unknown[]) {
+        if (opts.reactionsThrow) throw new Error("reaction refused");
+        node.reactions = reactions;
+      },
       removed: false,
       // As in Figma: bound to a boolean, it reads the variable's value in the mode the node is in.
       get visible(): boolean {

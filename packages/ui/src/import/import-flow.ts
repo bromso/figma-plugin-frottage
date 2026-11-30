@@ -24,6 +24,7 @@ import {
   type ResponsiveCheck,
   stripTokens,
 } from "@repo/figma-mapper";
+import { resolveLinks, type SitePage } from "./links";
 import { messageForError } from "./messages";
 import { groupVersions, isExtra, type LoadedFile, siteOrder, type VersionSet } from "./versions";
 
@@ -289,6 +290,8 @@ type SetResult = {
   layers?: { modesDropped: string[]; modes: SettledModes[] };
   /** A device set's shared definitions: what Figma made of their sets and Hover variants. */
   components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
+  /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
+  links?: { made: number; failed: number };
 };
 
 /**
@@ -401,6 +404,19 @@ export const MAX_FILES = 8;
 export const MAX_CAPTURES = 16;
 /** The most pages a site's file holds, each with up to `MAX_CAPTURES` captures. */
 export const MAX_SITE_PAGES = 10;
+
+/**
+ * What a site's pages are called: their titles, or, where two pages share a title, as a template
+ * site's often do, their paths.
+ */
+function pageNames(firsts: LoadedFile[]): string[] {
+  const titles = firsts.map((v) => importName(v.capture.source));
+  return firsts.map((v, i) =>
+    titles.filter((t) => t === titles[i]).length > 1
+      ? pathOf(v.capture.source.url)
+      : (titles[i] as string)
+  );
+}
 
 /** An address's path, for listing a site's pages. */
 function pathOf(url: string): string {
@@ -799,6 +815,36 @@ function sharedLines(made: SetResult["components"]): string[] {
   return lines;
 }
 
+/** What became of a site's links: interactions made, refused, and those to pages not imported. */
+export function linkLines(
+  made: { made: number; failed: number } | undefined,
+  elsewhere: number
+): string[] {
+  const lines: string[] = [];
+  if (made && made.made > 0) {
+    lines.push(
+      made.made === 1
+        ? "Links: 1 became a prototype interaction."
+        : `Links: ${made.made} became prototype interactions.`
+    );
+  }
+  if (made && made.failed > 0) {
+    lines.push(
+      made.failed === 1
+        ? "1 link couldn't be added in Figma."
+        : `${made.failed} links couldn't be added in Figma.`
+    );
+  }
+  if (elsewhere > 0) {
+    lines.push(
+      elsewhere === 1
+        ? "1 link points to a page that was not imported."
+        : `${elsewhere} links point to pages that were not imported.`
+    );
+  }
+  return lines;
+}
+
 export const RESPONSIVE_LABEL = "Responsive";
 const MAX_RESPONSIVE_LINES = 10;
 
@@ -845,7 +891,14 @@ function devicesSpec(
   placement: Placement,
   leftOut: string[],
   /** A site: per version its page, the pages' names, and the site's name. */
-  site?: { pages: number[]; names: string[]; name: string }
+  site?: {
+    pages: number[];
+    names: string[];
+    name: string;
+    /** Each page's requested and loaded address, and every address the run asked for. */
+    addresses?: SitePage[];
+    run?: string[];
+  }
 ): SetSpec {
   const { port, signal, options, plans, components } = ctx;
   const merge = mergeDevices(
@@ -938,8 +991,24 @@ function devicesSpec(
           },
         ]
       : [];
+  const members = site ? sitePages() : [...frames, ...responsiveMember];
+  // A site's links point at its imported pages; a main's layers and other links keep none.
+  let elsewhere = 0;
+  if (site?.addresses) {
+    resolveLinks(ops, site.addresses, site.run ?? [], -1);
+    for (const member of members) {
+      const counted = resolveLinks(
+        member.plan.ops,
+        site.addresses,
+        site.run ?? [],
+        member.page?.index ?? -1
+      );
+      // The responsive frame repeats its page's links; they are counted on the device frames.
+      if (!member.responsive) elsewhere += counted.elsewhere;
+    }
+  }
   return {
-    members: site ? sitePages() : [...frames, ...responsiveMember],
+    members,
     ...(shared ? { shared } : {}),
     ...(site ? { name: site.name } : {}),
     async open() {
@@ -954,6 +1023,7 @@ function devicesSpec(
     },
     notes(result, kept) {
       const lines: string[] = site ? [`Pages: ${site.names.join(", ")}`] : [];
+      lines.push(...linkLines(result.links, elsewhere));
       // The modes Figma made, not the ones planned: a mode limit can leave some out.
       const settled = result.layers?.modes ?? [];
       for (const kind of ["device", "breakpoint", "language"] as const) {
@@ -1042,7 +1112,7 @@ async function importSet(
               carry || member.responsive
                 ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
                 : await ctx.assetsOf(version),
-            rootName: importName(version.capture.source),
+            rootName: member.page?.name ?? importName(version.capture.source),
             version: {
               name: version.name,
               label: member.label,
@@ -1467,7 +1537,9 @@ export async function runImports(
       const versionsOf = pages.flatMap(({ kept }) => kept.versions);
       if (versionsOf.length > 0) {
         const chosen = deviceChoice?.themes;
-        const planOptions = chosen ? { ...alone(options), themes: chosen } : alone(options);
+        // A site's layers keep their links, for the prototype's interactions between its pages.
+        const linked = { ...alone(options), links: true };
+        const planOptions = chosen ? { ...linked, themes: chosen } : linked;
         const made = versionsOf.map((v) =>
           mapCaptureParts(v.capture, available, planOptions, overrides)
         );
@@ -1490,9 +1562,17 @@ export async function runImports(
         const outcome = await importSet(whole, ctx, () =>
           devicesSpec(whole, ctx, placement, leftOut, {
             pages: pages.flatMap(({ kept }, p) => kept.versions.map(() => p)),
-            names: pages.map(({ kept }) =>
-              importName((kept.versions[0] as LoadedFile).capture.source)
+            // Named as the review listed them, every page of the file counted.
+            names: pages.map(
+              ({ whole: w }) =>
+                pageNames(sets.map((set) => set.versions[0] as LoadedFile))[sets.indexOf(w)] ?? ""
             ),
+            addresses: pages.map(({ kept }) => {
+              const capture = (kept.versions[0] as LoadedFile).capture;
+              const asked = capture.site?.pages[capture.site.index]?.url;
+              return { requested: asked ?? capture.source.url, loaded: capture.source.url };
+            }),
+            run: versionsOf[0]?.capture.site?.pages.map((p) => p.url) ?? [],
             name: hostname || importName((versionsOf[0] as LoadedFile).capture.source),
           })
         );
@@ -1690,10 +1770,15 @@ async function reviewContents(
     languages: deviceSet ? languagesOf(set.versions) : [],
     ...(site
       ? {
-          pages: site.map((page) => {
-            const source = (page.versions[0] as LoadedFile).capture.source;
-            return { name: importName(source), path: pathOf(source.url), on: true };
-          }),
+          pages: (() => {
+            const firsts = site.map((page) => page.versions[0] as LoadedFile);
+            const names = pageNames(firsts);
+            return firsts.map((v, i) => ({
+              name: names[i] as string,
+              path: pathOf(v.capture.source.url),
+              on: true,
+            }));
+          })(),
         }
       : {}),
     placement: "new-page",

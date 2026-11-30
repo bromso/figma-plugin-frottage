@@ -2011,6 +2011,14 @@ function renamed<T>(value: T, map: Map<string, string>): T {
   return walk(value) as T;
 }
 
+/** The most variables a site's file holds: Figma allows 5,000 in one collection. */
+const SITE_MAX_VARIABLES = 4000;
+
+/** How many variables a site of `pages` pages may make: what each page may, up to the site's most. */
+export function siteVariableBudget(pages: number): number {
+  return Math.min(MAX_VARIABLES * Math.max(1, pages), SITE_MAX_VARIABLES);
+}
+
 /** A capture's path, for naming its page in a site's report. */
 function pathOf(capture: Capture | undefined): string {
   try {
@@ -2218,7 +2226,7 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
 
   // ---------- Components across every page, sizes bound by breakpoint in the site's layers.
 
-  const room = () => MAX_VARIABLES - out.length;
+  const room = () => siteVariableBudget(count) - out.length;
   const sizeRoom = () =>
     bpModes.length < 2 ? 0 : Math.max(0, Math.floor(room() / (bpModes.length + 2)));
   const bindSize = (name: string, perMode: number[], description: string): string | null => {

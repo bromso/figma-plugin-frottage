@@ -1661,3 +1661,86 @@ describe("a capture without named components", () => {
     expect({ ops, report }).toMatchSnapshot();
   });
 });
+
+describe("prototype links", () => {
+  const LINKED = { ...DEFAULT_IMPORT_OPTIONS, links: true };
+  const anchor = (id: string, x: number, href: string, words = "Pricing", tag = "a") =>
+    el(
+      id,
+      [x, 0],
+      [
+        textNode(`${id}-t`, {
+          text: words,
+          box: { x: x + 10, y: 10, w: 60, h: 20 },
+          runs: [run({ end: words.length, href })],
+        }),
+      ],
+      { semantic: { tag, href } },
+      [100, 40]
+    );
+  const page = (...children: CaptureNode[]) => cap(el("root", [0, 0], children, {}, [1200, 400]));
+
+  test("a link sits on the layer it became, and a text under the same link has none", () => {
+    const plan = mapCapture(page(anchor("a", 0, "https://site.test/pricing")), inter, LINKED);
+    const a = plan.ops.find((o) => o.id === "a");
+    expect(a?.link).toBe("https://site.test/pricing");
+    expect(plan.ops.find((o) => o.id === "a-t")?.link).toBeUndefined();
+  });
+
+  test("a text linking elsewhere than its frame keeps its own", () => {
+    const frame = el(
+      "box",
+      [0, 0],
+      [textNode("t", { text: "About", runs: [run({ end: 5, href: "https://site.test/about" })] })]
+    );
+    const plan = mapCapture(page(frame), inter, LINKED);
+    expect(plan.ops.find((o) => o.id === "t")?.link).toBe("https://site.test/about");
+  });
+
+  test("an <a> collapsed into its only child gives that child its link", () => {
+    const card = el(
+      "card",
+      [0, 0],
+      [],
+      { style: { ...el("x", [0, 0]).style, backgroundColor: { r: 1, g: 0, b: 0, a: 1 } } },
+      [200, 100]
+    );
+    const link = el(
+      "a",
+      [0, 0],
+      [card],
+      { semantic: { tag: "a", href: "https://site.test/pricing" } },
+      [200, 100]
+    );
+    const plan = mapCapture(page(link), inter, LINKED);
+    expect(plan.ops.some((o) => o.id === "a")).toBe(false);
+    expect(plan.ops.find((o) => o.id === "card")?.link).toBe("https://site.test/pricing");
+  });
+
+  test("without the option no layer carries a link", () => {
+    const plan = mapCapture(
+      page(anchor("a", 0, "https://site.test/pricing")),
+      inter,
+      DEFAULT_IMPORT_OPTIONS
+    );
+    expect(plan.ops.some((o) => o.link !== undefined)).toBe(false);
+  });
+
+  test("repeated links join one component, each instance carrying its own target", () => {
+    const hrefs = ["/a", "/b", "/c"].map((p) => `https://site.test${p}`);
+    const plan = mapCapture(
+      // A custom element repeats as one component, as a site's nav item does.
+      page(...hrefs.map((href, i) => anchor(`n${i}`, i * 150, href, "Same", "x-nav-link"))),
+      inter,
+      LINKED
+    );
+    const instances = plan.ops.filter((o) => o.op === "instance");
+    expect(instances).toHaveLength(3);
+    expect(instances.map((o) => (o.op === "instance" ? o.links : undefined))).toEqual(
+      hrefs.map((url) => [{ path: [], url }])
+    );
+    // The main holds no link of its own to show.
+    const main = plan.ops.find((o) => o.op === "frame" && o.component);
+    expect(main?.link).toBeUndefined();
+  });
+});

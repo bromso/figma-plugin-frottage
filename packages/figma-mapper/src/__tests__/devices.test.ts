@@ -13,6 +13,7 @@ import {
   type DeviceFrame,
   MAX_LANGUAGE_VARIABLES,
   mergeDevices,
+  siteVariableBudget,
 } from "../devices";
 import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
@@ -2118,6 +2119,12 @@ describe("a site", () => {
       expect(ours).toEqual(resolvedOps(homeAlone.plans[k] as LayerPlan, frame));
     }
     expectResolves(site.layers, site.plans);
+  });
+
+  test("a site has room for a thousand variables a page, under Figma's limit", () => {
+    expect(siteVariableBudget(1)).toBe(1000);
+    expect(siteVariableBudget(3)).toBe(3000);
+    expect(siteVariableBudget(10)).toBe(4000);
   });
 
   test("a value both pages share is one variable", () => {

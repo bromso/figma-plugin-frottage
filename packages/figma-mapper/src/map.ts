@@ -856,6 +856,7 @@ export function mapCaptureParts(
       `Skew in a CSS transform was left out on ${skewedLayers} layer${skewedLayers === 1 ? "" : "s"}; any rotation was kept.`
     );
   }
+  if (options.links) addLinks(pageRoot, ops);
   let finished = ops;
   let input: ComponentInput | null = null;
   if (options.components) {
@@ -871,6 +872,7 @@ export function mapCaptureParts(
     const sets = extractVariantSets(ops, named, hovers, sources);
     const found = extractComponents(sets.ops, tags, hovers, sources);
     finished = found.ops;
+    if (options.links) dropMainLinks(finished);
     const variants = sets.ops.filter((op) => op.op === "frame" && op.component).length;
     report.components = found.components + variants;
     report.instances = found.instances;
@@ -936,4 +938,60 @@ export function missingFonts(report: ImportReport, available: FontRef[]): Missin
     family: from,
     nearest: available.find((f) => `${f.family} ${f.style}` === to)?.family ?? to,
   }));
+}
+
+/**
+ * Puts each recorded link on the layer it became: an `<a href>` element's frame, and a text's first
+ * linked run, unless the nearest linked layer above it links to the same address already.
+ */
+function addLinks(root: CaptureNode, ops: PlanOp[]): void {
+  const byId = new Map(ops.map((op) => [op.id, op]));
+  const linkOf = new Map<string, string>();
+  // An element that became no layer of its own, such as an `<a>` collapsed into its only child,
+  // passes its link down to the layers that stand for it.
+  const pending: { node: CaptureNode; inherited?: string }[] = [{ node: root }];
+  for (let at = pending.pop(); at; at = pending.pop()) {
+    const { node, inherited } = at;
+    if (node.kind === "element") {
+      const href = node.semantic.href ?? inherited;
+      if (href && byId.has(node.id)) linkOf.set(node.id, href);
+      const down = byId.has(node.id) ? undefined : href;
+      for (const child of node.children) pending.push({ node: child, inherited: down });
+    } else if (node.kind === "text") {
+      const href = node.runs.find((r) => r.href)?.href ?? inherited;
+      if (href) linkOf.set(node.id, href);
+    } else if (inherited) {
+      linkOf.set(node.id, inherited);
+    }
+  }
+  if (linkOf.size === 0) return;
+  for (const op of ops) {
+    const link = linkOf.get(op.id);
+    if (!link) continue;
+    let above = op.parent === null ? undefined : byId.get(op.parent);
+    for (let depth = 0; above && !above.link && depth < 1024; depth++) {
+      above = above.parent === null ? undefined : byId.get(above.parent);
+    }
+    if (above?.link !== link) op.link = link;
+  }
+}
+
+/** A main is made once for every instance, so the links its layers came with are not its own. */
+export function dropMainLinks(ops: PlanOp[]): void {
+  const byId = new Map(ops.map((op) => [op.id, op]));
+  const inMain = new Map<string, boolean>();
+  const isIn = (op: PlanOp): boolean => {
+    const known = inMain.get(op.id);
+    if (known !== undefined) return known;
+    const parent = op.parent === null ? undefined : byId.get(op.parent);
+    const found =
+      op.op === "frame" && op.component !== undefined ? true : parent ? isIn(parent) : false;
+    inMain.set(op.id, found);
+    return found;
+  };
+  for (const op of ops) {
+    if (!isIn(op)) continue;
+    delete op.link;
+    if (op.op === "instance") delete op.links;
+  }
 }
