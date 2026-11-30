@@ -180,6 +180,40 @@ const semantic = z.object({
   className: z.string().max(40).optional(),
   // The element id, under the same filters as className.
   id: z.string().max(40).optional(),
+  /** What the markup and the browser state about the element's accessibility. Older files lack it. */
+  a11y: z
+    .object({
+      /** The `tabindex` attribute as written. */
+      tabIndex: z.number().int().min(-32768).max(32767).optional(),
+      /** The element takes focus: natively focusable and not disabled, or a `tabindex` of 0 or more. */
+      focusable: z.literal(true).optional(),
+      /** `aria-labelledby`, `aria-describedby`, a form field's `<label>` and `title`, as text. */
+      labelledBy: z.string().max(500).optional(),
+      describedBy: z.string().max(500).optional(),
+      label: z.string().max(500).optional(),
+      title: z.string().max(500).optional(),
+      /** An `<input>`'s type, lowercased. */
+      inputType: z.string().max(20).optional(),
+      /** An `<img>` with `alt=""`: decorative. */
+      altEmpty: z.literal(true).optional(),
+      ariaHidden: z.literal(true).optional(),
+      /** The pointer cursor starts here: no ancestor has it. */
+      pointer: z.literal(true).optional(),
+      states: z
+        .object({
+          expanded: z.boolean().optional(),
+          selected: z.boolean().optional(),
+          disabled: z.boolean().optional(),
+          required: z.boolean().optional(),
+          invalid: z.boolean().optional(),
+          checked: z.enum(["true", "false", "mixed"]).optional(),
+          pressed: z.enum(["true", "false", "mixed"]).optional(),
+          /** `aria-current`'s value, unless "false". */
+          current: z.string().max(20).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
 const common = {

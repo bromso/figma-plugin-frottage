@@ -456,3 +456,50 @@ describe("site", () => {
     if (result.ok) expect(result.capture.site).toBeUndefined();
   });
 });
+
+describe("accessibility facts", () => {
+  const FULL = {
+    tabIndex: 0,
+    focusable: true,
+    labelledBy: "Shipping address",
+    describedBy: "We only ship in the EU",
+    label: "Email",
+    title: "More",
+    inputType: "email",
+    altEmpty: true,
+    ariaHidden: true,
+    pointer: true,
+    states: {
+      expanded: false,
+      selected: true,
+      disabled: false,
+      required: true,
+      invalid: false,
+      checked: "mixed",
+      pressed: "true",
+      current: "page",
+    },
+  };
+  const withA11y = (a11y: unknown) => {
+    const capture = minimalCapture();
+    const root = capture.root as unknown as { semantic: Record<string, unknown> };
+    root.semantic = { ...root.semantic, a11y };
+    return parseCapture(capture);
+  };
+  test("an element records its accessibility facts", () => {
+    const result = withA11y(FULL);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const root = result.capture.root as unknown as { semantic: { a11y?: unknown } };
+      expect(root.semantic.a11y).toEqual(FULL);
+    }
+  });
+  test("a long referenced text, a fractional tabindex or an unknown checked value is refused", () => {
+    expect(withA11y({ labelledBy: "x".repeat(501) }).ok).toBe(false);
+    expect(withA11y({ tabIndex: 1.5 }).ok).toBe(false);
+    expect(withA11y({ states: { checked: "maybe" } }).ok).toBe(false);
+  });
+  test("an older capture without them parses unchanged", () => {
+    expect(parseCapture(minimalCapture()).ok).toBe(true);
+  });
+});

@@ -490,6 +490,86 @@
                 "id": {
                   "type": "string",
                   "maxLength": 40
+                },
+                "a11y": {
+                  "type": "object",
+                  "properties": {
+                    "tabIndex": {
+                      "type": "integer",
+                      "minimum": -32768,
+                      "maximum": 32767
+                    },
+                    "focusable": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "labelledBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "describedBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "inputType": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "altEmpty": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "ariaHidden": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "pointer": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "states": {
+                      "type": "object",
+                      "properties": {
+                        "expanded": {
+                          "type": "boolean"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "invalid": {
+                          "type": "boolean"
+                        },
+                        "checked": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "pressed": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "current": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": ["tag"],
@@ -1540,6 +1620,86 @@
                 "id": {
                   "type": "string",
                   "maxLength": 40
+                },
+                "a11y": {
+                  "type": "object",
+                  "properties": {
+                    "tabIndex": {
+                      "type": "integer",
+                      "minimum": -32768,
+                      "maximum": 32767
+                    },
+                    "focusable": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "labelledBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "describedBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "inputType": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "altEmpty": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "ariaHidden": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "pointer": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "states": {
+                      "type": "object",
+                      "properties": {
+                        "expanded": {
+                          "type": "boolean"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "invalid": {
+                          "type": "boolean"
+                        },
+                        "checked": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "pressed": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "current": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": ["tag"],
@@ -1956,6 +2116,86 @@
                 "id": {
                   "type": "string",
                   "maxLength": 40
+                },
+                "a11y": {
+                  "type": "object",
+                  "properties": {
+                    "tabIndex": {
+                      "type": "integer",
+                      "minimum": -32768,
+                      "maximum": 32767
+                    },
+                    "focusable": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "labelledBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "describedBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "inputType": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "altEmpty": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "ariaHidden": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "pointer": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "states": {
+                      "type": "object",
+                      "properties": {
+                        "expanded": {
+                          "type": "boolean"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "invalid": {
+                          "type": "boolean"
+                        },
+                        "checked": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "pressed": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "current": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": ["tag"],
@@ -2501,6 +2741,86 @@
                 "id": {
                   "type": "string",
                   "maxLength": 40
+                },
+                "a11y": {
+                  "type": "object",
+                  "properties": {
+                    "tabIndex": {
+                      "type": "integer",
+                      "minimum": -32768,
+                      "maximum": 32767
+                    },
+                    "focusable": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "labelledBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "describedBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "inputType": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "altEmpty": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "ariaHidden": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "pointer": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "states": {
+                      "type": "object",
+                      "properties": {
+                        "expanded": {
+                          "type": "boolean"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "invalid": {
+                          "type": "boolean"
+                        },
+                        "checked": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "pressed": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "current": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": ["tag"],
@@ -2681,6 +3001,86 @@
                 "id": {
                   "type": "string",
                   "maxLength": 40
+                },
+                "a11y": {
+                  "type": "object",
+                  "properties": {
+                    "tabIndex": {
+                      "type": "integer",
+                      "minimum": -32768,
+                      "maximum": 32767
+                    },
+                    "focusable": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "labelledBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "describedBy": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "inputType": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "altEmpty": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "ariaHidden": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "pointer": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "states": {
+                      "type": "object",
+                      "properties": {
+                        "expanded": {
+                          "type": "boolean"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "disabled": {
+                          "type": "boolean"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "invalid": {
+                          "type": "boolean"
+                        },
+                        "checked": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "pressed": {
+                          "type": "string",
+                          "enum": ["true", "false", "mixed"]
+                        },
+                        "current": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": ["tag"],
