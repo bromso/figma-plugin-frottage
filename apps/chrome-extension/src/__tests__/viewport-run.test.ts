@@ -78,6 +78,10 @@ function setup(over: Over = {}) {
   /** The language each capture was for, by code. */
   const languages: (string | undefined)[] = [];
   const records: unknown[] = [];
+  /** The run's page record each capture was given. */
+  const sites: unknown[] = [];
+  /** The captures the run's set holds, as `<label>@<page index>`. */
+  const kept: string[] = [];
   const tab = { url: over.url ?? "https://example.com/en/" };
   const events: string[] = [];
   const announced: boolean[] = [];
@@ -113,15 +117,23 @@ function setup(over: Over = {}) {
       events.push("announce");
       announced.push(failed);
     },
-    capture: async (item, language) => {
+    mark: () => kept.length,
+    rollback: (to) => {
+      events.push(`rollback ${to}`);
+      kept.length = to;
+    },
+    capture: async (item, language, site) => {
       items.push(item);
       languages.push(language?.code);
       records.push(language);
+      sites.push(site);
       // Like the page: a device or breakpoint names the capture, otherwise its width does.
       const label = item.device?.name ?? item.breakpoint ?? String(fake.win.width);
       captures.push(String(fake.win.width));
-      const scripted = over.capture?.(label, run, captures.length);
+      const scripted = await over.capture?.(label, run, captures.length);
+      if (scripted?.ok) kept.push(`${label}@${site?.index ?? 0}`);
       if (scripted) return scripted;
+      kept.push(`${label}@${site?.index ?? 0}`);
       return {
         ok: true,
         label,
@@ -158,6 +170,8 @@ function setup(over: Over = {}) {
     items,
     languages,
     records,
+    sites,
+    kept,
     events,
     announced,
     final,
@@ -1091,6 +1105,187 @@ describe("ViewportRun with languages", () => {
     expect(t.languages).toEqual([undefined, undefined, undefined]);
     expect("languages" in t.final().request).toBe(false);
     expect(t.final().saved.map((s) => s.label)).toEqual(["Laptop", "lg", "Phone"]);
+  });
+});
+
+describe("ViewportRun with pages", () => {
+  const LAPTOP = { id: "laptop" as const, name: "Laptop", height: 982 };
+  const TABLET = { id: "tablet-portrait" as const, name: "Tablet", height: 1194 };
+  const PHONE = { id: "phone-portrait" as const, name: "Phone", height: 844 };
+  const asked: RunWidth[] = [
+    { width: 390, device: PHONE },
+    { width: 834, device: TABLET },
+    { width: 1512, device: LAPTOP },
+  ];
+  const HOME = "https://example.com/";
+  const SITE = [HOME, `${HOME}about`, `${HOME}pricing`, `${HOME}faq`];
+  const byPage = (url: string) => pageOrigin(url);
+  const indexes = (kept: string[]) => kept.map((k) => Number(k.split("@")[1]));
+  const tabEvents = (events: string[]) =>
+    events.filter((e) => e.startsWith("navigate") || e === "release" || e === "hold");
+
+  test("captures every page at every width, in order, and goes back to the start", async () => {
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start(asked, { pages: SITE });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
+    const pages = SITE.map((url) => ({ url }));
+    expect(t.sites).toEqual(
+      [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3].map((index) => ({ pages, index }))
+    );
+    expect(
+      t
+        .final()
+        .saved.map((s) => s.label)
+        .slice(0, 4)
+    ).toEqual(["Laptop", "Tablet", "Phone", "Laptop · /about"]);
+    expect(tabEvents(t.events)).toEqual([
+      "hold",
+      `navigate ${HOME}about`,
+      `navigate ${HOME}pricing`,
+      `navigate ${HOME}faq`,
+      `navigate ${HOME}`,
+      "release",
+    ]);
+    expect(t.final().request.pages).toEqual(SITE);
+    expect(t.final().leftOut).toBeUndefined();
+    expect(t.announced).toEqual([false]);
+  });
+
+  test("progress counts every page's captures and names the page", async () => {
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start(asked, { pages: SITE.slice(0, 2) });
+    const labels = t.statuses.flatMap((s) =>
+      s.state === "viewport" ? [`${s.label} ${s.index}/${s.total}`] : []
+    );
+    expect(labels).toContain("Laptop 1/6");
+    expect(labels).toContain("Laptop · /about 4/6");
+    expect(labels).toContain("Phone · /about 6/6");
+  });
+
+  test("a page that doesn't load, or lands on another site or a captured page, is left out", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      navigate: (url) => {
+        if (url.endsWith("/about")) throw new Error("no");
+        if (url.endsWith("/pricing")) return "https://other.test/pricing";
+        if (url.endsWith("/login")) return HOME;
+        return url;
+      },
+    });
+    await t.run.start(asked, { pages: [...SITE, `${HOME}login`] });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 3, 3, 3]);
+    expect(t.final().leftOut).toEqual([
+      "/about couldn't be loaded, so it was left out.",
+      "/pricing couldn't be loaded, so it was left out.",
+      "/login couldn't be loaded, so it was left out.",
+    ]);
+    expect(t.final().stopped).toBeUndefined();
+    expect(t.announced).toEqual([true]);
+  });
+
+  test("a page whose capture fails part way is removed whole, and the run goes on", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      capture: (_label, _run, count) =>
+        count === 5 ? Promise.resolve({ ok: false, message: "boom" }) : null,
+    });
+    await t.run.start(asked, { pages: SITE });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 2, 2, 2, 3, 3, 3]);
+    expect(t.events).toContain("rollback 3");
+    expect(t.final().saved.map((s) => s.label)).not.toContain("Laptop · /about");
+    expect(t.final().leftOut).toEqual(["/about couldn't be captured, so it was left out."]);
+    expect(t.final().stopped).toBeUndefined();
+  });
+
+  test("a page past the file's room is left out with every page after it", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      capture: (_label, _run, count) =>
+        count === 8 ? Promise.resolve({ ok: false, message: NO_ROOM }) : null,
+    });
+    await t.run.start(asked, { pages: SITE });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(t.final().leftOut).toEqual([
+      "/pricing and /faq didn't fit in the file, so they were left out.",
+    ]);
+    expect(t.events).not.toContain(`navigate ${HOME}faq`);
+    expect(t.events).toContain("save");
+  });
+
+  test("one page past the room is named alone", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      capture: (_label, _run, count) =>
+        count === 10 ? Promise.resolve({ ok: false, message: NO_ROOM }) : null,
+    });
+    await t.run.start(asked, { pages: SITE });
+    expect(t.final().leftOut).toEqual(["/faq didn't fit in the file, so it was left out."]);
+  });
+
+  test("cancel part way through a page keeps the finished pages only", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      capture: (_label, run, count) => {
+        if (count === 7) run.cancel();
+        return null;
+      },
+    });
+    await t.run.start(asked, { pages: SITE });
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(t.final().cancelled).toBe(true);
+    expect(t.final().leftOut).toBeUndefined();
+    expect(tabEvents(t.events).slice(-2)).toEqual([`navigate ${HOME}`, "release"]);
+  });
+
+  test("a window closed part way stops the run and keeps the finished pages", async () => {
+    const t = setup({
+      origin: byPage,
+      url: HOME,
+      capture: (_label, _run, count) => {
+        if (count === 4) t.fake.closed = true;
+        return null;
+      },
+    });
+    await t.run.start(asked, { pages: SITE });
+    expect(indexes(t.kept)).toEqual([0, 0, 0]);
+    expect(t.final().stopped).toBe("The window was closed, so the run stopped.");
+  });
+
+  test("eleven pages capture ten", async () => {
+    const eleven = [HOME, ...Array.from({ length: 10 }, (_, i) => `${HOME}p${i}`)];
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start([{ width: 1512, device: LAPTOP }], { pages: eleven });
+    expect(indexes(t.kept)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(t.final().request.pages).toHaveLength(10);
+  });
+
+  test("a page on another origin is never visited", async () => {
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start(asked, { pages: [HOME, "https://other.test/about", `${HOME}faq`] });
+    expect(t.events).not.toContain("navigate https://other.test/about");
+    expect(t.final().request.pages).toEqual([HOME, `${HOME}faq`]);
+  });
+
+  test("pages with languages captures the pages only", async () => {
+    const EN = { code: "en", name: "English", url: HOME, current: true };
+    const SV = { code: "sv", name: "Svenska", url: `${HOME}sv/`, current: false };
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start(asked, { pages: SITE.slice(0, 2), languages: [EN, SV] });
+    expect(t.languages.every((l) => l === undefined)).toBe(true);
+    expect(indexes(t.kept)).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(t.final().request.languages).toBeUndefined();
+  });
+
+  test("one page is a run of the page as it is", async () => {
+    const t = setup({ origin: byPage, url: HOME });
+    await t.run.start(asked, { pages: [HOME] });
+    expect(t.sites.every((site) => site === undefined)).toBe(true);
+    expect(t.final().request.pages).toBeUndefined();
   });
 });
 

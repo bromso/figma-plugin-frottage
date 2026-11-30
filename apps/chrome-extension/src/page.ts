@@ -1,4 +1,8 @@
 import type { Capture, PageLanguage } from "@repo/capture-schema";
+
+/** What a capture of a run over several pages records: the run's pages and which one it is. */
+export type SiteRecord = NonNullable<Capture["site"]>;
+
 import type { StaticIconName } from "@repo/ui";
 import type { RunStatus } from "./capture-run";
 import type { RunWidth } from "./plan-widths";
@@ -89,6 +93,18 @@ export function cleanLanguage(language: unknown): PageLanguage | undefined {
   if (typeof current !== "boolean") return undefined;
   if (typeof base === "string" && !fits(base, 2048, 0)) return undefined;
   return { code, name, url, current, ...(typeof base === "string" ? { base } : {}) };
+}
+
+/** A run's page record as the format stores it, or undefined when it is not one. */
+export function cleanSite(site: unknown): SiteRecord | undefined {
+  if (!site || typeof site !== "object") return undefined;
+  const { pages, index } = site as Record<string, unknown>;
+  if (!Array.isArray(pages) || pages.length < 2 || pages.length > 10) return undefined;
+  const urls = pages.map((p) => (p as { url?: unknown } | null)?.url);
+  if (!urls.every((u): u is string => typeof u === "string" && u.length <= 2048)) return undefined;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= urls.length)
+    return undefined;
+  return { pages: urls.map((url) => ({ url })), index };
 }
 
 /**

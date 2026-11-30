@@ -1,6 +1,7 @@
 import type { PageLanguage } from "@repo/capture-schema";
 import type { RunStatus } from "./capture-run";
 import type { ChunkMessage } from "./chunks";
+import type { SiteRecord } from "./page";
 import type { SitePage } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { HeldTab, ReleaseOutcome } from "./tab-hold";
@@ -63,6 +64,8 @@ export type SwMessage =
       themes?: { light: boolean; dark: boolean };
       /** The language the capture records, in a run with languages. */
       language?: PageLanguage;
+      /** The run's pages and which one this capture is, in a run over several pages. */
+      site?: SiteRecord;
     }
   | ({ target: "sw"; type: "viewport-start" } & ViewportRequest)
   /** Reads the page's breakpoints for the popup. */

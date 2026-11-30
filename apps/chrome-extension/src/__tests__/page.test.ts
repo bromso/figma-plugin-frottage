@@ -9,6 +9,7 @@ import {
   captureFilename,
   captureLabel,
   cleanLanguage,
+  cleanSite,
   cleanThemes,
   DEVICE_HEIGHTS,
   DEVICES,
@@ -725,6 +726,23 @@ describe("cleanThemes", () => {
     expect(cleanThemes({ light: "yes", dark: true })).toBeUndefined();
     expect(cleanThemes({ light: true })).toBeUndefined();
     expect(cleanThemes(null)).toBeUndefined();
+  });
+});
+
+describe("cleanSite", () => {
+  const pages = [{ url: "https://example.com/" }, { url: "https://example.com/about" }];
+  test("keeps the run's pages and the capture's index", () => {
+    expect(cleanSite({ pages, index: 1, extra: 2 })).toEqual({ pages, index: 1 });
+  });
+  test("anything out of bounds is no site", () => {
+    expect(cleanSite(undefined)).toBeUndefined();
+    expect(cleanSite({ pages, index: 2 })).toBeUndefined();
+    expect(cleanSite({ pages, index: -1 })).toBeUndefined();
+    expect(cleanSite({ pages, index: 0.5 })).toBeUndefined();
+    expect(cleanSite({ pages: pages.slice(0, 1), index: 0 })).toBeUndefined();
+    expect(cleanSite({ pages: [...pages, { url: 3 }], index: 0 })).toBeUndefined();
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ url: `https://example.com/${i}` }));
+    expect(cleanSite({ pages: eleven, index: 0 })).toBeUndefined();
   });
 });
 
