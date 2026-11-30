@@ -1363,12 +1363,6 @@ function draftResponsive(
         : `Responsive frame: ${n} sizes and spacings follow the breakpoint.`
     );
   }
-  if (frame.unbound > 0) {
-    const n = frame.unbound;
-    lines.push(
-      `Responsive frame: ${n} size${n === 1 ? "" : "s"} or spacing${n === 1 ? "" : "s"} kept the widest breakpoint's, at the variable limit.`
-    );
-  }
   if (frame.imagesDiffer > 0) {
     const n = frame.imagesDiffer;
     lines.push(

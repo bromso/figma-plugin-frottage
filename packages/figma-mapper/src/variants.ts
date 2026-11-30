@@ -925,6 +925,9 @@ type FlowLayout = Extract<FrameOp["layout"], { mode: "HORIZONTAL" | "VERTICAL" }
 type Axis = "H" | "V";
 const SIZE_TOLERANCE = 0.5;
 const FILLS_TOLERANCE = 1;
+/** A row a hair wider than its frame would wrap in Figma. */
+const WRAP_SLACK = 0.01;
+const RATIO_TOLERANCE = 0.02;
 const PADDING_FIELDS = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] as const;
 
 const flowOf = (op: PlanOp): FlowLayout | null =>
@@ -958,13 +961,16 @@ function alignFree(op: PlanOp, kids: PlanOp[], axis: Axis): boolean {
   const inner = axis === "H" ? op.w - left - right : op.h - top - bottom;
   const along = (layout.mode === "HORIZONTAL") === (axis === "H");
   if (along) {
+    // Several lines each have room of their own, which the sum of the children hides.
+    if (layout.wrap && flow.length > 1) return false;
     if (flow.some((k) => sizingOn(k, axis) === "FILL")) return true;
     const used =
       flow.reduce((sum, k) => sum + sizeOn(k, axis), 0) + layout.itemSpacing * (flow.length - 1);
-    return used >= inner - FILLS_TOLERANCE;
+    // Exactly the room: content that overflows starts where its alignment puts it.
+    return Math.abs(used - inner) <= FILLS_TOLERANCE;
   }
   return flow.every(
-    (k) => sizingOn(k, axis) === "FILL" || sizeOn(k, axis) >= inner - FILLS_TOLERANCE
+    (k) => sizingOn(k, axis) === "FILL" || Math.abs(sizeOn(k, axis) - inner) <= FILLS_TOLERANCE
   );
 }
 
@@ -997,16 +1003,22 @@ function wrapRow(layers: Placed[], flows: FlowLayout[], counts: number[]): Wrapp
     const [, right, , left] = flow.padding;
     const inner = layer.op.w - left - right;
     const freeH = alignFree(layer.op, layer.kids, "H");
+    // A text that fills has no width of its own for a variable to hold, so nothing would wrap it.
+    if (kids.some((k) => k.op === "text" && k.childLayout?.sizingH === "FILL")) return null;
     if (flow.mode === "HORIZONTAL") {
       const used = kids.reduce((sum, k) => sum + k.w, 0) + flow.itemSpacing * (kids.length - 1);
-      if (used > inner + FILLS_TOLERANCE) return null;
+      if (used > inner + WRAP_SLACK) return null;
       if (!freeH) across.add(flow.primaryAlign);
       if (!alignFree(layer.op, layer.kids, "V")) down.add(flow.counterAlign);
     } else {
       const pairs = kids.slice(1).map((k, at) => (kids[at] as PlanOp).w + k.w + gap);
       if (pairs.some((w) => w <= inner + FILLS_TOLERANCE)) return null;
-      // Lines stack from the top; a column that spreads its children would not.
-      if (flow.primaryAlign !== "MIN" && !alignFree(layer.op, layer.kids, "V")) return null;
+      // Lines stack from the top: a column that does not fill its height starts there too, so
+      // the row's own alignment down must be the top.
+      if (!alignFree(layer.op, layer.kids, "V")) {
+        if (flow.primaryAlign !== "MIN") return null;
+        down.add("MIN");
+      }
       if (!freeH) across.add(flow.counterAlign === "BASELINE" ? "MIN" : flow.counterAlign);
     }
   }
@@ -1086,7 +1098,7 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     op.childLayout?.positioning === "ABSOLUTE";
   /** Numbers as a look compares them: a gradient's transform differs in its last digits by width. */
   const rounded = (look: string) =>
-    look.replace(/-?\d+\.\d{4,}(e-?\d+)?|-?\d+(\.\d+)?e-?\d+/g, (n) =>
+    look.replace(/(?<![#\w.])(-?\d+\.\d{4,}(e-?\d+)?|-?\d+(\.\d+)?e-?\d+)(?![\w])/g, (n) =>
       String(Math.round(Number(n) * 1000) / 1000 || 0)
     );
   const shape = ({ op, parent }: Placed): string => {
@@ -1122,10 +1134,20 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
       for (const field of ["x", "y"] as const) {
         const at = layers.map((l) => l.op[field]);
         if (at.every((v) => Math.abs(v - (at[0] as number)) <= SIZE_TOLERANCE)) continue;
-        const turns = layers.some((l) => "rotation" in l.op && Boolean(l.op.rotation));
-        if (turns || at.some((v) => v < 0)) return null;
         values.push({ field, values: at });
       }
+      // The frame that then holds it pads both sides, the one that stays as well.
+      const turns = layers.some((l) => "rotation" in l.op && Boolean(l.op.rotation));
+      const outside = layers.some((l) => l.op.x < 0 || l.op.y < 0);
+      if (values.length > 0 && (turns || outside)) return null;
+    }
+
+    // ---------- A vector bound to another proportion would stretch its drawing, where the page
+    // letterboxes it.
+    if (first.op === "svg") {
+      const ratios = layers.map((l) => l.op.w / Math.max(l.op.h, 0.01));
+      const [ratio] = ratios as [number];
+      if (ratios.some((r) => Math.abs(r - ratio) > ratio * RATIO_TOLERANCE)) return null;
     }
 
     // ---------- Direction and alignment, where the modes that need one agree.
@@ -1214,13 +1236,15 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
       const padding = [...(keys.padding ?? [])] as NonNullable<typeof keys.padding>;
       for (const [side, field] of PADDING_FIELDS.entries()) {
         const sides = all.map((f) => f.padding[side] as number);
-        if (
-          settled(
-            sides,
-            all.map((f) => f.spacingKeys?.padding?.[side])
-          )
-        )
+        const held = all.map((f) => f.spacingKeys?.padding?.[side]);
+        if (settled(sides, held)) {
+          // A token only some modes bind would hold its own value in the others.
+          if (held.some((k) => k !== held[0])) padding[side] = undefined;
           continue;
+        }
+        // A frame that counts its stroke pads by less than its inset, which a token allows for
+        // and a plain variable would not.
+        if (all.some((f) => f.strokesIncluded)) return null;
         values.push({ field, values: sides });
         padding[side] = undefined;
       }

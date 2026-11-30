@@ -45,8 +45,6 @@ export type ResponsiveFrame = {
   imagesDiffer: number;
   /** The sizes and spacings that follow the breakpoint. */
   layout: LayoutVariable[];
-  /** Values that differ and found no room for a variable: they keep the widest's. */
-  unbound: number;
 };
 
 /** A layer as a joiner sees it: its op, the op above it and the ops below it. */
@@ -101,6 +99,7 @@ type Unified = {
 };
 
 const SLOT = /#slot(\d+)$/;
+const GRID_TOLERANCE = 1;
 const PADDING = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] as const;
 const FIELD_NAMES: Record<LayoutField, string> = {
   x: "left",
@@ -130,11 +129,32 @@ const LEVELS_CHECKED = 2;
  */
 function flowed(ops: PlanOp[]): PlanOp[] {
   const turned = new Set<string>();
+  const kidsOf = new Map<string, PlanOp[]>();
+  for (const op of ops) {
+    if (op.parent === null) continue;
+    kidsOf.set(op.parent, [...(kidsOf.get(op.parent) ?? []), op]);
+  }
   const out = ops.map((op): PlanOp => {
     if (op.op !== "frame" || op.layout.mode !== "GRID") return op;
     const { rows, columns, rowGap, columnGap, padding, spacingKeys, strokesIncluded } = op.layout;
     if (rows.length !== 1 && columns.length !== 1) return op;
     const row = columns.length > 1;
+    // Only where a flow puts every child where the grid has it: each cell taken in order, each
+    // child from its cell's start to the next gap, all from the same edge across.
+    const kids = (kidsOf.get(op.id) ?? []).filter((k) => k.childLayout?.positioning !== "ABSOLUTE");
+    if (kids.length !== (row ? columns.length : rows.length)) return op;
+    const gap = row ? columnGap : rowGap;
+    const [top, , , left] = padding;
+    let at = row ? left : top;
+    for (const kid of kids) {
+      const [start, size, across, edge] = row
+        ? [kid.x, kid.w, kid.y, top]
+        : [kid.y, kid.h, kid.x, left];
+      if (Math.abs(start - at) > GRID_TOLERANCE || Math.abs(across - edge) > GRID_TOLERANCE) {
+        return op;
+      }
+      at = start + size + gap;
+    }
     turned.add(op.id);
     const gapKey = row ? spacingKeys?.columnGap : spacingKeys?.rowGap;
     return {
@@ -250,15 +270,27 @@ export function unifyPages(
   let imagesDiffer = 0;
   const kept: string[] = [];
 
-  /** One key's layers in the modes that have it, as the copies it takes. */
-  const unify = (group: Member[], forced: boolean): Unified[] => {
-    const classes: { members: Member[]; order: string[]; slots: Set<string>; shape: string }[] = [];
+  type Class = { members: Member[]; order: string[]; slots: Set<string>; shape: string };
+  /** How many variables the layers merged so far need; none is made past `room`. */
+  let reserved = 0;
+  /** A value the root's width does not count for: the frame's own variable holds it. */
+  const needs = (merged: { values: LayoutValue[] } | null, root: boolean) =>
+    (merged?.values ?? []).filter((v) => !(root && v.field === "w")).length;
+
+  /**
+   * One key's layers by which can be one layer. With `bind` off only layers that agree in every
+   * value join, as before any variable could hold a difference.
+   */
+  const partition = (group: Member[], forced: boolean, bind: boolean): Class[] => {
+    const classes: Class[] = [];
     for (const member of group) {
       const keys = member.node.kids.map((k) => k.key);
       const shape = forced ? "" : joiner.shape(placed(member.node));
       let joined = false;
       for (const c of classes) {
-        if (!forced && (c.shape !== shape || !mergeOf([...c.members, member]))) continue;
+        const merged = forced ? null : mergeOf([...c.members, member]);
+        const fits = merged && (bind || merged.values.length === 0);
+        if (!forced && (c.shape !== shape || !fits)) continue;
         const order = mergeOrder(c.order, keys);
         // A child in another slot of its instance is another place.
         const slots = slotsOf(member.node);
@@ -284,6 +316,22 @@ export function unifyPages(
         classes.push({ members: [member], order: keys, slots, shape });
       }
     }
+    return classes;
+  };
+
+  /** One key's layers in the modes that have it, as the copies it takes. */
+  const unify = (group: Member[], forced: boolean): Unified[] => {
+    const root = group[0]?.node.parent === null;
+    let classes = partition(group, forced, true);
+    let need = classes.reduce((sum, c) => sum + needs(mergeOf(c.members), root), 0);
+    let bound = true;
+    if (reserved + need > room) {
+      // No room for what differs: the layers stay apart, each as its own mode has it.
+      bound = false;
+      need = 0;
+      if (!forced) classes = partition(group, forced, false);
+    }
+    reserved += need;
     return classes.map((c) => {
       const from = c.members[0] as Member;
       if (from.node.op.op === "text") {
@@ -305,8 +353,10 @@ export function unifyPages(
       });
       const copy = classes.length > 1;
       if (copy && !kept.includes(from.node.op.name)) kept.push(from.node.op.name);
-      // The root is one layer whatever: where its modes cannot merge, it is the widest's.
-      const merged = mergeOf(c.members) ?? { op: from.node.op, values: [] };
+      // The root is one layer whatever: where its modes cannot merge, or nothing can hold what
+      // differs, it is the widest's.
+      const merged = (bound ? mergeOf(c.members) : null) ??
+        (forced ? null : mergeOf(c.members)) ?? { op: from.node.op, values: [] };
       return {
         modes: c.members.map((m) => m.mode),
         from,
@@ -360,7 +410,6 @@ export function unifyPages(
   const layout: LayoutVariable[] = [];
   const byValues = new Map<string, string>();
   const taken = new Set<string>();
-  let unbound = 0;
   /** The key of the variable holding `values`, one per mode of `modes`; null without room. */
   const variableFor = (
     field: LayoutField,
@@ -379,10 +428,6 @@ export function unifyPages(
     const id = `${kind}|${perPage.join(",")}`;
     const known = byValues.get(id);
     if (known) return known;
-    if (layout.length >= room) {
-      unbound++;
-      return null;
-    }
     let name = `layout/${path}/${FIELD_NAMES[field]}`;
     for (let n = 2; taken.has(name); n++) name = `layout/${path}/${FIELD_NAMES[field]}-${n}`;
     taken.add(name);
@@ -556,6 +601,5 @@ export function unifyPages(
     textsDiffer,
     imagesDiffer,
     layout,
-    unbound,
   };
 }
