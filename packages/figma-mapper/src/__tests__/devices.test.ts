@@ -1624,7 +1624,7 @@ describe("components across devices", () => {
         )
       );
 
-    test("an extra capture changes nothing the device frames have: no variable, no line, no main", () => {
+    test("the responsive frame changes nothing the device frames have: no variable, no line, no main", () => {
       const devices = () => [
         withKeys(on("Laptop", iconButtons("l", 32))),
         withKeys(on("Phone", iconButtons("p", 32))),
@@ -1708,12 +1708,34 @@ describe("components across devices", () => {
       expect(onIt.responsive?.plan.ops.some((o) => o.op === "svg")).toBe(false);
     });
 
-    test("an extra's button at a size the Button has no variable for stays plain layers there", () => {
+    test("a size that differs only in an extra's breakpoint gets a variable, and its buttons are instances", () => {
       const { off, onIt } = withExtra(iconButtons("l", 24), () => iconButtons("l", 32));
-      const inLg = (onIt.responsive?.plan.ops ?? []).filter((o) => o.buildMode === "lg");
-      expect(inLg.some((o) => o.op === "instance")).toBe(false);
-      expect(inLg.some((o) => o.op === "svg")).toBe(true);
+      const NAME = "size/button/icon/size";
+      for (const merge of [off, onIt]) {
+        // Every device has 32; only the page at lg has 24.
+        expect(varOf(merge.layers, `spacing:base/${NAME}`)?.values).toEqual([32]);
+        expect(varOf(merge.layers, `spacing:lg/${NAME}`)?.values).toEqual([24]);
+        expect(varOf(merge.layers, `spacing:min 1400/${NAME}`)?.values).toEqual([32]);
+        expect(merge.report).toContain("Button: 1 size follows the breakpoint.");
+        const icon = merge.components.find((o) => o.sizeKeys);
+        expect(icon?.sizeKeys).toEqual({ w: `theme:${NAME}`, h: `theme:${NAME}` });
+        // Each device frame's buttons are instances as before.
+        expect(merge.plans.slice(0, 2).map((p) => instancesOf(p).length)).toEqual([2, 2]);
+      }
       expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const all = onIt.responsive?.plan.ops ?? [];
+      expect(all.filter((o) => o.op === "instance")).toHaveLength(2);
+      expect(all.some((o) => o.op === "svg")).toBe(false);
+    });
+
+    test("without the extra the same devices bind no size", () => {
+      const merge = mergeDevices([
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 32))),
+      ]);
+      expect(merge.layers.variables.some((v) => v.name.includes("size/"))).toBe(false);
+      expect(merge.components.some((o) => o.sizeKeys)).toBe(false);
     });
 
     test("an extra's button with an icon the devices never show stays plain: the Button has no Icon to swap", () => {

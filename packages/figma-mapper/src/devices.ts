@@ -1081,6 +1081,13 @@ function shareComponents(
       ...(fromExtras.get(`${need.id}|${need.field}`) ?? extraAt.map(() => undefined)),
     ],
   }));
+  // A size every device agrees on and only an extra's breakpoint has otherwise: bound too, from
+  // the pass that saw the extra, so the main shows the page's size there.
+  const ownNeeds = new Set(shared.sizes.map((need) => `${need.id}|${need.field}`));
+  for (const need of again?.sizes ?? []) {
+    const id = `${need.id}|${need.field}`;
+    if (!ownNeeds.has(id) && fromExtras.has(id)) sizes.push(need);
+  }
   const sizeLines = sizing ? bindSizes(sizes, components, everyAt, sizing) : [];
   const own = new Set(components);
   const owned = new Map<number, PlanOp[]>();
