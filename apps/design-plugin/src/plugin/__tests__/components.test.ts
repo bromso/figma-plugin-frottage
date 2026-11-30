@@ -1453,6 +1453,21 @@ const definitionNamed = (set: FakeNode, name: string) =>
     ([full]) => full.split("#")[0] === name
   );
 
+test("an instance that shows its main's own icon sets no swap, which would reset the icon", async () => {
+  const [first] = BUTTONS as [Values];
+  const { f, root } = await importButtons([
+    ...iconDefs(),
+    ...variant(first),
+    frame("root", null, { childCount: 2 }),
+    instance("same", "root", buttonKey(first), { properties: { Label: "Go", Icon: "icon:a" } }),
+    instance("other", "root", buttonKey(first), { properties: { Label: "Go", Icon: "icon:b" } }),
+  ]);
+  expect(f.count("swap-same")).toBe(0);
+  const [same, other] = root.children as [FakeNode, FakeNode];
+  expect(same.children[0].main.name).toBe("Plus");
+  expect(other.children[0].main.name).toBe("Minus");
+});
+
 test("a set's variants make one component set, named as Figma names variants", async () => {
   const { f, r } = await importButtons(buttonPage());
   const [set] = buttonSets(f) as [FakeNode];

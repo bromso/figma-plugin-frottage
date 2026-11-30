@@ -31,6 +31,14 @@ Measured again after an independent review of the branch: an icon that is an ins
 - A device that looks like the main could join after another device of the same breakpoint had joined with another size, and then showed that device's size. Every join now checks the sizes its breakpoint already has; the later device stays plain and is counted.
 - Icon component drawings did not scale (above).
 
+## The owner's import (2026-11-30, Desktop Bridge)
+
+A full Mainline import from this branch: 12 buttons look different, `Button: 1 size…` and `CarouselItem: 4 sizes…` in the report. Carousel items are instances on every device with their own picture height (328, 288, 288) and nothing cut off.
+
+One bug found there and fixed: on Tablet and Phone the left carousel arrow showed a 32 px icon and the right one 24 px. Reproduced in the file: `setProperties` with an `Icon` swap to the icon the instance already shows resets the nested icon, which drops the width and height its main binds (a swap to another icon keeps them). The plugin now leaves out a swap to the icon already shown.
+
+Seen and left: in a carousel instance the quote wraps where Figma's substituted font puts it (three lines on Tablet where the page has two), since an instance's text is not re-fitted as a frame's own text is. The card's height comes from its variable, so nothing is cut off.
+
 ## Known limits
 
 - An extra breakpoint capture's own occurrences are not read: extras take no part in components, so their mode gets the nearest wider mode's size. The design said the mode's capture gives the value; no frame shows such a mode.

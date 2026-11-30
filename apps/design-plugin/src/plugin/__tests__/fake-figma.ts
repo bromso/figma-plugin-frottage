@@ -665,6 +665,11 @@ export function fakeFigma(opts: Options = {}) {
       for (const [name, value] of Object.entries(values)) {
         const def = defs.get(name);
         if (!def) continue;
+        // Measured in Figma: setting a swap to the component it already shows resets the nested
+        // instance, which then loses the size its main binds to a variable.
+        if (def.type === "INSTANCE_SWAP" && value === (n.propValues[name] ?? def.defaultValue)) {
+          calls.push("swap-same");
+        }
         show(name, def.type, value);
         n.propValues[name] = value;
       }
