@@ -1,5 +1,14 @@
 # @repo/design-plugin
 
+## 0.11.0
+
+### Patch Changes
+
+- [#46](https://github.com/bromso/figma-plugin-frottage/pull/46) [`9ba7532`](https://github.com/bromso/figma-plugin-frottage/commit/9ba75329466832b964fac5e48f2e8e1e2f52ab05) Thanks [@bromso](https://github.com/bromso)! - In the Responsive frame, a shared text is widened in each breakpoint until it has as many lines as on the page, as texts in the device frames are, instead of breaking earlier where Figma's font sets wider than the page's.
+- Updated dependencies []:
+  - @repo/ui@2.6.4
+  - @repo/common@2.6.4
+
 ## 0.10.0
 
 ### Minor Changes
