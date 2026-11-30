@@ -8,7 +8,12 @@ import type {
   TokenRefs,
 } from "@repo/capture-schema";
 import { parseCssColor } from "@repo/capture-schema/css-values";
-import { type DeviceEntry, MAX_LANGUAGE_VARIABLES, mergeDevices } from "../devices";
+import {
+  type DeviceEntry,
+  type DeviceFrame,
+  MAX_LANGUAGE_VARIABLES,
+  mergeDevices,
+} from "../devices";
 import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanLayers, PlanOp, PlanVariable, PlanVarValue } from "../plan";
@@ -2034,5 +2039,96 @@ describe("components across devices", () => {
       expect(tagged.plans).toEqual(once.plans);
       expect(tagged.responsivePages?.[0]?.plan).toEqual(once.responsive?.plan);
     });
+  });
+});
+
+describe("a site", () => {
+  /** A page at Laptop and Phone with its own heading sizes and card colour. */
+  const sitePage = (path: string, heading: [number, number], card: string) =>
+    (
+      [
+        [1512, heading[0], device("Laptop", 982)],
+        [390, heading[1], device("Phone", 844)],
+      ] as const
+    ).map(([width, size, version]) => {
+      const made = entry({ width, heading: size, version, props: { "--color-card": card } });
+      made.capture.source.url = `https://mainline.example.com${path}`;
+      return made;
+    });
+
+  /**
+   * A frame's ops with every variable and text style key replaced by what it resolves to in the
+   * frame's modes, so two merges compare by value whatever their names.
+   */
+  const resolvedOps = (plan: LayerPlan, frame: { device: string; breakpoint: string | null }) => {
+    const layers = plan.tokens.layers as PlanLayers;
+    const byKey = new Map(layers.variables.map((v) => [v.key, v]));
+    const modeOf = (kind: string) =>
+      kind === "device" ? frame.device : kind === "breakpoint" ? frame.breakpoint : null;
+    const value = (key: string, depth = 0): unknown => {
+      const v = byKey.get(key);
+      if (!v || depth > 32) return key;
+      const modes = layers.collections.find((c) => c.kind === v.collection)?.modes ?? [];
+      const at = modes.indexOf(modeOf(v.collection) ?? modes[0] ?? "");
+      const raw = v.values[at >= 0 ? at : 0];
+      return raw && typeof raw === "object" && "alias" in raw ? value(raw.alias, depth + 1) : raw;
+    };
+    const styles = new Map(plan.tokens.textStyles.map((st) => [st.key, st]));
+    const walk = (x: unknown): unknown => {
+      if (typeof x === "string") {
+        if (byKey.has(x)) return { value: value(x) };
+        const style = styles.get(x);
+        if (style) {
+          const { key: _k, name: _n, ...look } = style;
+          return walk(look);
+        }
+        return x;
+      }
+      if (Array.isArray(x)) return x.map(walk);
+      if (x && typeof x === "object") {
+        return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)]));
+      }
+      return x;
+    };
+    return walk(plan.ops);
+  };
+
+  test("each page's frames hold its own values, as that page merged alone", () => {
+    const home = sitePage("/", [60, 30], "#ff0000");
+    const pricing = sitePage("/pricing", [40, 20], "#00ff00");
+    const site = mergeDevices([...home, ...pricing], { pages: [0, 0, 1, 1] });
+    const alone = mergeDevices(sitePage("/pricing", [40, 20], "#00ff00"));
+    for (const [k, frame] of alone.frames.entries()) {
+      const siteFrame = site.frames.find((f) => f.page === 1 && f.device === frame.device);
+      expect(siteFrame).toBeDefined();
+      const ours = resolvedOps(
+        site.plans[siteFrame?.index ?? -1] as LayerPlan,
+        siteFrame as DeviceFrame
+      );
+      const theirs = resolvedOps(alone.plans[k] as LayerPlan, frame);
+      expect(ours).toEqual(theirs);
+    }
+    const homeAlone = mergeDevices(sitePage("/", [60, 30], "#ff0000"));
+    for (const [k, frame] of homeAlone.frames.entries()) {
+      const siteFrame = site.frames.find((f) => f.page === 0 && f.device === frame.device);
+      const ours = resolvedOps(
+        site.plans[siteFrame?.index ?? -1] as LayerPlan,
+        siteFrame as DeviceFrame
+      );
+      expect(ours).toEqual(resolvedOps(homeAlone.plans[k] as LayerPlan, frame));
+    }
+    expectResolves(site.layers, site.plans);
+  });
+
+  test("a value both pages share is one variable", () => {
+    const site = mergeDevices(
+      [...sitePage("/", [60, 30], "#ff0000"), ...sitePage("/pricing", [60, 30], "#ff0000")],
+      { pages: [0, 0, 1, 1] }
+    );
+    const alone = mergeDevices(sitePage("/", [60, 30], "#ff0000"));
+    expect(site.layers.variables.map((v) => v.key)).toEqual(
+      alone.layers.variables.map((v) => v.key)
+    );
+    expect(site.plans[0]?.tokens.textStyles.length).toBe(alone.plans[0]?.tokens.textStyles.length);
   });
 });

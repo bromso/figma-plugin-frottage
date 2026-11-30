@@ -319,8 +319,9 @@ export type MergeOptions = {
   /** Also make the page's responsive frame, where its captures share keys. */
   responsive?: boolean;
   /**
-   * A site's merge: per entry, the page it is of, 0 first. Every page's captures share one set of
-   * tokens and components; each page gets its own frames and its own responsive frame.
+   * A site's merge: per entry, the page it is of, 0 first. Each page is merged as it would be
+   * alone; their variables and text styles then join by name and value, and their components are
+   * shared, and each page gets its own responsive frame.
    */
   pages?: number[];
 };
@@ -376,36 +377,12 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
   const widest = ranges.reduce((best, r, at) => (r.min > (ranges[best]?.min ?? -1) ? at : best), 0);
 
   const deviceAt = entries.flatMap((e, i) => (isDevice(e) ? [i] : []));
-  const pageOf = (i: number) => options.pages?.[i] ?? 0;
-  /**
-   * The entries that give the Device modes: every device capture, or in a site's merge the first
-   * capture of each device, as every page was captured on the same devices.
-   */
-  const modeAt = options.pages
-    ? deviceAt.filter(
-        (i, at) =>
-          !deviceAt
-            .slice(0, at)
-            .some((j) =>
-              sameDevice((entries[j] as DeviceEntry).capture, (entries[i] as DeviceEntry).capture)
-            )
-      )
-    : deviceAt;
   const deviceNames = uniqueLabels(
-    modeAt.map((i) => {
+    deviceAt.map((i) => {
       const e = entries[i] as DeviceEntry;
       return e.capture.version?.device?.name ?? String(deviceWidth(e.capture));
     })
   );
-  /** The Device mode a device entry is in. */
-  const deviceNameOf = (i: number): string => {
-    const at = options.pages
-      ? modeAt.findIndex((j) =>
-          sameDevice((entries[j] as DeviceEntry).capture, (entries[i] as DeviceEntry).capture)
-        )
-      : modeAt.indexOf(i);
-    return deviceNames[at] as string;
-  };
 
   // ---------- Raw and Color Mode variables: one per name and value across entries.
 
@@ -685,8 +662,9 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
   // ---------- A device sharing a range with a wider capture shows that capture's values.
 
   const nameOf = (i: number) => {
-    return deviceAt.includes(i)
-      ? deviceNameOf(i)
+    const at = deviceAt.indexOf(i);
+    return at >= 0
+      ? (deviceNames[at] as string)
       : `the ${widthOf(entries[i] as DeviceEntry)} capture`;
   };
   const resolvedIn = (i: number, name: string) => {
@@ -705,8 +683,6 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
       const range = rangeOf(i);
       if (!range || range.owner === i) continue;
       const owner = range.owner;
-      // Another page's capture: every page shows its own values in its own frames.
-      if (pageOf(owner) !== pageOf(i)) continue;
       const tokenDiffers = [...themeIn(i).keys()].some((name) => {
         const mine = resolvedIn(i, name);
         const theirs = resolvedIn(owner, name);
@@ -756,19 +732,19 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
     scopes: LENGTH_SCOPES,
   });
   const deviceVars =
-    modeAt.length === 0
+    deviceAt.length === 0
       ? []
       : [
           fixed(
             "device",
             "device/width",
-            modeAt.map((i) => deviceWidth((entries[i] as DeviceEntry).capture)),
+            deviceAt.map((i) => deviceWidth((entries[i] as DeviceEntry).capture)),
             "The width the device was captured at"
           ),
           fixed(
             "device",
             "device/height",
-            modeAt.map((i) => entries[i]?.capture.version?.device?.height ?? 0),
+            deviceAt.map((i) => entries[i]?.capture.version?.device?.height ?? 0),
             "The device's nominal height; reference data only"
           ),
         ];
@@ -942,13 +918,12 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
   const inputs = entries.map((entry, i) => rekeyInput(entry, styleKeyOf(i)));
   const adoptInput = (entry: DeviceEntry, like: number) => rekeyInput(entry, adoptedKey(like));
 
-  const frames = deviceAt.map((i): DeviceFrame => {
+  const frames = deviceAt.map((i, at): DeviceFrame => {
     const range = rangeOf(i);
     return {
       index: i,
-      device: deviceNameOf(i),
+      device: deviceNames[at] as string,
       breakpoint: breakpoints ? (range?.name ?? null) : null,
-      ...(options.pages ? { page: pageOf(i) } : {}),
     };
   });
 
@@ -1416,15 +1391,6 @@ type TextOp = Extract<PlanOp, { op: "text" }>;
 const textsLine = (n: number, one: string, many: string) =>
   n === 1 ? `1 text ${one}` : `${n} texts ${many}`;
 
-/** A capture's path, for naming its page in a site's report. */
-function pathOf(capture: Capture | undefined): string {
-  try {
-    return capture ? new URL(capture.source.url).pathname : "";
-  } catch {
-    return "";
-  }
-}
-
 /** Two captures of the same device: by its id, or by width when either has none. */
 function sameDevice(a: Capture, b: Capture): boolean {
   const ida = a.version?.device?.id;
@@ -1713,6 +1679,7 @@ export function dropSources(plans: Pick<LayerPlan, "ops">[]): void {
 }
 
 export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {}): DeviceMerge {
+  if (options.pages) return mergeSite(entries, options.pages, options);
   const tagged = entries.flatMap((e) => (e.capture.language ? [e.capture.language] : []));
   const current = tagged.find((l) => l.current);
   const widths = entries.map(widthOf);
@@ -1744,69 +1711,21 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       { rangeAt, modes, sizeRoom, bindSize },
       framed.map((f) => !f)
     );
-    const pageOf = (i: number) => options.pages?.[i] ?? 0;
-    const pageCount = options.pages ? Math.max(0, ...options.pages) + 1 : 1;
-    const taken = new Set<string>();
-    /** Variables the frames of a site share: the same key and values is one variable. */
-    const added = new Map<string, string>();
-    const madeLines: string[] = [];
-    const drafts = Array.from({ length: pageCount }, (_, page) => {
-      if (!options.responsive) return undefined;
-      // Each Breakpoint mode read from the page's own widest capture in it.
-      const own = ranges.map((r, at) => {
-        const inIt = entries
-          .map((_, i) => i)
-          .filter((i) => pageOf(i) === page && rangeAt[i] === at)
-          .sort((a, b) => (widths[b] ?? 0) - (widths[a] ?? 0) || a - b);
-        return { name: r.name, owner: inIt[0] ?? r.owner };
-      });
-      /** Renames of this page's variables whose key another page took with other values. */
-      const renamed = new Map<string, string>();
-      const addShared = (variables: PlanVariable[]) => {
-        const fresh: PlanVariable[] = [];
-        for (const v of variables) {
-          const values = JSON.stringify(v.values);
-          const known = added.get(v.key);
-          if (known === values) continue;
-          if (known === undefined) {
-            added.set(v.key, values);
-            fresh.push(v);
-            continue;
-          }
-          let n = 2;
-          while (added.has(`${v.key}-${n}`)) n++;
-          const key = `${v.key}-${n}`;
-          added.set(key, values);
-          renamed.set(v.key, key);
-          fresh.push({ ...v, key, name: `${v.name}-${n}` });
-        }
-        return addBreakpointVariables(fresh);
-      };
-      const made = draftResponsive(
-        entries,
-        own,
-        (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(merge.plans[i]),
-        (i) => inputs[i]?.ops,
-        shared.switches,
-        addShared,
-        breakpointRoom,
-        taken
-      );
-      if (made.draft && renamed.size > 0) {
-        let json = JSON.stringify(made.draft.frame.ops);
-        for (const [from, to] of renamed) json = json.replaceAll(`"${from}"`, `"${to}"`);
-        made.draft.frame.ops = JSON.parse(json) as PlanOp[];
-      }
-      // A later page's lines say which page they are about.
-      const path = page === 0 ? "" : pathOf(entries[own[0]?.owner ?? 0]?.capture);
-      madeLines.push(...made.lines.map((line) => (path ? `${path}: ${line}` : line)));
-      return made.draft;
-    });
-    const finished = drafts.map((d) => d && finishResponsive(d, shared.plans));
-    const responsive = options.pages ? undefined : finished[0];
+    const made = options.responsive
+      ? draftResponsive(
+          entries,
+          ranges,
+          (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(merge.plans[i]),
+          (i) => inputs[i]?.ops,
+          shared.switches,
+          addBreakpointVariables,
+          breakpointRoom
+        )
+      : { lines: [] };
+    const responsive = made.draft && finishResponsive(made.draft, shared.plans);
     dropSources([...shared.plans, { ops: shared.components }]);
     for (const { ops } of [...shared.plans, { ops: shared.components }]) dropKeys(ops);
-    const report = [...merge.report, ...shared.lines, ...madeLines];
+    const report = [...merge.report, ...shared.lines, ...made.lines];
     if (tagged.length > 0) {
       report.push("No capture in the page's own language, so languages were left out.");
     }
@@ -1818,7 +1737,6 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       plain: shared.plain,
       report,
       ...(responsive ? { responsive } : {}),
-      ...(options.pages ? { responsivePages: finished } : {}),
     };
   }
   const codeOf = (e: DeviceEntry) => e.capture.language?.code ?? current.code;
@@ -2074,5 +1992,368 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
     plain,
     report,
     ...(responsive ? { responsive } : {}),
+  };
+}
+
+/** A deep copy of `value` with every string `map` holds renamed: a page's variable and style keys. */
+function renamed<T>(value: T, map: Map<string, string>): T {
+  if (map.size === 0) return value;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return map.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object" && !(v instanceof Map) && !(v instanceof Set)) {
+      const out: Record<string, unknown> = {};
+      for (const [field, inner] of Object.entries(v)) out[field] = walk(inner);
+      return out;
+    }
+    return v;
+  };
+  return walk(value) as T;
+}
+
+/** A capture's path, for naming its page in a site's report. */
+function pathOf(capture: Capture | undefined): string {
+  try {
+    return capture ? new URL(capture.source.url).pathname : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * A site: every page merged as it would be alone, so each page's frames hold its own values; then
+ * one set of variables and text styles for them all, joined by name and value, a name that holds
+ * other values on another page numbered on; then the named components shared across every page as
+ * across one page's devices, and a responsive frame per page.
+ */
+function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptions): DeviceMerge {
+  if (entries.some((e) => e.components === undefined && namesComponents(e.capture))) {
+    throw new Error("A device entry whose capture names components needs its component input.");
+  }
+  const count = Math.max(0, ...pageOf) + 1;
+  const at = Array.from({ length: count }, (_, p) =>
+    entries.flatMap((_, i) => (pageOf[i] === p ? [i] : []))
+  );
+  const alone: MergeOptions = { ...(options.leftOut ? { leftOut: options.leftOut } : {}) };
+  const sets = at.map((idx) =>
+    idx.length > 0
+      ? mergeSet(
+          idx.map((i) => entries[i] as DeviceEntry),
+          alone
+        )
+      : undefined
+  );
+  const first = sets.find((s): s is SetMerge => s !== undefined);
+  if (!first) throw new Error("A site needs a page.");
+
+  // ---------- One set of collections: each kind's modes as the pages have them, first page first.
+
+  const modes = new Map<PlanCollectionKind, string[]>();
+  for (const set of sets) {
+    for (const c of set?.layers.collections ?? []) {
+      const known = modes.get(c.kind) ?? [];
+      for (const m of c.modes) if (!known.includes(m)) known.push(m);
+      modes.set(c.kind, known);
+    }
+  }
+  const bpModes = modes.get("breakpoint") ?? [];
+  const priority = first.layers.collections.find((c) => c.kind === "breakpoint")?.priority;
+
+  const out: PlanVariable[] = [];
+  const names = new Map<PlanCollectionKind, Set<string>>();
+  const namesOf = (kind: PlanCollectionKind) => {
+    const known = names.get(kind) ?? new Set<string>();
+    names.set(kind, known);
+    return known;
+  };
+  const keys = new Set<string>();
+  const byContent = new Map<string, string>();
+  /** Per page, its variable and text style keys that the site holds under another key. */
+  const remaps = sets.map(() => new Map<string, string>());
+  for (const [p, set] of sets.entries()) {
+    if (!set) continue;
+    const own = new Map(set.layers.variables.map((v) => [v.key, v]));
+    const pageModes = (kind: PlanCollectionKind) =>
+      set.layers.collections.find((c) => c.kind === kind)?.modes ?? [];
+    const placed = new Map<string, string>();
+    const place = (v: PlanVariable, depth = 0): string => {
+      const done = placed.get(v.key);
+      if (done) return done;
+      const mine = pageModes(v.collection);
+      const all = modes.get(v.collection) ?? mine;
+      const values = (all.length > 0 ? all : [""]).map((mode) => {
+        const index = mine.indexOf(mode);
+        const value = (v.values[index >= 0 ? index : 0] ?? v.values[0]) as PlanVarValue;
+        if (!isAlias(value)) return value;
+        const target = own.get(value.alias);
+        return target && depth < 32 ? { alias: place(target, depth + 1) } : value;
+      });
+      const content = `${v.collection}|${v.name}|${JSON.stringify(values)}`;
+      const known = byContent.get(content);
+      if (known) {
+        placed.set(v.key, known);
+        return known;
+      }
+      const name = free(v.name, namesOf(v.collection));
+      let key = name === v.name && !keys.has(v.key) ? v.key : `${v.collection}:${name}`;
+      for (let n = 2; keys.has(key); n++) key = `${v.collection}:${name}~${n}`;
+      keys.add(key);
+      out.push({ ...v, key, name, values });
+      byContent.set(content, key);
+      placed.set(v.key, key);
+      return key;
+    };
+    for (const v of set.layers.variables) place(v);
+    for (const [from, to] of placed) if (from !== to) remaps[p]?.set(from, to);
+  }
+
+  // ---------- Text styles: one per name and look; another page's look under its name, numbered.
+
+  const styles: PlanTextStyle[] = [];
+  const styleNames = new Set<string>();
+  const styleKeys = new Set<string>();
+  const styleByContent = new Map<string, string>();
+  for (const [p, set] of sets.entries()) {
+    const map = remaps[p] as Map<string, string>;
+    for (const style of set?.plans[0]?.tokens.textStyles ?? []) {
+      const copy = renamed(structuredClone(style), map);
+      const { key: _key, name: _name, ...look } = copy;
+      const content = `${style.name}|${JSON.stringify(look)}`;
+      const known = styleByContent.get(content);
+      if (known) {
+        if (known !== style.key) map.set(style.key, known);
+        continue;
+      }
+      copy.name = free(style.name, styleNames);
+      let key = style.key;
+      for (let n = 2; styleKeys.has(key); n++) key = `${style.key}~${n}`;
+      styleKeys.add(key);
+      copy.key = key;
+      if (key !== style.key) map.set(style.key, key);
+      styleByContent.set(content, key);
+      styles.push(copy);
+    }
+  }
+
+  const effectStyles: PlanLayers["effectStyles"] = [];
+  const gradientStyles: PlanLayers["gradientStyles"] = [];
+  const styleColors = new Map<string, NonNullable<PlanLayers["styleColors"]>[number]>();
+  const inferred = new Set<string>();
+  for (const [p, set] of sets.entries()) {
+    if (!set) continue;
+    const map = remaps[p] as Map<string, string>;
+    for (const style of set.layers.effectStyles) {
+      if (!effectStyles.some((s) => s.key === style.key)) effectStyles.push(renamed(style, map));
+    }
+    for (const style of set.layers.gradientStyles) {
+      if (!gradientStyles.some((s) => s.key === style.key))
+        gradientStyles.push(renamed(style, map));
+    }
+    for (const color of set.layers.styleColors ?? []) {
+      const known = styleColors.get(color.key);
+      styleColors.set(color.key, known ? { ...known, uses: known.uses + color.uses } : color);
+    }
+    for (const name of set.layers.notes.inferred) inferred.add(name);
+  }
+
+  const collectionsOf = (): PlanCollection[] =>
+    COLLECTION_ORDER.filter(
+      (kind) => kind === "theme" || out.some((v) => v.collection === kind)
+    ).map((kind) => ({
+      kind,
+      name: COLLECTION_NAMES[kind],
+      modes: modes.get(kind) ?? [kind === "theme" ? THEME_MODE : BASE_MODE],
+      ...(kind === "breakpoint" && priority ? { priority } : {}),
+    }));
+  const layers: PlanLayers = {
+    ...first.layers,
+    modes: modes.get("colorMode") ?? first.layers.modes,
+    collections: collectionsOf(),
+    variables: orderVariables(out, bpModes),
+    effectStyles,
+    gradientStyles,
+    ...(styleColors.size > 0 ? { styleColors: [...styleColors.values()] } : {}),
+    notes: { ...first.layers.notes, inferred: [...inferred] },
+  };
+  const refresh = () => {
+    layers.variables = orderVariables(out, bpModes);
+    layers.collections = collectionsOf();
+  };
+  const add = (v: PlanVariable) => {
+    keys.add(v.key);
+    out.push(v);
+  };
+
+  // ---------- Every page's plans and component inputs, keyed into the site's layers.
+
+  const plans: LayerPlan[] = [];
+  const inputs: (ComponentInput | undefined)[] = [];
+  const rangeAt: number[] = [];
+  const frames: DeviceFrame[] = [];
+  for (const [p, set] of sets.entries()) {
+    if (!set) continue;
+    const map = remaps[p] as Map<string, string>;
+    for (const [k, i] of (at[p] as number[]).entries()) {
+      const plan = set.plans[k] as LayerPlan;
+      plans[i] = {
+        ...plan,
+        ops: renamed(plan.ops, map),
+        tokens: { ...plan.tokens, textStyles: styles, layers },
+      };
+      const input = set.inputs[k];
+      inputs[i] = input && {
+        ...input,
+        ops: renamed(input.ops, map),
+        ...(input.hovers
+          ? {
+              hovers: new Map([...input.hovers].map(([id, patch]) => [id, renamed(patch, map)])),
+            }
+          : {}),
+      };
+      const range = set.ranges[set.rangeAt[k] ?? -1];
+      rangeAt[i] = range ? bpModes.indexOf(range.name) : -1;
+    }
+    for (const f of set.frames) frames.push({ ...f, index: at[p]?.[f.index] as number, page: p });
+  }
+
+  // ---------- Components across every page, sizes bound by breakpoint in the site's layers.
+
+  const room = () => MAX_VARIABLES - out.length;
+  const sizeRoom = () =>
+    bpModes.length < 2 ? 0 : Math.max(0, Math.floor(room() / (bpModes.length + 2)));
+  const bindSize = (name: string, perMode: number[], description: string): string | null => {
+    if (sizeRoom() < 1) return null;
+    const themeName = free(name, namesOf("theme"));
+    const aliases = perMode.map((value, m) => {
+      const raw = free(`${bpModes[m]}/${themeName}`, namesOf("spacing"));
+      const key = `spacing:${raw}`;
+      add({
+        key,
+        name: raw,
+        collection: "spacing",
+        type: "FLOAT",
+        values: [value],
+        description: `${description} (${bpModes[m]})`,
+        scopes: LENGTH_SCOPES,
+      });
+      return { alias: key };
+    });
+    const bpName = free(themeName, namesOf("breakpoint"));
+    const bpKey = `breakpoint:${bpName}`;
+    add({
+      key: bpKey,
+      name: bpName,
+      collection: "breakpoint",
+      type: "FLOAT",
+      values: aliases,
+      description: "Differs by breakpoint",
+      scopes: LENGTH_SCOPES,
+    });
+    const key = `theme:${themeName}`;
+    add({
+      key,
+      name: themeName,
+      collection: "theme",
+      type: "FLOAT",
+      values: [{ alias: bpKey }],
+      description: `Final theme token; source: ${COLLECTION_NAMES.breakpoint}`,
+      scopes: LENGTH_SCOPES,
+    });
+    refresh();
+    return key;
+  };
+  const widths = entries.map(widthOf);
+  const framed = entries.map(isDevice);
+  const shared = shareComponents(
+    plans,
+    inputs,
+    entries.map(() => true),
+    widths,
+    framed,
+    { rangeAt, modes: bpModes.length, sizeRoom, bindSize },
+    framed.map((f) => !f)
+  );
+
+  // ---------- A responsive frame per page, its Breakpoint variables shared by name and value.
+
+  const addVariables = (variables: PlanVariable[]): boolean => {
+    if (bpModes.length < 1 || room() < variables.length) return false;
+    for (const v of variables) add(v);
+    refresh();
+    return true;
+  };
+  const taken = new Set<string>();
+  const added = new Map<string, string>();
+  const responsiveLines: string[] = [];
+  const drafts = at.map((idx, page) => {
+    if (!options.responsive || idx.length === 0) return undefined;
+    const ownRanges = bpModes.map((name, m) => {
+      const inIt = idx
+        .filter((i) => rangeAt[i] === m)
+        .sort((a, b) => (widths[b] ?? 0) - (widths[a] ?? 0) || a - b);
+      return { name, owner: inIt[0] ?? (idx[0] as number) };
+    });
+    const renames = new Map<string, string>();
+    const addShared = (variables: PlanVariable[]): boolean => {
+      const fresh: PlanVariable[] = [];
+      const mine = new Map<string, string>();
+      for (const v of variables) {
+        const values = JSON.stringify(v.values);
+        const known = added.get(v.key);
+        if (known === values) continue;
+        if (known === undefined && !keys.has(v.key)) {
+          mine.set(v.key, values);
+          fresh.push(v);
+          continue;
+        }
+        let n = 2;
+        while (added.has(`${v.key}-${n}`) || keys.has(`${v.key}-${n}`)) n++;
+        const key = `${v.key}-${n}`;
+        mine.set(key, values);
+        renames.set(v.key, key);
+        fresh.push({ ...v, key, name: `${v.name}-${n}` });
+      }
+      if (!addVariables(fresh)) return false;
+      for (const [key, values] of mine) added.set(key, values);
+      return true;
+    };
+    const made = draftResponsive(
+      entries,
+      ownRanges,
+      (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(plans[i]),
+      (i) => inputs[i]?.ops,
+      shared.switches,
+      addShared,
+      () => Math.max(0, room() - FRAME_VARIABLES),
+      taken
+    );
+    if (made.draft && renames.size > 0) {
+      made.draft.frame.ops = renamed(made.draft.frame.ops, renames);
+    }
+    const path = page === 0 ? "" : pathOf(entries[idx[0] as number]?.capture);
+    responsiveLines.push(...made.lines.map((line) => (path ? `${path}: ${line}` : line)));
+    return made.draft;
+  });
+  const responsivePages = drafts.map((d) => d && finishResponsive(d, shared.plans));
+  dropSources([...shared.plans, { ops: shared.components }]);
+  for (const { ops } of [...shared.plans, { ops: shared.components }]) dropKeys(ops);
+
+  // A page's own lines, said once; a later page's that differ name its path.
+  const report = [...first.report];
+  for (const [p, set] of sets.entries()) {
+    if (!set || set === first) continue;
+    const path = pathOf(entries[at[p]?.[0] as number]?.capture);
+    for (const line of set.report) if (!report.includes(line)) report.push(`${path}: ${line}`);
+  }
+  report.push(...shared.lines, ...responsiveLines);
+  return {
+    layers,
+    plans: shared.plans,
+    frames,
+    components: shared.components,
+    sets: shared.sets,
+    plain: shared.plain,
+    report,
+    responsivePages,
   };
 }
