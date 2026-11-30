@@ -1308,6 +1308,31 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     ] as const) {
       // A text's height is its lines'.
       if (first.op === "text" && axis === "V") continue;
+      // A text that does not hug its words everywhere gets a width of its own in every mode, even
+      // one all modes share: the import widens it there, as it widens a device frame's text, to
+      // the lines the page gave it. Where it fills its parent, its width is the room it fills,
+      // which its lines' box is narrower than.
+      if (first.op === "text") {
+        const room = (l: Placed) => {
+          const flow = l.parent ? flowOf(l.parent) : null;
+          const [, right, , left] = flow?.padding ?? [0, 0, 0, 0];
+          return flow && l.parent ? l.parent.w - left - right : l.op.w;
+        };
+        const ways = layers.map((l) =>
+          l.op.childLayout
+            ? (l.op.childLayout.sizingH ?? "FIXED")
+            : l.op.op === "text" && l.op.wrap
+              ? "FIXED"
+              : "HUG"
+        );
+        if (ways.every((w) => w === "HUG")) continue;
+        if (out.childLayout) out.childLayout.sizingH = "FIXED";
+        values.push({
+          field: "w",
+          values: layers.map((l, i) => (ways[i] === "FILL" ? room(l) : l.op.w)),
+        });
+        continue;
+      }
       const how = layers.map((l) =>
         l.op.op === "text" && !l.op.childLayout
           ? l.op.wrap
