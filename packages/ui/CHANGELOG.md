@@ -1,5 +1,18 @@
 # @repo/ui
 
+## 2.7.0
+
+### Minor Changes
+
+- [#49](https://github.com/bromso/figma-plugin-frottage/pull/49) [`dcff5a2`](https://github.com/bromso/figma-plugin-frottage/commit/dcff5a232fe5bc7bfacb02939a7a548fcfbe16e5) Thanks [@bromso](https://github.com/bromso)! - Import a site in one go. A file captured over several pages imports on one Figma page with a Section per page in the run's order, one components Section below them all, and one set of collections; named components and variables are merged across every page. "What's in this file" lists the pages to tick.
+
+### Patch Changes
+
+- Updated dependencies [[`dcff5a2`](https://github.com/bromso/figma-plugin-frottage/commit/dcff5a232fe5bc7bfacb02939a7a548fcfbe16e5)]:
+  - @repo/figma-mapper@0.12.0
+  - @repo/common@2.7.0
+  - @repo/capture-schema@0.12.0
+
 ## 2.6.4
 
 ### Patch Changes
