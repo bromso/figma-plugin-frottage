@@ -1647,6 +1647,59 @@ describe("components across devices", () => {
       );
     });
 
+    const builtIn = (merge: ReturnType<typeof mergeDevices>, mode: string) =>
+      (merge.responsive?.plan.ops ?? []).filter((o) => o.buildMode === mode || o.keepLayout);
+    const instancesIn = (merge: ReturnType<typeof mergeDevices>, mode: string) =>
+      builtIn(merge, mode).filter((o) => o.op === "instance").length;
+    const withExtra = (extraButtons: CaptureNode[], deviceButtons = () => pair("l")) => {
+      const devices = () => [
+        withKeys(on("Laptop", deviceButtons())),
+        withKeys(
+          on(
+            "Phone",
+            deviceButtons().map((b) => ({ ...b }))
+          )
+        ),
+      ];
+      const off = mergeDevices([...devices(), extraOf(extraButtons)]);
+      const onIt = mergeDevices([...devices(), extraOf(extraButtons)], { responsive: true });
+      return { off, onIt };
+    };
+
+    test("an extra capture's buttons that are the devices' Button are instances in its mode too", () => {
+      const { off, onIt } = withExtra(pair("l"));
+      // Every mode shows the same four instances: nothing is kept per breakpoint for them.
+      const buttons = (onIt.responsive?.plan.ops ?? []).filter((o) => o.op === "instance");
+      expect(buttons).toHaveLength(4);
+      expect(buttons.every((o) => o.visibleKey === undefined)).toBe(true);
+      expect(onIt.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
+      // And the device frames are what they are without the frame.
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+    });
+
+    test("an extra's button at a size the Button has no variable for stays plain layers there", () => {
+      const { off, onIt } = withExtra(iconButtons("l", 24), () => iconButtons("l", 32));
+      const inLg = (onIt.responsive?.plan.ops ?? []).filter((o) => o.buildMode === "lg");
+      expect(inLg.some((o) => o.op === "instance")).toBe(false);
+      expect(inLg.some((o) => o.op === "svg")).toBe(true);
+      expect(onIt.components).toEqual(off.components);
+    });
+
+    test("an extra's button with an icon the devices never show stays plain: the Button has no Icon to swap", () => {
+      const other = iconButtons("l", 32).map((b) => ({
+        ...b,
+        children: b.children.map((c) =>
+          c.kind === "svg" ? { ...c, markup: c.markup.replace("M1 1", "M9 9") } : c
+        ),
+      }));
+      const { off, onIt } = withExtra(other, () => iconButtons("l", 32));
+      const inLg = (onIt.responsive?.plan.ops ?? []).filter((o) => o.buildMode === "lg");
+      expect(inLg.some((o) => o.op === "instance")).toBe(false);
+      expect(onIt.components).toEqual(off.components);
+      expect(instancesIn(onIt, "min 1400")).toBeGreaterThan(0);
+    });
+
     test("a mode whose buttons did not join is not left out: its keys are counted before components", () => {
       // In lg each button has one more child, so none joins the shared Button and its page holds
       // many layers the widest page shows as four instances.
