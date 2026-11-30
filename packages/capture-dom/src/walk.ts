@@ -7,6 +7,7 @@ import type {
   TextNode,
   TokenRefs,
 } from "@repo/capture-schema";
+import { a11yOf } from "./a11y";
 import { readBreakpoints } from "./breakpoints";
 import type { Rgba } from "./color";
 import { readComponents } from "./component";
@@ -1049,6 +1050,13 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     if (className) semantic.className = className;
     const idName = idToken(el);
     if (idName) semantic.id = idName;
+    const parent = el.parentElement;
+    const a11y = a11yOf(el, {
+      text: publicText,
+      cursor: cs(el).cursor,
+      parentCursor: parent ? cs(parent).cursor : "auto",
+    });
+    if (a11y) semantic.a11y = a11y;
     return semantic;
   }
 
@@ -1262,7 +1270,12 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       semantic.headingLevel ||
       semantic.landmark ||
       semantic.href ||
-      semantic.alt
+      semantic.alt ||
+      // A wrapper that takes focus, names something or has a state is a control, not a wrapper.
+      semantic.a11y?.focusable ||
+      semantic.a11y?.states ||
+      semantic.a11y?.labelledBy ||
+      semantic.a11y?.tabIndex !== undefined
     ) {
       return null;
     }

@@ -433,7 +433,12 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "u"
+         "id": "u",
+         "a11y": {
+          "focusable": true,
+          "label": "Email",
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -560,7 +565,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "e"
+         "id": "e",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -687,7 +696,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "p"
+         "id": "p",
+         "a11y": {
+          "focusable": true,
+          "inputType": "password"
+         }
         },
         "kind": "element",
         "style": {
@@ -779,7 +792,11 @@
         "opacity": 1,
         "blendMode": "normal",
         "semantic": {
-         "tag": "input"
+         "tag": "input",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -871,7 +888,11 @@
         "opacity": 1,
         "blendMode": "normal",
         "semantic": {
-         "tag": "input"
+         "tag": "input",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -964,7 +985,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "pw"
+         "id": "pw",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -1091,7 +1116,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "card"
+         "id": "card",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -1218,7 +1247,11 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "input",
-         "id": "attr"
+         "id": "attr",
+         "a11y": {
+          "focusable": true,
+          "inputType": "text"
+         }
         },
         "kind": "element",
         "style": {
@@ -1311,7 +1344,10 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "select",
-         "id": "s"
+         "id": "s",
+         "a11y": {
+          "focusable": true
+         }
         },
         "kind": "element",
         "style": {
@@ -1438,7 +1474,10 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "textarea",
-         "id": "t"
+         "id": "t",
+         "a11y": {
+          "focusable": true
+         }
         },
         "kind": "element",
         "style": {
@@ -1564,7 +1603,10 @@
         "opacity": 1,
         "blendMode": "normal",
         "semantic": {
-         "tag": "button"
+         "tag": "button",
+         "a11y": {
+          "focusable": true
+         }
         },
         "kind": "element",
         "style": {

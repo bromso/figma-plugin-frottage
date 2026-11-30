@@ -548,7 +548,11 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "a",
-           "href": "http://localhost:4173/landing.html"
+           "href": "http://localhost:4173/landing.html",
+           "a11y": {
+            "focusable": true,
+            "pointer": true
+           }
           },
           "kind": "element",
           "style": {
@@ -681,7 +685,11 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "a",
-           "href": "http://localhost:4173/landing.html"
+           "href": "http://localhost:4173/landing.html",
+           "a11y": {
+            "focusable": true,
+            "pointer": true
+           }
           },
           "kind": "element",
           "style": {
@@ -814,7 +822,11 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "a",
-           "href": "http://localhost:4173/landing.html"
+           "href": "http://localhost:4173/landing.html",
+           "a11y": {
+            "focusable": true,
+            "pointer": true
+           }
           },
           "kind": "element",
           "style": {
@@ -947,7 +959,11 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "a",
-           "href": "http://localhost:4173/landing.html"
+           "href": "http://localhost:4173/landing.html",
+           "a11y": {
+            "focusable": true,
+            "pointer": true
+           }
           },
           "kind": "element",
           "style": {
@@ -1085,7 +1101,10 @@
         "blendMode": "normal",
         "semantic": {
          "tag": "button",
-         "className": "btn"
+         "className": "btn",
+         "a11y": {
+          "focusable": true
+         }
         },
         "kind": "element",
         "style": {
@@ -1694,7 +1713,10 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "button",
-           "className": "btn"
+           "className": "btn",
+           "a11y": {
+            "focusable": true
+           }
           },
           "kind": "element",
           "style": {
@@ -1828,7 +1850,10 @@
           "blendMode": "normal",
           "semantic": {
            "tag": "button",
-           "className": "btn"
+           "className": "btn",
+           "a11y": {
+            "focusable": true
+           }
           },
           "kind": "element",
           "style": {
