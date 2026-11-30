@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { unpackFrottage, unpackFrottageSet } from "@repo/capture-schema";
-import { groupVersions, type LoadedFile, pageKey } from "../versions";
+import { groupVersions, type LoadedFile, pageKey, siteOrder } from "../versions";
 import { captureWithTexts, deviceSetFile, versionFile } from "./helpers";
 
 async function load(file: File): Promise<LoadedFile> {
@@ -162,5 +162,46 @@ describe("groupVersions", () => {
       "Phone portrait",
       "1024",
     ]);
+  });
+});
+
+describe("siteOrder", () => {
+  const PAGES = [{ url: "https://a.example/" }, { url: "https://a.example/b" }];
+  const at = async (url: string, index: number, pages = PAGES) => {
+    const file = await load(versionFile({ name: `${index}`, url, label: "1512" }));
+    return { ...file, capture: { ...file.capture, site: { pages, index } } };
+  };
+  test("orders a run's pages by the run, not the file", async () => {
+    const sets = groupVersions([
+      await at("https://a.example/b", 1),
+      await at("https://a.example/", 0),
+    ]);
+    expect(siteOrder(sets)?.map((s) => s.url)).toEqual([
+      "https://a.example",
+      "https://a.example/b",
+    ]);
+  });
+  test("two runs dropped together, or one page claimed twice, are not one site", async () => {
+    const other = [{ url: "https://b.example/" }, { url: "https://b.example/c" }];
+    expect(
+      siteOrder(
+        groupVersions([
+          await at("https://a.example/", 0),
+          await at("https://b.example/c", 1, other),
+        ])
+      )
+    ).toBeNull();
+    expect(
+      siteOrder(
+        groupVersions([await at("https://a.example/", 0), await at("https://a.example/b", 0)])
+      )
+    ).toBeNull();
+  });
+  test("pages that differ only by query stay two pages of the run", async () => {
+    const sets = groupVersions([
+      await at("https://a.example/?x=1", 0),
+      await at("https://a.example/?x=2", 1),
+    ]);
+    expect(siteOrder(sets)).toHaveLength(2);
   });
 });

@@ -88,7 +88,12 @@ export type ThemeReport = {
   legacyCollections: boolean;
 };
 
-export type VersionReport = VersionResult & { name: string; label: string };
+export type VersionReport = VersionResult & {
+  name: string;
+  label: string;
+  /** In a site, the page the frame is of: its place in the run and its path. */
+  page?: { index: number; path: string };
+};
 
 /** What a set of versions shares, which no one version reports. */
 export type SetReport = {
@@ -422,6 +427,7 @@ export function failuresHeading(failures: FileFailure[]): string {
 
 const TOO_MANY_FILES = `Frottage imports up to ${MAX_FILES} files at a time. Choose fewer files and try again.`;
 const TOO_MANY_CAPTURES = `Frottage imports up to ${MAX_CAPTURES} sizes at a time. Choose fewer files and try again.`;
+const TOO_MANY_PAGES = `Frottage imports up to ${MAX_SITE_PAGES} pages of a site, each with up to ${MAX_CAPTURES} sizes. Capture fewer and try again.`;
 const TOO_MANY_BYTES = "These files add up to more than 600 MB. Choose fewer files and try again.";
 
 /**
@@ -961,7 +967,9 @@ function devicesSpec(
       if (dropped.length > 0) lines.push(`Not created: ${dropped.join(", ")}.`);
       lines.push(...merge.report);
       for (const made of kept.filter((v) => v.responsive)) {
-        lines.push(...responsiveLines(made.responsive));
+        // A later page's lines say which page they are about, as the merge's do.
+        const path = made.page && made.page.index > 0 ? `${made.page.path}: ` : "";
+        lines.push(...responsiveLines(made.responsive).map((line) => `${path}${line}`));
       }
       lines.push(...sharedLines(result.components));
       const plain = result.plainVersions?.length ?? 0;
@@ -1035,7 +1043,13 @@ async function importSet(
                 ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
                 : await ctx.assetsOf(version),
             rootName: importName(version.capture.source),
-            version: { name: version.name, label: member.label },
+            version: {
+              name: version.name,
+              label: member.label,
+              ...(member.page
+                ? { page: { index: member.page.index, path: pathOf(version.capture.source.url) } }
+                : {}),
+            },
             setIndex: i,
             ...(member.device ? { device: member.device } : {}),
             ...(carry ? { components: { keys: carry.keys, device: carry.device } } : {}),
@@ -1270,7 +1284,7 @@ export async function runImports(
     if (light.length === 0) return finishWithError();
     // A site's file holds up to a page's captures for each of its pages.
     if (light.length > MAX_CAPTURES * MAX_SITE_PAGES) {
-      return onState({ step: "error", message: TOO_MANY_CAPTURES });
+      return onState({ step: "error", message: TOO_MANY_PAGES });
     }
     const single = light.length === 1;
     if (!single) for (const one of light) one.assets = new Map();
@@ -1284,7 +1298,9 @@ export async function runImports(
     const tooMany = site
       ? sets.length > MAX_SITE_PAGES || sets.some((set) => set.versions.length > MAX_CAPTURES)
       : light.length > MAX_CAPTURES;
-    if (tooMany) return onState({ step: "error", message: TOO_MANY_CAPTURES });
+    if (tooMany) {
+      return onState({ step: "error", message: site ? TOO_MANY_PAGES : TOO_MANY_CAPTURES });
+    }
     const ordered = sets.flatMap((s) => s.versions);
     // Grouping may relabel (copy) a file, but its capture's source object stays the same.
     const sourceOf = (v: LoadedFile) =>
@@ -1303,9 +1319,10 @@ export async function runImports(
     // A page imported on its own, or on devices, gets the layered collections; a set of themes or
     // languages keeps one.
     const alone = (o: ImportOptions) => ({ ...o, layers: true });
-    const layered = new Set(sets.filter(isDeviceSet).flatMap((s) => s.versions));
-    /** The review shows the first device set's contents, from these plans. */
-    const firstDevices = sets.find(isDeviceSet);
+    // A site's pages are device sets, even one captured at a single size.
+    const layered = new Set(sets.filter((s) => site || isDeviceSet(s)).flatMap((s) => s.versions));
+    /** The review shows the first device set's contents, from these plans: a site's first page's. */
+    const firstDevices = site ? sets[0] : sets.find(isDeviceSet);
     /** A lone page that holds a dark theme is reviewed too, so the user can choose its themes. */
     const reviewed =
       firstDevices ??
@@ -1369,13 +1386,15 @@ export async function runImports(
      */
     const framesOf = (whole: VersionSet) => {
       const { versions } = keptOf(whole);
-      return isDeviceSet(whole)
+      return site || isDeviceSet(whole)
         ? versions.filter((v) => !isExtra(v) && !otherLanguage(v, versions)).length
         : versions.length;
     };
     /** Progress counts frames, so extras and unticked devices are left out of it. */
     const countFrames = () => {
-      counted = sets.reduce((sum, whole) => sum + framesOf(whole), 0);
+      counted = sets
+        .filter((_, p) => !site || deviceChoice?.pages?.[p] !== false)
+        .reduce((sum, whole) => sum + framesOf(whole), 0);
     };
     if (session && (missing.size > 0 || session.forceReview || contents)) {
       const families = [...new Set(available.map((f) => f.family))];

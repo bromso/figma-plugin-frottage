@@ -1603,6 +1603,29 @@ describe("a device set", () => {
       expect(port.begins.length).toBeGreaterThan(0);
     });
 
+    test("a site captured at one size still lists its pages", async () => {
+      const file = siteFile(PAGES, (capture) => {
+        if (capture.version?.device?.id === "phone") capture.site = undefined;
+      });
+      // Keep only the Laptop captures: drop the Phones, which lost their site.
+      const { packFrottageSet, unpackFrottageSet } = await import("@repo/capture-schema");
+      const { captures } = unpackFrottageSet(new Uint8Array(await file.arrayBuffer()));
+      const laptops = captures.filter((c) => c.site !== undefined);
+      const one = new File([packFrottageSet(laptops, new Map()) as BlobPart], "one.frottage");
+      const { review, port } = await runDevices([one]);
+      expect(review?.contents?.pages?.map((p) => p.name)).toEqual(["Home", "Pricing"]);
+      expect(port.begins.map((b) => b.page?.index)).toEqual([0, 1]);
+    });
+
+    test("progress counts only the ticked pages' frames", async () => {
+      const { states } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
+        ...d,
+        contents: d.contents && { ...d.contents, pages: [true, false] },
+      }));
+      const totals = states.flatMap((s) => (s.step === "working" ? [s.file.total] : []));
+      expect(totals.at(-1)).toBe(2);
+    });
+
     test("an unticked device is left out on every page", async () => {
       const { port } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
         ...d,

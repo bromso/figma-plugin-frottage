@@ -57,10 +57,13 @@ export function groupVersions(files: LoadedFile[]): VersionSet[] {
   const sets = new Map<string, VersionSet>();
   for (const file of files) {
     // A language run's captures share the address the run began at; each is on its own page.
-    const key = pageKey(file.capture.language?.base ?? file.capture.source.url);
+    const url = pageKey(file.capture.language?.base ?? file.capture.source.url);
+    // A run over pages says which page each capture is, which a redirect can't blur.
+    const site = file.capture.site;
+    const key = site ? `${url}#${site.index}` : url;
     let set = sets.get(key);
     if (!set) {
-      set = { url: key, versions: [] };
+      set = { url, versions: [] };
       sets.set(key, set);
     }
     const { capture } = file;
@@ -81,12 +84,19 @@ export function groupVersions(files: LoadedFile[]): VersionSet[] {
 
 /**
  * A run over several pages of one site, as its sets in the run's order: by the page each capture
- * says it is. Null when the file isn't one: fewer than two sets, or a set whose captures don't
- * record the run's pages.
+ * says it is. Null when the drop isn't one run: fewer than two sets, a capture that doesn't record
+ * the run's pages or lists other pages, or two sets that claim one page.
  */
 export function siteOrder(sets: VersionSet[]): VersionSet[] | null {
   if (sets.length < 2) return null;
   const indexOf = (set: VersionSet) => set.versions[0]?.capture.site?.index;
   if (sets.some((set) => set.versions.some((v) => v.capture.site === undefined))) return null;
+  // One run: every capture lists the same pages, and each page is one set.
+  const list = JSON.stringify(sets[0]?.versions[0]?.capture.site?.pages);
+  if (sets.some((set) => set.versions.some((v) => JSON.stringify(v.capture.site?.pages) !== list)))
+    return null;
+  if (sets.some((set) => set.versions.some((v) => v.capture.site?.index !== indexOf(set))))
+    return null;
+  if (new Set(sets.map(indexOf)).size !== sets.length) return null;
   return [...sets].sort((a, b) => (indexOf(a) ?? 0) - (indexOf(b) ?? 0));
 }
