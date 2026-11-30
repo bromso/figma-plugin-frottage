@@ -1792,6 +1792,36 @@ describe("components across devices", () => {
       expectResolves(merge.layers, merge.plans);
     });
 
+    test("a heading set smaller on the Phone is one text, its size on a Breakpoint variable", () => {
+      const heading = (id: string, size: number, w: number) =>
+        textNode(id, {
+          text: "Ship faster",
+          box: { x: 0, y: 0, w, h: size },
+          lines: [{ x: 0, y: 0, w, h: size }],
+          runs: [run({ end: 11, size, lineHeight: size })],
+        });
+      const merge = mergeDevices(
+        [
+          withKeys(on("Laptop", [heading("lh", 48, 300), ...pair("l")])),
+          withKeys(on("Phone", [heading("ph", 30, 190), ...pair("p")])),
+        ],
+        { responsive: true }
+      );
+      const t = merge.responsive?.plan.ops.find(
+        (o): o is Extract<PlanOp, { op: "text" }> => o.op === "text" && o.text === "Ship faster"
+      );
+      expect(
+        merge.responsive?.plan.ops.filter((o) => o.op === "text" && o.text === "Ship faster")
+      ).toHaveLength(1);
+      const key = t?.runs[0]?.fontSizeKey ?? "";
+      expect(varOf(merge.layers, key)).toMatchObject({
+        collection: "breakpoint",
+        values: [30, 48],
+        scopes: ["FONT_SIZE"],
+      });
+      expectResolves(merge.layers, merge.plans);
+    });
+
     test("captures without keys make none, and the report says to capture again", () => {
       const merge = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))], {
         responsive: true,

@@ -18,6 +18,7 @@ import type {
   SpacingKeys,
 } from "./plan";
 import {
+  type LayoutField,
   type ResponsiveCheck,
   type ResponsiveFrame,
   slug,
@@ -1423,6 +1424,14 @@ function textAt(key: string, path: number[], ops: PlanOp[]): TextOp | undefined 
 
 export const NO_KEYS_LINE =
   "This file was captured before responsive frames existed, so none was made. Capture the page again to get one.";
+/** What each kind of layout variable may be used for in Figma's pickers. */
+const LAYOUT_SCOPES: Partial<Record<LayoutField, string[]>> = {
+  w: LENGTH_SCOPES,
+  h: LENGTH_SCOPES,
+  fontSize: ["FONT_SIZE"],
+  lineHeight: ["LINE_HEIGHT"],
+  letterSpacing: ["LETTER_SPACING"],
+};
 /** Kept back for the frame's width and its visibility booleans when layout variables are counted. */
 const FRAME_VARIABLES = 40;
 /** Under this share of a mode's layers with a key the widest capture has, the mode is left out. */
@@ -1529,7 +1538,7 @@ function draftResponsive(
         type: "FLOAT",
         values: all.map((mode) => values[covered.indexOf(shownAs(mode))] as number),
         description: "A responsive frame's layout: what the page measured in each range",
-        scopes: field === "w" || field === "h" ? LENGTH_SCOPES : ["GAP"],
+        scopes: LAYOUT_SCOPES[field] ?? ["GAP"],
       })
     ),
   ];
@@ -1560,6 +1569,14 @@ function draftResponsive(
       n === 1
         ? "Responsive frame: 1 size or spacing follows the breakpoint."
         : `Responsive frame: ${n} sizes and spacings follow the breakpoint.`
+    );
+  }
+  if (frame.restyled > 0) {
+    const n = frame.restyled;
+    lines.push(
+      n === 1
+        ? "Responsive frame: 1 text set at another size by breakpoint has no text style there."
+        : `Responsive frame: ${n} texts set at another size by breakpoint have no text style there.`
     );
   }
   if (frame.imagesDiffer > 0) {

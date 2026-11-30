@@ -1173,6 +1173,7 @@ export function createApplier(api: PluginAPI) {
       node.setRangeTextDecoration(start, end, run.decoration);
       node.setRangeTextCase(start, end, run.textCase);
     }
+    bindRunType(node, run, start, end);
     await paintRun(node, run, start, end);
     if (run.href !== undefined && isWebLink(run.href)) {
       try {
@@ -1186,6 +1187,28 @@ export function createApplier(api: PluginAPI) {
       // On a styled run, only a real difference is worth an override of the style.
       if (!styled || node.getRangeTextDecoration(start, end) !== run.decoration) {
         node.setRangeTextDecoration(start, end, run.decoration);
+      }
+    }
+  }
+
+  /**
+   * In a responsive frame, a run's size, line height and tracking bound to the Breakpoint
+   * variables that hold them per breakpoint. A refused one keeps the plain value and counts.
+   */
+  function bindRunType(node: TextNode, run: PlanRun, start: number, end: number) {
+    const fields = [
+      ["fontSize", run.fontSizeKey],
+      ["lineHeight", run.lineHeightKey],
+      ["letterSpacing", run.letterSpacingKey],
+    ] as const;
+    for (const [field, key] of fields) {
+      if (!key) continue;
+      const variable = bindable()?.spacing(key);
+      try {
+        if (!variable) throw new Error("no variable");
+        node.setRangeBoundVariable(start, end, field, variable);
+      } catch {
+        tokens?.failed();
       }
     }
   }
@@ -1330,6 +1353,12 @@ export function createApplier(api: PluginAPI) {
       node.layoutSizingHorizontal = "FILL";
       fillFit = fit;
       place(node, parent, op);
+      return node;
+    }
+    // A width a variable holds is each breakpoint's own, which widening here would only undo.
+    if (op.sizeKeys?.w) {
+      node.resize(clampSize(op.w), clampSize(node.height));
+      place(node, parent, op, op.x);
       return node;
     }
     if (!widenToLines(node, fit)) tracker.noteRewrapped();
