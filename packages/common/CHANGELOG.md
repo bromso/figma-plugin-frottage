@@ -1,5 +1,9 @@
 # @repo/common
 
+## 2.7.0
+
+No changes in this release.
+
 ## 2.6.4
 
 No changes in this release.
