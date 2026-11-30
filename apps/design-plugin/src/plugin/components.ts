@@ -140,6 +140,9 @@ export function setInstanceProperties(
       ok = false;
       continue;
     }
+    // Measured in Figma: a swap to the icon the instance already shows resets that icon, which
+    // then drops the size its main binds to a Breakpoint variable. So it is left alone.
+    if (known[full]?.value === icon.id) continue;
     out[full] = icon.id;
   }
   try {
