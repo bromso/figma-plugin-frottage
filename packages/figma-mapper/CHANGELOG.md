@@ -1,5 +1,18 @@
 # @repo/figma-mapper
 
+## 0.9.0
+
+### Minor Changes
+
+- [#41](https://github.com/bromso/figma-plugin-frottage/pull/41) [`e03cd5d`](https://github.com/bromso/figma-plugin-frottage/commit/e03cd5dd77eaf89b1e52968f02d979e301642387) Thanks [@bromso](https://github.com/bromso)! - In a breakpoint that only an extra capture covers, the Responsive frame now keeps the page's components as instances, and a component's size variable holds what that capture measured there instead of the nearest device's. A size that only such a breakpoint has otherwise gets a variable too.
+
+- [#40](https://github.com/bromso/figma-plugin-frottage/pull/40) [`7bcdcc4`](https://github.com/bromso/figma-plugin-frottage/commit/7bcdcc4cad093bf7e2e3c4b842b86e4817dcdce6) Thanks [@bromso](https://github.com/bromso)! - The Responsive frame now shares a layer between breakpoints where it differs only in size, padding or gaps, which follow `layout/…` variables in the Breakpoint collection, or in a layout guess that changes nothing visible. A row that becomes a column is one wrapping row, and a layer that moves gets a small frame whose padding places it. On the reference page the frame went from 2,876 layers to about 1,000.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes
