@@ -1799,6 +1799,14 @@ export function createApplier(api: PluginAPI) {
     if (await drain(run)) await tick();
   }
 
+  /** Whether a layer shows: it and every layer above it, such as the frame that places it. */
+  function showsIn(node: SceneNode, frame: FrameNode): boolean {
+    for (let at: BaseNode | null = node; at && at !== frame; at = at.parent) {
+      if ("visible" in at && !at.visible) return false;
+    }
+    return true;
+  }
+
   /** How far a layer is from its frame's corner, through the layers between. */
   function placeIn(node: SceneNode, frame: FrameNode): { x: number; y: number } {
     let [x, y] = [0, 0];
@@ -1844,7 +1852,7 @@ export function createApplier(api: PluginAPI) {
       for (const section of sections) {
         const node = nodes.get(section.id);
         if (!node || !("width" in node)) continue;
-        if (!node.visible) {
+        if (!showsIn(node, frame)) {
           off.push({ mode, name: section.name, dx: 0, dy: 0, dw: 0, dh: 0, hidden: true });
           continue;
         }

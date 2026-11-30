@@ -2814,6 +2814,30 @@ describe("a device set", () => {
       ]);
     });
 
+    test("a layer hidden by the frame that places it is reported too", async () => {
+      // As a layer that moves is built: a frame that holds its place, and shows or hides it.
+      const held: PlanOp[] = [
+        frame("r0/badge~at", "r0/a", {
+          name: "badge · position",
+          buildMode: "lg",
+          visibleKey: "breakpoint:show/lg",
+          childCount: 1,
+        }),
+        frame("r0/badge", "r0/badge~at", { name: "badge", buildMode: "lg" }),
+      ];
+      const badge = { id: "r0/badge", name: "badge", x: 10, y: 12, w: 100, h: 50 };
+      const { r } = await importResponsive(
+        page(held).map((op) => (op.id === "r0/a" ? { ...op, childCount: 4 } : op)),
+        [
+          { mode: "lg", sections: [badge] },
+          { mode: "base", sections: [badge] },
+        ]
+      );
+      expect(r.responsive?.off).toEqual([
+        { mode: "base", name: "badge", dx: 0, dy: 0, dw: 0, dh: 0, hidden: true },
+      ]);
+    });
+
     test("a mode the file has not is reported unchecked, and its layers are still built", async () => {
       const lost = frame("r1/aside", "r0/a", {
         name: "aside",

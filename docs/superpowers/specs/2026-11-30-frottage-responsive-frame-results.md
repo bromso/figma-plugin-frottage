@@ -59,6 +59,52 @@ Two report faults found there and fixed:
 - `7 styles or variables could not be made or applied`: the seven `show/…` booleans. Figma throws on setting scopes on a boolean variable (`Invalid scope for this variable type`); they were made and bound all the same. Booleans now get no scopes.
 - `Raw values left unbound` counted the Laptop's twice, once for the responsive frame. The frame's report no longer carries them.
 
+## Stage 4: sharing
+
+**What was built** (mapper only; the plugin already binds `sizeKeys` and `spacingKeys`)
+
+- `unifyPages` asks a joiner (`layerJoiner` in `variants.ts`) for a layer's *shape*, what must be equal, and for the *merge* of a group's layers into one op with the values that differ by mode. Frames, pictures, vectors and instances leave out of their shape what a variable can hold; a text keeps its strict look.
+- **Sizes.** Hug or fill in every mode binds nothing; a fixed size that differs binds; a mix of fill, hug and fixed becomes fixed with each mode's own size bound.
+- **Gaps and padding** bind where they differ and no one token switches them for every mode.
+- **Alignment** may differ in a mode whose children take up exactly the room on that axis; **direction** where the frame has at most one child.
+- **A row in some modes and a column in others** is one wrapping row when each row fits on a line and no two of a column's children would; its children get fixed, bound widths.
+- **A layer placed by its own x and y that moves** sits in a `<layer> · position` frame at its parent's corner, whose bound padding places it. Figma binds no layer's x or y.
+- **A grid of one row or one column** lays out as a row or column where every cell is taken in order and filled.
+- Layout variables are in Breakpoint only, `layout/<section>/<layer>/<width|height|gap|…>`, one value per mode; layers with the same values share one. Their room is reserved when layers join, so without room layers stay per layout.
+
+**Mainline (the six keyed captures)**
+
+| | Stage 3 | Stage 4 |
+|---|---|---|
+| Layers in the frame | 2,876 | 1,001 |
+| Shared by every mode | 2 of 383 | 171 of 383 (45%) |
+| Layout variables | 0 | 250 |
+| Variables in all | 250 | 522 |
+| Mode switches while building | 29 | 154 |
+
+What is still kept per breakpoint: grids with another number of columns, rows and columns that do not fit a wrapping row, frames with auto layout in one mode and none in another, texts that wrap differently, and component instances in the extras' modes, where components are plain layers.
+
+**Found by an independent review of stage 4 and fixed, each with a failing test first**
+
+- A one-track grid was rewritten as a flow even with an empty cell or a child not filling its cell, which moved the children.
+- Content that overflows its frame, and a wrapping frame's lines, counted as "fills the axis", so an alignment that matters was dropped.
+- A layer at a negative x or y that moved along the other axis got negative padding.
+- Without room for variables a merged layer kept the widest's values; it is now kept per layout.
+- A row with a text that fills was made a wrapping row though nothing would wrap it.
+- A column that does not fill its height became a wrapping row with centred lines.
+- A vector resized out of proportion was bound and would stretch.
+- Padding was bound on a frame that counts its stroke, which a plain variable does not allow for.
+- Two vectors differing only in a hex colour compared as one; the per-mode check missed a layer hidden through its position frame.
+
+**Known limits of stage 4**
+
+- A gap that is the same value in every mode but bound to a token in only some keeps the first mode's token.
+- A variable is named after the first layer that uses it, so a shared one can read `…/width` on a height.
+- A row label that wraps on one device is compared more strictly than between device frames: more copies, not wrong ones.
+- Forty variables are kept back for the frame's width and visibility booleans; a page needing more of those, with the layout variables at the limit, gets no frame.
+
+**Not run:** a real import in Figma with stage 4. The plugin's per-mode check is what will say where a merged layer does not lay out as the page; expect some.
+
 ## Found by an independent review and fixed
 
 - **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.

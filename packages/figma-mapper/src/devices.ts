@@ -17,11 +17,17 @@ import type {
   PlanVarValue,
   SpacingKeys,
 } from "./plan";
-import { type ResponsiveCheck, type ResponsiveFrame, unifyPages, WIDTH_KEY } from "./responsive";
+import {
+  type ResponsiveCheck,
+  type ResponsiveFrame,
+  slug,
+  unifyPages,
+  WIDTH_KEY,
+} from "./responsive";
 import {
   type ComponentInput,
   componentLines,
-  layerSame,
+  layerJoiner,
   type SizeNeed,
   shareVariantSets,
   type VariantSet,
@@ -104,6 +110,8 @@ type SetMerge = Omit<DeviceMerge, "components" | "sets" | "plain"> & {
   ranges: { name: string; owner: number }[];
   /** Adds Breakpoint variables, one value per mode; false without room. `layers` takes them. */
   addBreakpointVariables: (variables: PlanVariable[]) => boolean;
+  /** How many more variables fit, with a few kept back for the frame's own. */
+  breakpointRoom: () => number;
   adopt: (plan: LayerPlan, like: number) => LayerPlan;
   inputs: (ComponentInput | undefined)[];
   adoptInput: (entry: DeviceEntry, like: number) => ComponentInput | undefined;
@@ -962,6 +970,16 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
     bindSize,
     ranges: ranges.map(({ name, owner }) => ({ name, owner })),
     addBreakpointVariables,
+    breakpointRoom: () =>
+      Math.max(
+        0,
+        MAX_VARIABLES -
+          merged.size -
+          tokens.length -
+          bpVariables.length -
+          reserved -
+          FRAME_VARIABLES
+      ),
   };
 }
 
@@ -1083,13 +1101,6 @@ function switchingOf(tokens: LayerPlan["tokens"] | undefined): Set<string> {
   }
   return switching;
 }
-
-/** A name's part in a variable's: lower case, dashes for what is neither a letter nor a digit. */
-const slug = (name: string) =>
-  name
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-    .replaceAll(/^-+|-+$/g, "") || "layer";
 
 /**
  * Binds each size a main's layer needs to a Theme token that switches by breakpoint, on the
@@ -1214,6 +1225,8 @@ function textAt(key: string, path: number[], ops: PlanOp[]): TextOp | undefined 
 
 export const NO_KEYS_LINE =
   "This file was captured before responsive frames existed, so none was made. Capture the page again to get one.";
+/** Kept back for the frame's width and its visibility booleans when layout variables are counted. */
+const FRAME_VARIABLES = 40;
 /** Under this share of a mode's layers with a key the widest capture has, the mode is left out. */
 const KEYED_SHARE = 0.5;
 const MAX_KEPT_NAMES = 10;
@@ -1242,7 +1255,9 @@ function draftResponsive(
   /** An entry's layers before components, where its keys are counted: an instance holds many. */
   rawOf: (entry: number) => PlanOp[] | undefined,
   switches: (key: string) => boolean,
-  addVariables: (variables: PlanVariable[]) => boolean
+  addVariables: (variables: PlanVariable[]) => boolean,
+  /** How many more variables the plan has room for. */
+  room: () => number
 ): { draft?: ResponsiveDraft; lines: string[] } {
   if (ranges.length < 2) return { lines: [] };
   // Widest first.
@@ -1275,8 +1290,9 @@ function draftResponsive(
   const all = ranges.map((r) => r.name);
   const frame = unifyPages(
     covered.map(({ name, width, ops }) => ({ mode: name, width, ops })),
-    layerSame(switches),
-    all
+    layerJoiner(switches),
+    all,
+    room()
   );
   if (!frame) return { lines };
   /** The covered mode a Breakpoint mode shows: itself, else the nearest wider, else narrower. */
@@ -1306,6 +1322,17 @@ function draftResponsive(
         scopes: [],
       })
     ),
+    ...frame.layout.map(
+      ({ key, name, field, values }): PlanVariable => ({
+        key,
+        name,
+        collection: "breakpoint",
+        type: "FLOAT",
+        values: all.map((mode) => values[covered.indexOf(shownAs(mode))] as number),
+        description: "A responsive frame's layout: what the page measured in each range",
+        scopes: field === "w" || field === "h" ? LENGTH_SCOPES : ["GAP"],
+      })
+    ),
   ];
   if (!addVariables(variables)) {
     return { lines: ["The responsive frame was left out, at the variable limit."] };
@@ -1326,6 +1353,14 @@ function draftResponsive(
         "differs between breakpoints and shows the widest's.",
         "differ between breakpoints and show the widest's."
       )
+    );
+  }
+  if (frame.layout.length > 0) {
+    const n = frame.layout.length;
+    lines.push(
+      n === 1
+        ? "Responsive frame: 1 size or spacing follows the breakpoint."
+        : `Responsive frame: ${n} sizes and spacings follow the breakpoint.`
     );
   }
   if (frame.imagesDiffer > 0) {
@@ -1430,6 +1465,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       bindSize,
       ranges,
       addBreakpointVariables,
+      breakpointRoom,
       ...merge
     } = mergeSet(entries, options);
     const shared = shareComponents(
@@ -1447,7 +1483,8 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
           (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(merge.plans[i]),
           (i) => inputs[i]?.ops,
           shared.switches,
-          addBreakpointVariables
+          addBreakpointVariables,
+          breakpointRoom
         )
       : { lines: [] };
     const responsive = made.draft && finishResponsive(made.draft, shared.plans);
@@ -1527,7 +1564,8 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
         (i) => shared.pages.get(i) ?? allInputs[i]?.ops ?? plainPage(adopted[i]),
         (i) => allInputs[i]?.ops,
         shared.switches,
-        set.addBreakpointVariables
+        set.addBreakpointVariables,
+        set.breakpointRoom
       )
     : { lines: [] };
 
