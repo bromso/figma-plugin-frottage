@@ -1,5 +1,16 @@
 # @repo/figma-mapper
 
+## 0.13.0
+
+### Minor Changes
+
+- [#51](https://github.com/bromso/figma-plugin-frottage/pull/51) [`e189330`](https://github.com/bromso/figma-plugin-frottage/commit/e1893300194603a6c05796aeff5aa3d2fe230cb7) Thanks [@bromso](https://github.com/bromso)! - A site's links become prototype interactions: a layer linking to another imported page navigates to that page's frame of the same kind, inside component instances too, and each page's frames are flow starting points. A site's pages that share a title are named by their paths, and a site has room for 1,000 variables per page.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
