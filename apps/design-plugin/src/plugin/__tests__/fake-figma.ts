@@ -39,6 +39,8 @@ type Options = LayoutOptions &
     failLayout?: string;
     /** `setExplicitVariableModeForCollection` throws, or does from this call on, counting from 1. */
     failExplicitMode?: boolean | number;
+    /** A section refuses a variable mode, as a file can. */
+    failSectionMode?: boolean;
     /** `combineAsVariants` throws, as Figma does for nodes it can't combine. */
     combineThrows?: boolean;
     /** `addComponentProperty` throws for a property of this name. */
@@ -342,12 +344,18 @@ export function fakeFigma(opts: Options = {}) {
         calls.push("setExplicitMode");
         // Measured: an id throws under `dynamic-page`.
         if (typeof collection === "string") throw new Error("needs the collection node");
+        if (opts.failSectionMode && node.type === "SECTION") throw new Error("mode refused");
         const limit = opts.failExplicitMode;
         const calledSoFar = calls.filter((c: string) => c === "setExplicitMode").length;
         if (limit === true || (typeof limit === "number" && calledSoFar >= limit)) {
           throw new Error("mode refused");
         }
         node.explicitModes[collection.id] = modeId;
+      },
+      clearExplicitVariableModeForCollection(collection: FakeNode | string) {
+        calls.push("clearExplicitMode");
+        if (typeof collection === "string") throw new Error("needs the collection node");
+        delete node.explicitModes[collection.id];
       },
       appendChild(child: FakeNode) {
         calls.push("appendChild");

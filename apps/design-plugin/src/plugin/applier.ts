@@ -141,6 +141,12 @@ type HeldSet = {
     broken: Set<string>;
     /** Figma refused the widest frame's modes, so the shared mains stay plain from then on. */
     modeRefused: boolean;
+    /**
+     * The shared section took the widest frame's Device and Breakpoint modes, so its mains carry
+     * none and an instance reads the frame it is in. Measured in Figma: a main with an explicit
+     * mode holds every instance to it, and one that reads its section's does not.
+     */
+    sectionModes: boolean;
     /** Which shared mains hold text, as the frame that laid them out found: every frame reads it. */
     laid: LaidMains;
   };
@@ -515,6 +521,59 @@ export function createApplier(api: PluginAPI) {
     }
   }
 
+  /** A device's Device and Breakpoint modes, without its Language: null when the file lacks one. */
+  function deviceAndBreakpoint(device: NonNullable<ImportMeta["device"]>) {
+    const modes = deviceSetModes(device);
+    if (!modes) return null;
+    const [deviceMode, range] = modes;
+    return [deviceMode, range].filter((m): m is NonNullable<typeof m> => m != null);
+  }
+
+  /**
+   * Puts the shared components' section on the widest frame's Device and Breakpoint modes. False
+   * when nothing binds or Figma refuses one: the mains then keep their own modes, as before.
+   */
+  function setSectionModes(node: SectionNode, device: NonNullable<ImportMeta["device"]>): boolean {
+    if (!tokens?.hasLayers()) return false;
+    const modes = deviceAndBreakpoint(device);
+    if (!modes) return false;
+    try {
+      for (const mode of modes) {
+        node.setExplicitVariableModeForCollection(mode.collection, mode.modeId);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Takes a node's own Device and Breakpoint modes away, so it reads its section's. */
+  function clearDeviceModes(
+    node: ComponentNode | ComponentSetNode,
+    device: NonNullable<ImportMeta["device"]>
+  ): void {
+    for (const mode of deviceAndBreakpoint(device) ?? []) {
+      try {
+        node.clearExplicitVariableModeForCollection(mode.collection);
+      } catch {
+        // It keeps its own mode, which is the section's.
+      }
+    }
+  }
+
+  /**
+   * A set an earlier import made, which this one's variants join: its section takes the modes, and
+   * its variants, made with modes of their own, lose them. One the user moved out of a section
+   * stays as it is.
+   */
+  function adoptReusedSet(existing: ComponentSetNode, device: NonNullable<ImportMeta["device"]>) {
+    const parent = existing.parent;
+    if (parent?.type !== "SECTION" || !setSectionModes(parent, device)) return;
+    for (const variant of existing.children) {
+      if (variant.type === "COMPONENT") clearDeviceModes(variant, device);
+    }
+  }
+
   async function begin(meta: ImportMeta): Promise<void> {
     const set = meta.version ? held : null;
     if (set) {
@@ -544,7 +603,10 @@ export function createApplier(api: PluginAPI) {
         paints: (list) => as(() => paints(list, false)),
         effects,
         solid: (color, opacity) => as(() => solidPaint(color, opacity)),
-        mode: (node) => setMode(node, device),
+        // A shared main's copy reads the section it sits in, as the main does.
+        mode: (node) => {
+          if (!(shared && held?.shared?.sectionModes)) setMode(node, device);
+        },
       };
     };
     const options = {
@@ -556,16 +618,32 @@ export function createApplier(api: PluginAPI) {
       made: madeSets,
     };
     components = createComponentSet(api, rootName, hoverPaint(deviceModes), target, options);
+    /** The shared section opens as the frames' section does, on the widest frame's modes too. */
+    const sharedOptions = (device: NonNullable<ImportMeta["device"]>) => ({
+      ...options,
+      prepare: (s: SectionNode) => {
+        openSection(s, set?.language);
+        if (set?.shared) set.shared.sectionModes = setSectionModes(s, device);
+      },
+      reused: (existing: ComponentSetNode) => adoptReusedSet(existing, device),
+    });
     // The first frame brings the shared definitions; if it fails, the next brings them again, and
     // only those not made yet are made.
     if (set?.section && meta.components) {
       const { keys, device } = meta.components;
       set.shared ??= {
-        components: createComponentSet(api, meta.name, hoverPaint(device, true), target, options),
+        components: createComponentSet(
+          api,
+          meta.name,
+          hoverPaint(device, true),
+          target,
+          sharedOptions(device)
+        ),
         keys: new Set(),
         device,
         broken: new Set(),
         modeRefused: false,
+        sectionModes: false,
         laid: new Map(),
       };
       for (const key of keys) set.shared.keys.add(key);
@@ -1380,6 +1458,8 @@ export function createApplier(api: PluginAPI) {
   function readsOwnModes(key: string): boolean {
     const shared = held?.shared;
     if (!shared?.keys.has(key) || deviceModes === null) return false;
+    // Its main reads its section's modes, so the instance reads its frame's on its own.
+    if (shared.sectionModes) return false;
     return definition === null || !shared.keys.has(definition);
   }
 
@@ -1445,6 +1525,9 @@ export function createApplier(api: PluginAPI) {
     const node = buildFrame(op, null, shared ? shared.device : deviceModes);
     const holder = shared?.components ?? (components as ComponentSet);
     holder.adopt(key, node as unknown as ComponentNode, op.component as Definition);
+    // Built on its own modes, so it is measured right before it has a section; in one that
+    // carries them it gives them up, and its instances read the frame they are in.
+    if (shared?.sectionModes) clearDeviceModes(node as unknown as ComponentNode, shared.device);
     componentsCreated++;
     return node;
   }

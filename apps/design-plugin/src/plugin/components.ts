@@ -42,6 +42,8 @@ export type HoverPaint = {
 export type ComponentSetOptions = {
   /** Readies the section when it is made, such as a device set's Color Mode. */
   prepare?: (section: SectionNode) => void;
+  /** Told of a set already in the file that this import's variants join. */
+  reused?: (set: ComponentSetNode) => void;
   /** A main that lost layers, so patches and references by path would land on the wrong ones. */
   isBroken: (key: string) => boolean;
   /** Any main of the import by key, such as the icon a property swaps to. */
@@ -204,7 +206,7 @@ export function createComponentSet(
   page: PageNode,
   options: ComponentSetOptions
 ) {
-  const { prepare, isBroken, lookup, host, made } = options;
+  const { prepare, reused, isBroken, lookup, host, made } = options;
   const mains = new Map<string, ComponentNode>();
   const defs = new Map<string, Definition>();
   /** Keys in the order their mains came, which the section keeps. */
@@ -582,6 +584,7 @@ export function createComponentSet(
     if (existing) {
       group.set = existing;
       group.existing = true;
+      reused?.(existing);
       join(group, existing, members);
       return;
     }
