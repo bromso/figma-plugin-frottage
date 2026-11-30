@@ -1,5 +1,13 @@
 # @repo/design-plugin
 
+## 0.9.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/ui@2.6.2
+  - @repo/common@2.6.2
+
 ## 0.9.0
 
 ### Patch Changes
