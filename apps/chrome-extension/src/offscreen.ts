@@ -80,6 +80,7 @@ let collapseWrappers = false;
 let typedLabel = "";
 let themeChoice: { light: boolean; dark: boolean } | undefined;
 let languages: PageLanguage[] | undefined;
+let pages: string[] | undefined;
 let heldTab: HeldTab | null = null;
 
 function held(): HeldTab {
@@ -98,6 +99,10 @@ const viewport: ViewportRun = new ViewportRun({
   },
   navigate: async (url) => {
     await askWorker({ target: "sw", type: "load-tab", tabId: viewportTab, url });
+  },
+  pageType: async () => {
+    const reply = await askWorker({ target: "sw", type: "page-type", tabId: viewportTab });
+    return reply.contentType ?? null;
   },
   pageLanguage: async () => {
     const reply = await askWorker({ target: "sw", type: "page-language", tabId: viewportTab });
@@ -147,7 +152,9 @@ const viewport: ViewportRun = new ViewportRun({
       } satisfies SwMessage)
       .catch(() => {});
   },
-  capture: (item, language) =>
+  mark: () => captured.mark(),
+  rollback: (to) => captured.rollback(to),
+  capture: (item, language, site) =>
     gate.run(() =>
       chrome.runtime.sendMessage({
         target: "sw",
@@ -159,6 +166,7 @@ const viewport: ViewportRun = new ViewportRun({
         ...(item.device ? { device: item.device } : {}),
         ...(item.breakpoint ? { breakpoint: item.breakpoint } : {}),
         ...(language ? { language } : {}),
+        ...(site ? { site } : {}),
       } satisfies SwMessage)
     ),
   pageWidth: async () => {
@@ -198,6 +206,9 @@ chrome.runtime.onMessage.addListener((message: OffscreenMessage, _sender, sendRe
         languages = message.languages
           ?.map(cleanLanguage)
           .filter((l): l is PageLanguage => l !== undefined);
+        pages = message.pages
+          ?.filter((url): url is string => typeof url === "string" && /^https?:\/\//.test(url))
+          .filter((url) => url.length <= 2048);
         const leftOut = message.leftOut
           ?.filter((line): line is string => typeof line === "string" && line.length <= 300)
           .slice(0, 8);
@@ -209,6 +220,7 @@ chrome.runtime.onMessage.addListener((message: OffscreenMessage, _sender, sendRe
           ...(themeChoice ? { themes: themeChoice } : {}),
           ...(languages ? { languages } : {}),
           ...(leftOut?.length ? { leftOut } : {}),
+          ...(pages ? { pages } : {}),
         });
         sendResponse({ ok: true } satisfies Reply);
       } catch (error) {

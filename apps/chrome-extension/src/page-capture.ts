@@ -11,7 +11,7 @@ import { clearComponents } from "@repo/component-probe/attribute";
 import { assetChunks, splitIntoChunks } from "./chunks";
 import { type ClientPort, fetchViaWorker, imagePortName, makeFetchBytes } from "./image-fetch";
 import { CAPTURE_PORT, type PageMessage } from "./messages";
-import { cleanLanguage, cleanThemes, pageVersion } from "./page";
+import { cleanLanguage, cleanSite, cleanThemes, pageVersion } from "./page";
 
 /** The offscreen timeout is 60 s; stay well inside it. */
 const HEARTBEAT_MS = 10_000;
@@ -25,6 +25,7 @@ export type RunWindow = Window & {
   __frottageBreakpoint?: unknown;
   __frottageThemes?: unknown;
   __frottageLanguage?: unknown;
+  __frottageSite?: unknown;
 };
 
 export type PageDeps = {
@@ -63,6 +64,8 @@ async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void>
   win.__frottageThemes = undefined;
   const language = cleanLanguage(win.__frottageLanguage);
   win.__frottageLanguage = undefined;
+  const site = cleanSite(win.__frottageSite);
+  win.__frottageSite = undefined;
   win.__frottageVersionLabel = undefined;
   win.__frottageDevice = undefined;
   win.__frottageBreakpoint = undefined;
@@ -92,6 +95,7 @@ async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void>
     if (version) capture.version = version;
     if (themeChoice) capture.themeChoice = themeChoice;
     if (language) capture.language = language;
+    if (site) capture.site = site;
     // Images are fetched in the page first, so they obey the page's CORS rules. When the run was
     // told the optional host permission is held, a failed fetch is retried by the worker, one port
     // per image; otherwise, or if that fails too, the image becomes a placeholder. The request

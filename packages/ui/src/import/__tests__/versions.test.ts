@@ -39,6 +39,25 @@ describe("groupVersions", () => {
     ]);
   });
 
+  test("a run over four pages at three widths groups into four sets, in the run's order", async () => {
+    const urls = ["/", "/pricing", "/about", "/faq"].map((p) => `https://site.example${p}`);
+    const pages = urls.map((url) => ({ url }));
+    const files = await Promise.all(
+      urls.flatMap((url, index) =>
+        [1512, 834, 390].map(async (width) => {
+          const file = await load(
+            versionFile({ name: `${index}-${width}`, url, width, label: String(width) })
+          );
+          return { ...file, capture: { ...file.capture, site: { pages, index } } };
+        })
+      )
+    );
+    const sets = groupVersions(files);
+    expect(sets.map((s) => names(s.versions))).toEqual(
+      [0, 1, 2, 3].map((i) => [`${i}-1512`, `${i}-834`, `${i}-390`])
+    );
+  });
+
   test("a file without a label is labelled by its width", async () => {
     const [set] = groupVersions([await load(versionFile({ name: "a", width: 1280 }))]);
     expect(set?.versions[0]?.capture.version).toEqual({ label: "1280", kind: "viewport" });

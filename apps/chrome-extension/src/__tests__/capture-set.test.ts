@@ -90,4 +90,44 @@ describe("CaptureSet", () => {
     expect(set.add(capture(), new Map())).toBe(false);
     expect(set.size).toBe(1);
   });
+
+  test("a rollback drops the later captures and the images only they brought", () => {
+    const set = new CaptureSet({ totalBytes: 1_000_000, assetBytes: 25 });
+    const [a, b, c] = [hash("a"), hash("b"), hash("c")];
+    expect(set.add(capture([a]), new Map([[a, bytes(10)]]))).toBe(true);
+    const mark = set.mark();
+    expect(
+      set.add(
+        capture([a, b]),
+        new Map([
+          [a, bytes(10)],
+          [b, bytes(10)],
+        ])
+      )
+    ).toBe(true);
+    expect(set.add(capture([c]), new Map([[c, bytes(5)]]))).toBe(true);
+    set.rollback(mark);
+    expect(set.size).toBe(1);
+    const unpacked = unpackFrottageSet(set.pack());
+    expect(unpacked.captures).toHaveLength(1);
+    expect([...unpacked.assets.keys()]).toEqual([a]);
+    // The room the dropped images took is free again.
+    expect(
+      set.add(
+        capture([b, c]),
+        new Map([
+          [b, bytes(10)],
+          [c, bytes(5)],
+        ])
+      )
+    ).toBe(true);
+  });
+
+  test("a rollback to the current size or past it changes nothing", () => {
+    const set = new CaptureSet({ totalBytes: 1_000_000, assetBytes: 100 });
+    set.add(capture(), new Map());
+    set.rollback(1);
+    set.rollback(5);
+    expect(set.size).toBe(1);
+  });
 });

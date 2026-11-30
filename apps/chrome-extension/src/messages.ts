@@ -1,6 +1,8 @@
 import type { PageLanguage } from "@repo/capture-schema";
 import type { RunStatus } from "./capture-run";
 import type { ChunkMessage } from "./chunks";
+import type { SiteRecord } from "./page";
+import type { SitePage } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { HeldTab, ReleaseOutcome } from "./tab-hold";
 
@@ -43,6 +45,8 @@ export type ViewportRequest = {
   languages?: PageLanguage[];
   /** A line for each language the popup left out because its site refused access. */
   leftOut?: string[];
+  /** The site's pages to capture, the current one first; sent only when more than it is ticked. */
+  pages?: string[];
 };
 
 /** Popup to worker. */
@@ -60,6 +64,8 @@ export type SwMessage =
       themes?: { light: boolean; dark: boolean };
       /** The language the capture records, in a run with languages. */
       language?: PageLanguage;
+      /** The run's pages and which one this capture is, in a run over several pages. */
+      site?: SiteRecord;
     }
   | ({ target: "sw"; type: "viewport-start" } & ViewportRequest)
   /** Reads the page's breakpoints for the popup. */
@@ -70,6 +76,8 @@ export type SwMessage =
   /** Loads a language's address in the held tab and answers once it has loaded. */
   | { target: "sw"; type: "load-tab"; tabId: number; url: string }
   | { target: "sw"; type: "page-width"; tabId: number }
+  /** Reads a loaded page's `document.contentType`. */
+  | { target: "sw"; type: "page-type"; tabId: number }
   /** Reads a loaded language page's `<html lang>`. */
   | { target: "sw"; type: "page-language"; tabId: number }
   /** Moves the tab to a small window and holds its place with the run page. */
@@ -111,11 +119,15 @@ export type Reply =
       open?: boolean;
       width?: number;
       lang?: string | null;
+      /** The loaded page's content type, answering `page-type`. */
+      contentType?: string | null;
       /** The page's breakpoints, answering `breakpoints`. */
       breakpoints?: number[];
       /** Whether the page defines a dark theme, answering `breakpoints`. */
       dark?: boolean;
       /** The languages the page is offered in, answering `breakpoints`. */
       languages?: PageLanguage[];
+      /** The site's other pages the page links to, answering `breakpoints`. */
+      pages?: SitePage[];
     }
   | { ok: false; error: string };

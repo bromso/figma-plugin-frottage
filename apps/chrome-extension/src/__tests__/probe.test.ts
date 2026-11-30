@@ -63,6 +63,7 @@ describe("probeReply", () => {
       breakpoints: [640],
       dark: true,
       languages: [],
+      pages: [],
     });
   });
   test("an older or missing result is no breakpoints and no dark", () => {
@@ -70,7 +71,36 @@ describe("probeReply", () => {
       breakpoints: [640],
       dark: false,
       languages: [],
+      pages: [],
     });
-    expect(probeReply(undefined)).toEqual({ breakpoints: [], dark: false, languages: [] });
+    expect(probeReply(undefined)).toEqual({
+      breakpoints: [],
+      dark: false,
+      languages: [],
+      pages: [],
+    });
+  });
+});
+
+describe("probe pages", () => {
+  test("the probe lists the navigation's pages", () => {
+    const doc = new Window().document as unknown as Document;
+    doc.body.innerHTML = '<nav><a href="/about">About</a></nav>';
+    const found = probePage(doc, doc.documentElement, isColor, "https://site.test/");
+    expect(found.pages).toEqual([
+      { url: "https://site.test/about", path: "/about", text: "About" },
+    ]);
+  });
+  test("the reply keeps only well-formed pages", () => {
+    const good = { url: "https://site.test/a", path: "/a", text: "A" };
+    const reply = probeReply({
+      pages: [
+        good,
+        { url: "javascript:x", path: "/", text: "x" },
+        { url: "https://site.test/b" },
+        3,
+      ],
+    });
+    expect(reply.pages).toEqual([good]);
   });
 });

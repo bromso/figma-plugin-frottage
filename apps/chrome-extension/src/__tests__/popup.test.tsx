@@ -13,6 +13,7 @@ let requested: unknown[] = [];
 let grant = true;
 let languages: unknown[] = [en, sv];
 let breakpoints: number[] = [];
+let pages: unknown[] = [];
 let window: Window;
 const saved = new Map<string, { had: boolean; value: unknown }>();
 const g = globalThis as Record<string, unknown>;
@@ -68,7 +69,7 @@ beforeAll(async () => {
         sendMessage: async (message: Sent) => {
           sent.push(message);
           if (message.type === "breakpoints") {
-            return { ok: true, breakpoints, dark: false, languages };
+            return { ok: true, breakpoints, dark: false, languages, pages };
           }
           return { ok: true };
         },
@@ -105,6 +106,7 @@ beforeEach(() => {
   grant = true;
   languages = [en, sv];
   breakpoints = [];
+  pages = [];
 });
 
 async function open() {
@@ -329,5 +331,175 @@ describe("popup breakpoints", () => {
     expect(rowOf("sm")?.querySelector("button[role=checkbox]")).toBeNull();
     await press(box("size-on-watch"));
     expect(box("breakpoint-on-sm").getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("popup pages", () => {
+  const PAGE_LIST = [
+    { url: "https://site.test/about", path: "/about", text: "About" },
+    { url: "https://site.test/pricing", path: "/pricing", text: "Pricing" },
+  ];
+  const startOf = () => sent.find((m) => m.type === "viewport-start");
+  const addField = () =>
+    window.document.querySelector(
+      'input[aria-label="Page address"]'
+    ) as unknown as HTMLInputElement;
+  const addButton = () =>
+    [...window.document.querySelectorAll("button")].find((b) => b.textContent === "Add");
+  async function typeAddress(value: string) {
+    const field = addField();
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set;
+      set?.call(field, value);
+      field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+    await press(addButton());
+  }
+  async function openWith(found: unknown[], langs: unknown[] = [en]) {
+    pages = found;
+    languages = langs;
+    await open();
+    await waitFor(() => found.length === 0 || text().includes("/pricing"));
+  }
+
+  test("lists this page ticked and fixed, then the site's pages unticked with path and text", async () => {
+    await openWith(PAGE_LIST);
+    expect(text()).toContain("Pages");
+    expect(box("page-current").getAttribute("aria-checked")).toBe("true");
+    expect(box("page-current").hasAttribute("disabled")).toBe(true);
+    expect(box("page-0").getAttribute("aria-checked")).toBe("false");
+    const rows = [...window.document.querySelectorAll("[data-page]")].map((r) => r.textContent);
+    expect(rows[0]).toContain("/about");
+    expect(rows[0]).toContain("About");
+    expect(rows[1]).toContain("/pricing");
+  });
+
+  test("a second page disables the languages and says why, and the reverse", async () => {
+    await openWith(PAGE_LIST, [en, de]);
+    await press(box("page-0"));
+    expect(box("language-de").hasAttribute("disabled")).toBe(true);
+    expect(text()).toContain(
+      "Several languages can't be captured with several pages yet. Untick the other pages to choose languages."
+    );
+    await press(box("page-0"));
+    await press(box("language-de"));
+    expect(box("page-0").hasAttribute("disabled")).toBe(true);
+    expect(addField().hasAttribute("disabled")).toBe(true);
+    expect(text()).toContain(
+      "Several pages can't be captured with several languages yet. Untick the other languages to choose pages."
+    );
+  });
+
+  test("with ten pages ticked the rest and the field are disabled", async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      url: `https://site.test/p${i}`,
+      path: `/p${i}`,
+      text: `P${i}`,
+    }));
+    pages = many;
+    languages = [en];
+    await open();
+    await waitFor(() => text().includes("/p10"));
+    for (let i = 0; i < 9; i++) await press(box(`page-${i}`));
+    expect(box("page-9").hasAttribute("disabled")).toBe(true);
+    expect(box("page-10").hasAttribute("disabled")).toBe(true);
+    expect(box("page-0").hasAttribute("disabled")).toBe(false);
+    expect(addField().hasAttribute("disabled")).toBe(true);
+    expect(text()).toContain("At most 10 pages per run.");
+  });
+
+  test("an added address joins the list ticked; another site's is refused", async () => {
+    await openWith(PAGE_LIST);
+    await typeAddress("/faq");
+    expect(text()).toContain("/faq");
+    expect(box("page-2").getAttribute("aria-checked")).toBe("true");
+    await typeAddress("https://other.test/x");
+    expect(text()).toContain("Only pages on this site can be added.");
+    expect(window.document.querySelectorAll("[data-page]")).toHaveLength(3);
+  });
+
+  test("adding a listed page ticks it instead of listing it twice", async () => {
+    await openWith(PAGE_LIST);
+    await typeAddress("/pricing/");
+    expect(box("page-1").getAttribute("aria-checked")).toBe("true");
+    expect(window.document.querySelectorAll("[data-page]")).toHaveLength(2);
+  });
+
+  test("capture sends the ticked pages, this page first, and counts every capture", async () => {
+    await openWith(PAGE_LIST);
+    await press(box("page-1"));
+    await press(box("page-0"));
+    const total = /(\d+) captures: \d+ devices? × 3 pages/.exec(text())?.[1];
+    expect(total).toBeDefined();
+    await capture();
+    expect(startOf()?.pages).toEqual([
+      "https://site.test/",
+      "https://site.test/about",
+      "https://site.test/pricing",
+    ]);
+    expect(text()).toContain(`of ${total})`);
+  });
+
+  test("a page added before the probe answers stays ticked when the probe lists it", async () => {
+    pages = [{ url: "https://site.test/pricing/", path: "/pricing", text: "Pricing" }];
+    languages = [en];
+    let answer: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const send = (globalThis as { chrome: { runtime: { sendMessage: unknown } } }).chrome.runtime;
+    const original = send.sendMessage as (m: Sent) => Promise<unknown>;
+    send.sendMessage = async (m: Sent) => {
+      if (m.type === "breakpoints") await held;
+      return original(m);
+    };
+    try {
+      window.document.body.innerHTML = '<div id="root"></div>';
+      window.localStorage.clear();
+      await act(async () => {
+        await import(`../popup/popup?${Math.random()}`);
+      });
+      await waitFor(() => addField() !== null);
+      await typeAddress("/pricing");
+      await act(async () => {
+        answer?.();
+        await held;
+      });
+      await waitFor(
+        () =>
+          window.document.querySelectorAll("[data-page]").length === 1 && text().includes("Pricing")
+      );
+      await waitFor(() => /captures: \d+ devices? × 2 pages/.test(text()));
+      await capture();
+      expect(startOf()?.pages).toEqual(["https://site.test/", "https://site.test/pricing/"]);
+    } finally {
+      send.sendMessage = original;
+    }
+  });
+
+  test("two devices at one width count once", async () => {
+    await openWith(PAGE_LIST);
+    const width = window.document.querySelector(
+      'input[aria-label="Tablet portrait width in pixels"]'
+    ) as unknown as HTMLInputElement;
+    const laptop = window.document.querySelector(
+      'input[aria-label="Laptop width in pixels"]'
+    ) as unknown as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(width), "value")?.set;
+      set?.call(width, laptop.value);
+      width.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+    await press(box("page-0"));
+    const line = /(\d+) captures: (\d+) devices?/.exec(text());
+    const button = /Capture (\d+)/.exec(text());
+    expect(line?.[1]).toBe(button?.[1]);
+  });
+
+  test("one page sends no pages", async () => {
+    await openWith(PAGE_LIST);
+    await capture();
+    const start = startOf();
+    expect(start && "pages" in start).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ import {
   type Reply,
   type SwMessage,
 } from "./messages";
-import { cleanLanguage, cleanThemes, pageOrigin } from "./page";
+import { cleanLanguage, cleanSite, cleanThemes, pageOrigin, type SiteRecord } from "./page";
 import type { RunWidth } from "./plan-widths";
 import { probeReply } from "./probe";
 import { type HoldApi, holdTab, releaseTab } from "./tab-hold";
@@ -109,7 +109,8 @@ async function startCapture(
   versionLabel: string,
   named: { device?: RunWidth["device"]; breakpoint?: string },
   themes?: { light: boolean; dark: boolean },
-  language?: PageLanguage
+  language?: PageLanguage,
+  site?: SiteRecord
 ): Promise<Reply> {
   const runId = crypto.randomUUID();
   const started = await toOffscreen({
@@ -130,7 +131,8 @@ async function startCapture(
         device: RunWidth["device"] | null,
         breakpoint: string | null,
         themes: { light: boolean; dark: boolean } | null,
-        language: PageLanguage | null
+        language: PageLanguage | null,
+        site: SiteRecord | null
       ) => {
         const win = window as unknown as {
           __frottageRunId?: string;
@@ -141,6 +143,7 @@ async function startCapture(
           __frottageBreakpoint?: string;
           __frottageThemes?: { light: boolean; dark: boolean };
           __frottageLanguage?: PageLanguage;
+          __frottageSite?: SiteRecord;
         };
         win.__frottageRunId = id;
         win.__frottageCollapse = collapse;
@@ -150,6 +153,7 @@ async function startCapture(
         win.__frottageBreakpoint = breakpoint ?? undefined;
         win.__frottageThemes = themes ?? undefined;
         win.__frottageLanguage = language ?? undefined;
+        win.__frottageSite = site ?? undefined;
       },
       // `null`, not undefined: the arguments are sent as JSON.
       args: [
@@ -161,6 +165,7 @@ async function startCapture(
         named.breakpoint ?? null,
         themes ?? null,
         language ?? null,
+        site ?? null,
       ],
     });
     await injectCapture(chrome.scripting, tabId);
@@ -212,7 +217,8 @@ chrome.runtime.onMessage.addListener((message: SwMessage, _sender, sendResponse)
         breakpoint: message.breakpoint,
       },
       cleanThemes(message.themes),
-      cleanLanguage(message.language)
+      cleanLanguage(message.language),
+      cleanSite(message.site)
     ).then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
     return true;
   }
@@ -256,6 +262,15 @@ chrome.runtime.onMessage.addListener((message: SwMessage, _sender, sendResponse)
         func: () => window.innerWidth,
       });
       return { ok: true, width: frame?.result };
+    }, sendResponse);
+  }
+  if (message.type === "page-type") {
+    return answer(async () => {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: message.tabId },
+        func: () => document.contentType,
+      });
+      return { ok: true, contentType: typeof frame?.result === "string" ? frame.result : null };
     }, sendResponse);
   }
   if (message.type === "page-language") {

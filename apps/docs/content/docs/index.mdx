@@ -9,7 +9,7 @@ Frottage imports rendered web pages into editable Figma designs. A Chrome extens
 
 ## What's included
 
-- **A Chrome extension** that captures a page's layout, text, images, inline SVG, pseudo-elements and shadow DOM, at every size you tick, in one press and one `.frottage` file. Tick Light, Dark or both in the popup, and tick the page's other languages when it has them. Sizes change the layout width only, not the browser's identity
+- **A Chrome extension** that captures a page's layout, text, images, inline SVG, pseudo-elements and shadow DOM, at every size you tick, in one press and one `.frottage` file. Tick Light, Dark or both in the popup, tick the page's other languages when it has them, or tick the site's other pages to capture them in the same run. Sizes change the layout width only, not the browser's identity
 - **A Figma plugin** that opens one or more `.frottage` files, each holding one or more sizes of a page, builds auto layout, vectors, links and readable layer names, and reports what it imported. Files of one page land as a set: one frame per version side by side, each on its own mode of one variable collection, with color, type and spacing variables that change by mode
 - **49 UI components** that look native in Figma, themed live from Figma's colors
 - **Storybook** for browsing all components interactively
@@ -79,6 +79,16 @@ In the plugin, texts are paired by their place in the page, and links also by th
 - `Only 35% of the Svenska page matches English on Laptop.` One line for each device where under 80% of the page's own texts paired.
 
 When a file's mode limit leaves no room for a language, the report says `Not created: …`. A re-import that adds a language to an existing Language collection reports `Modes added: Language …`. With room for only one Language mode, no Language collection is made.
+
+## Several pages
+
+The popup has a `Pages` group under the sizes. It lists this page, ticked and fixed, then the site's other pages that this page links to from its navigation, header or footer, unticked, each with its path and link text. Only pages on the same site are offered; links to files such as PDFs or images, and links to a part of this page, are not. Type a path such as `/pricing`, or a full address on the same site, and press Add to list a page the navigation doesn't link to.
+
+Capture takes every ticked page at every ticked size, including the extra breakpoint captures, one page after another, and saves one file. A line under the button reads, for example, `12 captures: 3 devices × 4 pages`. Light and Dark apply to every page. A run takes at most 10 pages, and the site's other pages need no new permission. Several pages and several languages don't go together yet: while a second page is ticked the languages can't be ticked, and the reverse, with a line saying why.
+
+A page that fails to load, moves to another site or lands on a page already captured is left out: `/pricing couldn't be loaded, so it was left out.` A page that isn't HTML, such as a feed, is left out too: `/feed isn't a web page, so it was left out.` A page whose capture fails is left out whole, `/pricing couldn't be captured, so it was left out.`, and the run goes on. When a page doesn't fit in the file, it and the pages after it are left out and named, and the pages already captured are saved. Cancelling keeps the pages that finished. The tab returns to the page it started on. A run asked again from the popup on another page stops before capturing, because its first page must be the tab's page.
+
+In the plugin today, each page of the file imports as its own Section, as separate files of each page would.
 
 ## Good to know
 

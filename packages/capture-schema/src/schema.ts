@@ -354,6 +354,20 @@ export const captureSchema = z.object({
       base: z.string().max(2048).optional(),
     })
     .optional(),
+  /**
+   * The run's pages, in the order the user listed them (each the address asked for), and which one
+   * this capture is, when the run captured several pages. The address it loaded at is
+   * `source.url`; a page with no capture at its index was left out. Older files lack it.
+   */
+  site: z
+    .object({
+      pages: z
+        .array(z.object({ url: z.string().max(2048) }))
+        .min(2)
+        .max(10),
+      index: z.number().int().min(0).max(9),
+    })
+    .optional(),
   /** Width boundaries (px) the page's stylesheets switch at, and how many sheets could not be read. */
   breakpoints: z
     .object({

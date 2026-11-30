@@ -434,3 +434,25 @@ describe("component", () => {
     if (result.ok) expect((result.capture.root as any).component).toBeUndefined();
   });
 });
+
+describe("site", () => {
+  const PAGES = [{ url: "https://example.com/" }, { url: "https://example.com/pricing" }];
+  const withSite = (site: unknown) => parseCapture({ ...minimalCapture(), site });
+  test("a capture records the run's pages and which one it is", () => {
+    const result = withSite({ pages: PAGES, index: 1 });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.capture.site).toEqual({ pages: PAGES, index: 1 });
+  });
+  test("an index past ten, one page, eleven pages or a long address is refused", () => {
+    expect(withSite({ pages: PAGES, index: 10 }).ok).toBe(false);
+    expect(withSite({ pages: PAGES.slice(0, 1), index: 0 }).ok).toBe(false);
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ url: `https://example.com/${i}` }));
+    expect(withSite({ pages: eleven, index: 0 }).ok).toBe(false);
+    const long = [...PAGES, { url: `https://example.com/${"a".repeat(3000)}` }];
+    expect(withSite({ pages: long, index: 0 }).ok).toBe(false);
+  });
+  test("an older capture without it parses unchanged", () => {
+    const result = parseCapture(minimalCapture());
+    if (result.ok) expect(result.capture.site).toBeUndefined();
+  });
+});

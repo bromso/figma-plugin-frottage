@@ -1,4 +1,8 @@
 import type { Capture, PageLanguage } from "@repo/capture-schema";
+
+/** What a capture of a run over several pages records: the run's pages and which one it is. */
+export type SiteRecord = NonNullable<Capture["site"]>;
+
 import type { StaticIconName } from "@repo/ui";
 import type { RunStatus } from "./capture-run";
 import type { RunWidth } from "./plan-widths";
@@ -89,6 +93,18 @@ export function cleanLanguage(language: unknown): PageLanguage | undefined {
   if (typeof current !== "boolean") return undefined;
   if (typeof base === "string" && !fits(base, 2048, 0)) return undefined;
   return { code, name, url, current, ...(typeof base === "string" ? { base } : {}) };
+}
+
+/** A run's page record as the format stores it, or undefined when it is not one. */
+export function cleanSite(site: unknown): SiteRecord | undefined {
+  if (!site || typeof site !== "object") return undefined;
+  const { pages, index } = site as Record<string, unknown>;
+  if (!Array.isArray(pages) || pages.length < 2 || pages.length > 10) return undefined;
+  const urls = pages.map((p) => (p as { url?: unknown } | null)?.url);
+  if (!urls.every((u): u is string => typeof u === "string" && u.length <= 2048)) return undefined;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= urls.length)
+    return undefined;
+  return { pages: urls.map((url) => ({ url })), index };
 }
 
 /**
@@ -446,6 +462,7 @@ export function rerunRequest(
   collapseWrappers: boolean;
   themes?: { light: boolean; dark: boolean };
   languages?: PageLanguage[];
+  pages?: string[];
 } {
   const { runWidths } = status.request;
   // A label saved by an older build is left behind: the popup no longer asks for one.
@@ -457,6 +474,7 @@ export function rerunRequest(
     ...(status.request.languages
       ? { languages: status.request.languages.map((l) => ({ ...l })) }
       : {}),
+    ...(status.request.pages ? { pages: [...status.request.pages] } : {}),
   };
 }
 
@@ -540,12 +558,22 @@ export function tickedLanguages(languages: PageLanguage[], ticked: string[]): Pa
   return [...on.filter((l) => l.current), ...on.filter((l) => !l.current)];
 }
 
-/** The popup's line about the captures a run makes, or null unless more than one language is ticked. */
+/**
+ * The popup's line about the captures a run makes, or null unless more than one language or page
+ * is ticked. Every page is captured at every width.
+ */
 export function captureCountLine(
   devices: number,
   languages: number,
-  extras: number
+  extras: number,
+  pages = 1
 ): string | null {
+  if (pages > 1) {
+    const total = (devices + extras) * pages;
+    const sizes = `${devices} ${devices === 1 ? "device" : "devices"}`;
+    const plus = extras > 0 ? ` and ${extras} ${extras === 1 ? "breakpoint" : "breakpoints"}` : "";
+    return `${total} captures: ${sizes}${plus} × ${pages} pages`;
+  }
   if (languages <= 1) return null;
   const total = devices * languages + extras;
   const plus = extras > 0 ? `, plus ${extras} for breakpoints` : "";
@@ -554,9 +582,10 @@ export function captureCountLine(
 
 /**
  * How many captures a run makes: every width in the current language, and each other language at
- * the device widths, as the run plans its passes.
+ * the device widths, as the run plans its passes; with several pages, every width on every page.
  */
-export function runTotal(asked: RunWidth[], languages?: PageLanguage[]): number {
+export function runTotal(asked: RunWidth[], languages?: PageLanguage[], pages = 1): number {
+  if (pages > 1) return asked.length * pages;
   const others = languages && languages.length > 1 ? languages.length - 1 : 0;
   return asked.length + others * asked.filter((w) => !w.breakpoint).length;
 }

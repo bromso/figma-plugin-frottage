@@ -9,6 +9,7 @@ import {
   captureFilename,
   captureLabel,
   cleanLanguage,
+  cleanSite,
   cleanThemes,
   DEVICE_HEIGHTS,
   DEVICES,
@@ -31,6 +32,7 @@ import {
   parseWidths,
   popupView,
   rerunRequest,
+  runTotal,
   themeHint,
   tickedLanguages,
   viewportAdvice,
@@ -526,6 +528,13 @@ describe("rerunRequest", () => {
     });
   });
 
+  test("a re-run repeats the pages the run was asked", () => {
+    const pages = ["https://site.test/", "https://site.test/about"];
+    const out = rerunRequest({ ...done, request: { ...done.request, pages } });
+    expect(out.pages).toEqual(pages);
+    expect("pages" in rerunRequest(done)).toBe(false);
+  });
+
   test("a re-run repeats the themes the run was asked", () => {
     const themes = { light: true, dark: false };
     const out = rerunRequest({ ...done, request: { ...done.request, themes } });
@@ -720,6 +729,23 @@ describe("cleanThemes", () => {
   });
 });
 
+describe("cleanSite", () => {
+  const pages = [{ url: "https://example.com/" }, { url: "https://example.com/about" }];
+  test("keeps the run's pages and the capture's index", () => {
+    expect(cleanSite({ pages, index: 1, extra: 2 })).toEqual({ pages, index: 1 });
+  });
+  test("anything out of bounds is no site", () => {
+    expect(cleanSite(undefined)).toBeUndefined();
+    expect(cleanSite({ pages, index: 2 })).toBeUndefined();
+    expect(cleanSite({ pages, index: -1 })).toBeUndefined();
+    expect(cleanSite({ pages, index: 0.5 })).toBeUndefined();
+    expect(cleanSite({ pages: pages.slice(0, 1), index: 0 })).toBeUndefined();
+    expect(cleanSite({ pages: [...pages, { url: 3 }], index: 0 })).toBeUndefined();
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ url: `https://example.com/${i}` }));
+    expect(cleanSite({ pages: eleven, index: 0 })).toBeUndefined();
+  });
+});
+
 describe("cleanLanguage", () => {
   const SV = { code: "sv", name: "Svenska", url: "https://example.com/sv/", current: false };
   test("keeps a language as the format stores it", () => {
@@ -787,6 +813,19 @@ describe("languages", () => {
     expect(captureCountLine(2, 3, 1)).toBe(
       "7 captures: 2 devices × 3 languages, plus 1 for breakpoints"
     );
+  });
+
+  test("captureCountLine counts every page's captures", () => {
+    expect(captureCountLine(3, 1, 0, 4)).toBe("12 captures: 3 devices × 4 pages");
+    expect(captureCountLine(3, 1, 2, 4)).toBe("20 captures: 3 devices and 2 breakpoints × 4 pages");
+    expect(captureCountLine(1, 1, 1, 2)).toBe("4 captures: 1 device and 1 breakpoint × 2 pages");
+    expect(captureCountLine(3, 1, 2, 1)).toBeNull();
+  });
+
+  test("runTotal counts every width on every page", () => {
+    const asked = [{ width: 1512 }, { width: 390 }, { width: 1024, breakpoint: "lg" }];
+    expect(runTotal(asked, undefined, 4)).toBe(12);
+    expect(runTotal(asked)).toBe(3);
   });
 
   test("captureCountLine says nothing for one language", () => {

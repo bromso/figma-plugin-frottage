@@ -36,6 +36,22 @@ function deps(overrides: Partial<PageDeps> = {}) {
 const run = (): RunWindow => ({ __frottageRunId: "r1", innerWidth: 1280 }) as RunWindow;
 
 describe("capturePage", () => {
+  test("records the run's pages and which one this is, and clears them from the page", async () => {
+    const made: Record<string, unknown> = { root: {} };
+    const { deps: d } = deps({ captureDocument: (() => made) as never });
+    const win = run();
+    const site = { pages: [{ url: "https://a.test/" }, { url: "https://a.test/b" }], index: 1 };
+    (win as RunWindow & { __frottageSite?: unknown }).__frottageSite = site;
+    await capturePage(win, taggedPage(), d);
+    expect(made.site).toEqual(site);
+    expect((win as RunWindow & { __frottageSite?: unknown }).__frottageSite).toBeUndefined();
+  });
+  test("a capture outside a run over pages has no site", async () => {
+    const made: Record<string, unknown> = { root: {} };
+    const { deps: d } = deps({ captureDocument: (() => made) as never });
+    await capturePage(run(), taggedPage(), d);
+    expect("site" in made).toBe(false);
+  });
   test("the walk sees the probe's tags, and none are left after the capture", async () => {
     const doc = taggedPage();
     let seen = -1;

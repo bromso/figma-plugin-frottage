@@ -1,7 +1,8 @@
 import type { PageLanguage } from "@repo/capture-schema";
 import { NO_ROOM, type RunStatus } from "./capture-run";
 import type { Reply } from "./messages";
-import { friendlyError } from "./page";
+import { friendlyError, joinList, type SiteRecord } from "./page";
+import { MAX_PAGES, pageKeyOf } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { ReleaseOutcome } from "./tab-hold";
 
@@ -138,6 +139,8 @@ export type ViewportDeps = {
   address: () => Promise<string | null>;
   /** Loads an address in the tab and waits for it; throws when it doesn't load. */
   navigate: (url: string) => Promise<void>;
+  /** The loaded page's `document.contentType`; null when it can't be read. */
+  pageType: () => Promise<string | null>;
   /** The loaded page's `<html lang>`; null or empty when it has none. Throws when it can't be read. */
   pageLanguage: () => Promise<string | null>;
   /** Gives the tab back; "stranded" means it is still in the small window. */
@@ -150,7 +153,11 @@ export type ViewportDeps = {
    * One capture, kept in the run's set, for its device or breakpoint and, in a run with languages,
    * the language it records. The page has the last word on its width.
    */
-  capture: (item: RunWidth, language?: PageLanguage) => Promise<CaptureResult>;
+  capture: (item: RunWidth, language?: PageLanguage, site?: SiteRecord) => Promise<CaptureResult>;
+  /** How many captures the run's set holds, to roll a page back to. */
+  mark: () => number;
+  /** Drops the captures the set took after `mark` said `to`. */
+  rollback: (to: number) => void;
   /** The width the page is laid out at; null when it can't be read. */
   pageWidth: () => Promise<number | null>;
   /** Pages re-lay out on resize: this gives them time. */
@@ -160,8 +167,17 @@ export type ViewportDeps = {
 
 type Final = RunStatus & { state: "viewport-done" };
 
-/** One sweep of the widths: the page as it is, or one other language loaded in the tab. */
-type Pass = { items: RunWidth[]; language?: PageLanguage; load: boolean };
+/** A page of a run over several pages: where it is in the run, its address and its path. */
+type RunPage = { index: number; url: string; path: string };
+
+/**
+ * One sweep of the widths: the page as it is, one other language loaded in the tab, or one of the
+ * site's pages.
+ */
+type Pass = { items: RunWidth[]; language?: PageLanguage; page?: RunPage; load: boolean };
+
+/** How a sweep ended: `stopped` ends the run; `left` leaves a page out and the run goes on. */
+type SweepEnd = { stopped?: string; left?: "room" | "capture"; complete: boolean };
 
 const WINDOW_CLOSED = "The window was closed, so the run stopped.";
 const LEFT_PAGE = "The page changed address, so the run stopped.";
@@ -175,6 +191,15 @@ const held = (width: number) =>
 const noRoom = (width: number) => `${width} didn't fit in the file, so the run stopped there.`;
 const notLoaded = (language: PageLanguage) =>
   `${language.name} couldn't be loaded, so it was left out.`;
+const pageNotLoaded = (path: string) => `${path} couldn't be loaded, so it was left out.`;
+const notHtml = (path: string) => `${path} isn't a web page, so it was left out.`;
+const NOT_FIRST =
+  "The tab isn't on the run's first page, so the run stopped. Open the popup on that page and capture again.";
+const pageFailed = (path: string) => `${path} couldn't be captured, so it was left out.`;
+const pageNoRoom = (paths: string[]) =>
+  paths.length === 1
+    ? `${paths[0]} didn't fit in the file, so it was left out.`
+    : `${joinList(paths)} didn't fit in the file, so they were left out.`;
 
 /** The narrowest width a window is asked for. */
 const MIN_WIDTH = 120;
@@ -185,9 +210,24 @@ const PROBE_PX = 40;
 /** What a capture is called while it runs and in the file: its device, or its breakpoint. */
 const nameOf = (item: RunWidth): string | undefined => item.device?.name ?? item.breakpoint;
 
-/** What progress and the saved list call a capture: in a run with languages, its language too. */
-const tagged = (name: string, language?: PageLanguage) =>
-  language ? `${name} · ${language.name}` : name;
+/**
+ * What progress and the saved list call a capture: in a run with languages, its language too; in a
+ * run over pages, the path of every page after the first.
+ */
+const tagged = (name: string, language?: PageLanguage, page?: RunPage) =>
+  language
+    ? `${name} · ${language.name}`
+    : page && page.index > 0
+      ? `${name} · ${page.path}`
+      : name;
+
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+};
 
 /** An address as a page: no hash, no trailing slash on its path, so `/en/#top` is `/en`. */
 const samePage = (a: string, b: string): boolean => {
@@ -218,7 +258,18 @@ const originOf = (url: string): string | null => {
  * device widths only. Languages on the page's own site go before those on another, because leaving
  * the site loses the access the toolbar click gave for it.
  */
-function planPasses(widths: RunWidth[], languages: PageLanguage[] | undefined): Pass[] {
+function planPasses(
+  widths: RunWidth[],
+  languages: PageLanguage[] | undefined,
+  pages?: string[]
+): Pass[] {
+  if (pages) {
+    return pages.map((url, index) => ({
+      items: widths,
+      page: { index, url, path: pathOf(url) },
+      load: index > 0,
+    }));
+  }
   const current = languages?.find((l) => l.current);
   if (!languages || !current) return [{ items: widths, load: false }];
   const devices = widths.filter((w) => !w.breakpoint);
@@ -234,6 +285,11 @@ function planPasses(widths: RunWidth[], languages: PageLanguage[] | undefined): 
     { items: widths, language: current, load: false },
     ...ordered.map((language) => ({ items: devices, language, load: true })),
   ];
+}
+
+/** Adds a line naming what the run left out. */
+function leftOut(done: Final, line: string): void {
+  done.leftOut = [...(done.leftOut ?? []), line];
 }
 
 /** Lists a width the page had instead of the one asked, once: each language repeats the widths. */
@@ -270,6 +326,8 @@ export class ViewportRun {
       languages?: PageLanguage[];
       /** Lines for languages the popup left out; the run's end shows them, as the popup may close. */
       leftOut?: string[];
+      /** The site's pages, the start page first; more than one, or the run is of the page as it is. */
+      pages?: string[];
     } = {}
   ): Promise<void> {
     if (this.running) throw new Error(RUN_BUSY);
@@ -278,11 +336,16 @@ export class ViewportRun {
     this.status = { state: "idle" };
     const items = widths.map((w): RunWidth => (typeof w === "number" ? { width: w } : { ...w }));
     const named = items.some((w) => w.device || w.breakpoint);
+    // Only the start page's site is visited: another origin would need access the run doesn't have.
+    const site = options.pages?.[0] ? originOf(options.pages[0]) : null;
+    const sameSite = (options.pages ?? []).filter((url) => site && originOf(url) === site);
+    const pages = sameSite.length > 1 ? sameSite.slice(0, MAX_PAGES) : undefined;
+    // Several pages and several languages don't go together yet: the pages win.
     const languages =
-      options.languages && options.languages.length > 1
+      !pages && options.languages && options.languages.length > 1
         ? options.languages.map((l) => ({ ...l }))
         : undefined;
-    return this.drive(items, languages, {
+    return this.drive(items, languages, pages, {
       widths: items.map((w) => w.width),
       ...(named ? { runWidths: items.map((w) => ({ ...w })) } : {}),
       collapseWrappers: options.collapseWrappers === true,
@@ -290,6 +353,7 @@ export class ViewportRun {
       ...(options.themes ? { themes: { ...options.themes } } : {}),
       ...(languages ? { languages: languages.map((l) => ({ ...l })) } : {}),
       ...(options.leftOut?.length ? { leftOut: [...options.leftOut] } : {}),
+      ...(pages ? { pages: [...pages] } : {}),
     });
   }
 
@@ -318,10 +382,11 @@ export class ViewportRun {
   private async drive(
     widths: RunWidth[],
     languages: PageLanguage[] | undefined,
+    pages: string[] | undefined,
     request: Final["request"]
   ): Promise<void> {
     const asked = [...widths].sort((a, b) => b.width - a.width);
-    const passes = planPasses(asked, languages);
+    const passes = planPasses(asked, languages, pages);
     const total = passes.reduce((sum, pass) => sum + pass.items.length, 0);
     const done: Final = {
       state: "viewport-done",
@@ -372,6 +437,12 @@ export class ViewportRun {
       done.stopped = NO_ADDRESS;
       return;
     }
+    // A run over pages captures its first page where the tab is, so the tab must be on it.
+    const first = passes[0]?.page;
+    if (first && start !== null && pageKeyOf(start) !== pageKeyOf(first.url)) {
+      done.stopped = NOT_FIRST;
+      return;
+    }
     try {
       await this.deps.hold();
     } catch {
@@ -385,7 +456,11 @@ export class ViewportRun {
         state: "viewport",
         index: 1,
         total,
-        label: tagged(nameOf(first.items[0]) ?? String(first.items[0].width), first.language),
+        label: tagged(
+          nameOf(first.items[0]) ?? String(first.items[0].width),
+          first.language,
+          first.page
+        ),
       });
       // Every capture of a run with languages records where it began, so the import keeps the
       // languages of one page together.
@@ -445,18 +520,86 @@ export class ViewportRun {
     done: Final
   ): Promise<string | undefined> {
     let offset = 0;
-    for (const pass of passes) {
+    const site = passes.some((pass) => pass.page)
+      ? passes.flatMap((pass) => (pass.page ? [{ url: pass.page.url }] : []))
+      : undefined;
+    for (const [at, pass] of passes.entries()) {
       if (this.stopping(done)) return undefined;
-      const page = pass.load && pass.language ? await this.load(pass.language, away) : home;
-      if (page === null) {
-        if (pass.language) done.leftOut = [...(done.leftOut ?? []), notLoaded(pass.language)];
+      const page = pass.load
+        ? pass.language
+          ? await this.load(pass.language, away)
+          : pass.page
+            ? await this.loadPage(pass.page.url, away)
+            : home
+        : home;
+      if (page === "not-html" && pass.page) {
+        leftOut(done, notHtml(pass.page.path));
+      } else if (page === null || page === "not-html") {
+        const line = pass.language
+          ? notLoaded(pass.language)
+          : pass.page
+            ? pageNotLoaded(pass.page.path)
+            : undefined;
+        if (line) leftOut(done, line);
+      } else if (pass.page && site) {
+        // A page is kept whole or not at all.
+        const mark = this.deps.mark();
+        const before = {
+          saved: done.saved.length,
+          mismatched: done.mismatched.length,
+          skipped: done.skipped.length,
+          nodes: done.nodes,
+          nodeLimit: done.nodeLimit,
+          blockedImages: done.blockedImages,
+        };
+        const end = await this.sweep(pass, page, done, { offset, total }, site);
+        if (!end.complete) {
+          // What the page's captures added goes with them.
+          this.deps.rollback(mark);
+          done.saved.length = before.saved;
+          done.mismatched.length = before.mismatched;
+          done.skipped.length = before.skipped;
+          done.nodes = before.nodes;
+          done.nodeLimit = before.nodeLimit;
+          done.blockedImages = before.blockedImages;
+        }
+        if (end.stopped) return end.stopped;
+        if (end.left === "room") {
+          leftOut(done, pageNoRoom(passes.slice(at).flatMap((p) => (p.page ? [p.page.path] : []))));
+          return undefined;
+        }
+        if (end.left === "capture") leftOut(done, pageFailed(pass.page.path));
+        else if (end.complete) {
+          const address = await this.address();
+          if (address) away.push(address);
+        }
       } else {
-        const stopped = await this.sweep(pass, page, done, { offset, total });
-        if (stopped) return stopped;
+        const end = await this.sweep(pass, page, done, { offset, total });
+        if (end.stopped) return end.stopped;
       }
       offset += pass.items.length;
     }
     return undefined;
+  }
+
+  /**
+   * Loads one of the site's pages in the tab; its page, or null when it didn't load, landed on
+   * another site, or landed on one of the `away` pages already captured.
+   */
+  private async loadPage(url: string, away: string[]): Promise<string | null | "not-html"> {
+    try {
+      await this.deps.navigate(url);
+    } catch {
+      return null;
+    }
+    await this.deps.settle();
+    const address = await this.address();
+    if (address === null || originOf(address) !== originOf(url)) return null;
+    // Pages are told apart as the popup and the plugin do: the query and the fragment don't count.
+    if (away.some((seen) => pageKeyOf(seen) === pageKeyOf(address))) return null;
+    const type = await this.deps.pageType().catch(() => null);
+    if (type !== null && !/^(text\/html|application\/xhtml\+xml)\b/i.test(type)) return "not-html";
+    return this.origin();
   }
 
   /**
@@ -489,20 +632,25 @@ export class ViewportRun {
     }
   }
 
-  /** Returns why it stopped early, if something went wrong. */
+  /**
+   * How the sweep ended. In a run over pages (`site` given) a capture that fails while the tab is
+   * still on its page leaves that page out instead of stopping the run.
+   */
   private async sweep(
-    { items, language }: Pass,
+    { items, language, page }: Pass,
     home: string,
     done: Final,
-    count: { offset: number; total: number }
-  ): Promise<string | undefined> {
+    count: { offset: number; total: number },
+    site?: { url: string }[]
+  ): Promise<SweepEnd> {
+    const stop = (stopped: string): SweepEnd => ({ stopped, complete: false });
     // Window width to the width its capture really had, to tell which requests are repeats.
     const seen = new Map<number, number>();
     for (const [index, item] of items.entries()) {
       const requested = item.width;
-      if (this.stopping(done)) return undefined;
+      if (this.stopping(done)) return { complete: false };
       const given = await this.resized(requested);
-      if (given === "closed") return WINDOW_CLOSED;
+      if (given === "closed") return stop(WINDOW_CLOSED);
       if (given === "refused") {
         if (!done.skipped.includes(requested)) done.skipped.push(requested);
         continue;
@@ -516,20 +664,23 @@ export class ViewportRun {
         state: "viewport",
         index: count.offset + index + 1,
         total: count.total,
-        label: tagged(nameOf(item) ?? String(given), language),
+        label: tagged(nameOf(item) ?? String(given), language, page),
       });
       await this.deps.settle();
-      if (this.stopping(done)) return undefined;
-      if ((await this.origin()) !== home) return this.whyGone();
+      if (this.stopping(done)) return { complete: false };
+      if ((await this.origin()) !== home) return stop(await this.whyGone());
       const stuck = await this.heldAt(given);
-      if (typeof stuck === "string") return stuck;
-      if ("at" in stuck) return held(stuck.at);
+      if (typeof stuck === "string") return stop(stuck);
+      if ("at" in stuck) return stop(held(stuck.at));
+      const record = site && page ? { pages: site, index: page.index } : undefined;
       const result = await this.deps
-        .capture(item, language)
+        .capture(item, language, record)
         .catch((error): CaptureResult => ({ ok: false, message: messageOf(error) }));
       if (!result.ok) {
-        if ((await this.origin()) !== home) return this.whyGone();
-        return result.message === NO_ROOM ? noRoom(given) : friendlyError(result.message);
+        if ((await this.origin()) !== home) return stop(await this.whyGone());
+        if (record)
+          return { left: result.message === NO_ROOM ? "room" : "capture", complete: false };
+        return stop(result.message === NO_ROOM ? noRoom(given) : friendlyError(result.message));
       }
       const label = result.label ?? String(result.width);
       // The laid-out width, scrollbar included, so a scrollbar is not a mismatch: a plain width's
@@ -537,12 +688,12 @@ export class ViewportRun {
       const real = nameOf(item) ? (stuck.page ?? given) : Number.parseInt(label, 10);
       seen.set(given, real);
       if (real !== requested) mismatch(done, requested, real);
-      done.saved.push({ label: tagged(label, language), width: result.width });
+      done.saved.push({ label: tagged(label, language, page), width: result.width });
       done.nodes = Math.max(done.nodes, result.nodes);
       done.nodeLimit ||= result.nodeLimit;
       done.blockedImages = Math.max(done.blockedImages, result.blockedImages);
     }
-    return undefined;
+    return { complete: true };
   }
 
   /**

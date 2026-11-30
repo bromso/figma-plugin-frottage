@@ -33,6 +33,15 @@ import {
   viewportStatusLabel,
   type WidthChoice,
 } from "../page";
+import {
+  LANGUAGES_WITH_PAGES,
+  MAX_PAGES,
+  PAGE_LIMIT,
+  PAGES_WITH_LANGUAGES,
+  pageAddress,
+  pageKeyOf,
+  type SitePage,
+} from "../pages";
 import { planWidths, type RunWidth } from "../plan-widths";
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -43,6 +52,15 @@ dark.addEventListener("change", applyTheme);
 const IMAGE_ORIGINS = { origins: ["<all_urls>"] };
 
 const CHOICES_KEY = "frottage-widths";
+
+/** The page's path for the list, or the address when it has none. */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
 
 function loadChoices(): WidthChoice[] {
   try {
@@ -91,6 +109,11 @@ function Popup() {
   const tickedRef = useRef<string[]>([]);
   tickedRef.current = tickedCodes;
   const [tabUrl, setTabUrl] = useState("");
+  // The site's pages the page links to, then any the user added; the ticked ones by address.
+  const [sitePages, setSitePages] = useState<SitePage[]>([]);
+  const [tickedPages, setTickedPages] = useState<string[]>([]);
+  const [pageText, setPageText] = useState("");
+  const [pageError, setPageError] = useState<string | null>(null);
   // Languages the last run left out because their site refused access.
   const [leftOut, setLeftOut] = useState<PageLanguage[]>([]);
 
@@ -134,6 +157,17 @@ function Popup() {
               const found = applyLanguages(tickedRef.current, touchedLanguages.current, reply);
               setLanguages(found.languages);
               setTickedCodes(found.ticked);
+              if (reply?.ok && reply.pages) {
+                const offered = reply.pages;
+                const listed = (url: string) =>
+                  offered.find((o) => pageKeyOf(o.url) === pageKeyOf(url));
+                // Pages the user added before the probe answered stay, after the offered ones; a
+                // tick on one the probe also lists moves to the probe's entry.
+                setSitePages((added) => [...offered, ...added.filter((a) => !listed(a.url))]);
+                setTickedPages((ticked) => [
+                  ...new Set(ticked.map((url) => listed(url)?.url ?? url)),
+                ]);
+              }
               setBreakpointsRead(true);
             },
             () => {
@@ -184,11 +218,44 @@ function Popup() {
   const wanted = plan.widths;
   const noThemeHint = themeHint(themes, darkEnabled);
   const chosenLanguages = tickedLanguages(languages, tickedCodes);
-  const countLine = captureCountLine(devices.length, chosenLanguages.length, plan.extras.length);
+  const here = tabUrl.split("#")[0];
+  const chosenPages = sitePages.filter((p) => tickedPages.includes(p.url));
+  const runPages = chosenPages.length > 0 ? [here, ...chosenPages.map((p) => p.url)] : [];
+  const pagesLocked = chosenLanguages.length > 1;
+  const languagesLocked = chosenPages.length > 0;
+  const pagesFull = 1 + chosenPages.length >= MAX_PAGES;
+  // A device at another device's width is captured once, so it is counted once.
+  const countLine = captureCountLine(
+    wanted.length - plan.extras.length,
+    chosenLanguages.length,
+    plan.extras.length,
+    Math.max(1, runPages.length)
+  );
   const captureTotal =
-    chosenLanguages.length > 1
-      ? devices.length * chosenLanguages.length + plan.extras.length
-      : wanted.length;
+    runPages.length > 1
+      ? wanted.length * runPages.length
+      : chosenLanguages.length > 1
+        ? (wanted.length - plan.extras.length) * chosenLanguages.length + plan.extras.length
+        : wanted.length;
+
+  function addPage() {
+    const found = pageAddress(pageText, tabUrl);
+    if ("error" in found) {
+      setPageError(found.error);
+      return;
+    }
+    setPageError(null);
+    setPageText("");
+    const key = pageKeyOf(found.url);
+    if (key === pageKeyOf(here)) return;
+    const listed = sitePages.find((p) => pageKeyOf(p.url) === key);
+    if (!listed) {
+      const path = new URL(found.url).pathname;
+      setSitePages((list) => [...list, { url: found.url, path, text: path }]);
+    }
+    const url = listed?.url ?? found.url;
+    setTickedPages((ticked) => (ticked.includes(url) ? ticked : [...ticked, url]));
+  }
 
   function editChoice(index: number, change: Partial<WidthChoice>) {
     const next = choices.map((c, i) => (i === index ? { ...c, ...change } : c));
@@ -206,6 +273,7 @@ function Popup() {
     collapseWrappers: boolean;
     themes?: { light: boolean; dark: boolean };
     languages?: PageLanguage[];
+    pages?: string[];
   }) {
     const {
       widths,
@@ -213,13 +281,16 @@ function Popup() {
       collapseWrappers,
       themes: askedThemes,
       languages: askedLanguages,
+      pages: askedPages,
     } = request ?? {
       widths: wanted.map((w) => w.width),
       runWidths: wanted,
       collapseWrappers: false,
       themes,
-      languages: chosenLanguages.length > 1 ? chosenLanguages : undefined,
+      languages: chosenLanguages.length > 1 && runPages.length < 2 ? chosenLanguages : undefined,
+      pages: runPages.length > 1 ? runPages : undefined,
     };
+    const pagesToRun = askedPages && askedPages.length > 1 ? askedPages : undefined;
     // A re-run of a status from an older build has plain widths only.
     const asked: RunWidth[] = runWidths ?? widths.map((width) => ({ width }));
     if (tabId === null || asked.length === 0) return;
@@ -249,7 +320,7 @@ function Popup() {
     setStatus({
       state: "viewport",
       index: 1,
-      total: runTotal(asked, languagesToRun),
+      total: runTotal(asked, languagesToRun, pagesToRun?.length),
       label: widest.device?.name ?? widest.breakpoint ?? String(widest.width),
     });
     try {
@@ -262,6 +333,7 @@ function Popup() {
         ...(askedThemes ? { themes: askedThemes } : {}),
         ...(languagesToRun ? { languages: languagesToRun } : {}),
         ...(dropped.length > 0 ? { leftOut: dropped.map(leftOutLine) } : {}),
+        ...(pagesToRun ? { pages: pagesToRun } : {}),
       });
       if (reply && !reply.ok) setStatus({ state: "error", message: reply.error });
     } catch (error) {
@@ -499,6 +571,98 @@ function Popup() {
             A ticked size with no width from 120 to 3840 is skipped.
           </Type>
         )}
+        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+          <legend className="sr-only">Pages to capture</legend>
+          <Type size="xsmall" weight="bold">
+            Pages
+          </Type>
+          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-figma-bg-secondary">
+            <div className="flex items-center gap-2 px-3 py-1.5">
+              <Type as="span" className="min-w-0 flex-1 truncate">
+                {pathOf(here)}
+              </Type>
+              <Type as="span" className="shrink-0 text-muted-foreground">
+                This page
+              </Type>
+              <Checkbox id="page-current" checked disabled aria-label="Capture this page" />
+            </div>
+            {sitePages.map((page, index) => {
+              const on = tickedPages.includes(page.url);
+              const off = pagesLocked || (!on && pagesFull);
+              return (
+                <label
+                  key={page.url}
+                  htmlFor={`page-${index}`}
+                  data-page={page.path}
+                  className={
+                    off
+                      ? "flex items-center gap-2 px-3 py-1.5"
+                      : "flex cursor-pointer items-center gap-2 px-3 py-1.5"
+                  }
+                >
+                  <Type as="span" className="min-w-0 shrink truncate">
+                    {page.path}
+                  </Type>
+                  <Type
+                    as="span"
+                    className="min-w-0 flex-1 truncate text-right text-muted-foreground"
+                  >
+                    {page.text === page.path ? "" : page.text}
+                  </Type>
+                  <Checkbox
+                    id={`page-${index}`}
+                    checked={on}
+                    disabled={off}
+                    aria-label={`Capture ${page.path}`}
+                    onCheckedChange={(checked) =>
+                      setTickedPages((ticked) =>
+                        checked === true
+                          ? [...ticked, page.url]
+                          : ticked.filter((url) => url !== page.url)
+                      )
+                    }
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addPage();
+            }}
+          >
+            <Input
+              className="min-w-0 flex-1"
+              placeholder="/pricing"
+              value={pageText}
+              maxLength={2048}
+              aria-label="Page address"
+              aria-invalid={pageError !== null}
+              disabled={pagesLocked || pagesFull}
+              onChange={(e) => setPageText(e.target.value)}
+            />
+            <Button type="submit" variant="secondary" disabled={pagesLocked || pagesFull}>
+              Add
+            </Button>
+          </form>
+          {pageError && (
+            <Type size="xsmall" className="text-destructive">
+              {pageError}
+            </Type>
+          )}
+          {pagesLocked && (
+            <Type size="xsmall" className="text-muted-foreground">
+              {PAGES_WITH_LANGUAGES}
+            </Type>
+          )}
+          {pagesFull && !pagesLocked && (
+            <Type size="xsmall" className="text-muted-foreground">
+              {PAGE_LIMIT}
+            </Type>
+          )}
+        </fieldset>
         <fieldset className="flex flex-col gap-2 border-0 p-0">
           <legend className="sr-only">Themes to import</legend>
           <div className="flex gap-4">
@@ -550,7 +714,7 @@ function Popup() {
                   <Checkbox
                     id={`language-${language.code}`}
                     checked={language.current || tickedCodes.includes(language.code)}
-                    disabled={language.current}
+                    disabled={language.current || languagesLocked}
                     onCheckedChange={(on) => {
                       touchedLanguages.current = true;
                       setTickedCodes((codes) =>
@@ -564,6 +728,11 @@ function Popup() {
                 </div>
               ))}
             </div>
+            {languagesLocked && (
+              <Type size="xsmall" className="text-muted-foreground">
+                {LANGUAGES_WITH_PAGES}
+              </Type>
+            )}
           </fieldset>
         )}
         {outcome}

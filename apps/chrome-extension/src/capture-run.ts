@@ -51,6 +51,8 @@ export type RunStatus =
         themes?: { light: boolean; dark: boolean };
         /** Which languages to capture, current first; missing for a run of the current one only. */
         languages?: PageLanguage[];
+        /** The site's pages to capture, the start page first; missing for a run of one page. */
+        pages?: string[];
         /** The lines for languages the popup left out before the run began. */
         leftOut?: string[];
       };
