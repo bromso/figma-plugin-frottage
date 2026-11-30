@@ -1146,17 +1146,21 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     if (first.op === "text" && out.op === "text") {
       const texts = layers.map((l) => l.op as typeof first);
       const breaks = (t: typeof first) => t.runs.map((r) => `${r.start}-${r.end}`).join(",");
-      if (texts.some((t) => breaks(t) !== breaks(first))) return null;
+      // Runs must break in the same places; words that differ, in one run, show the widest's.
+      const sameWords = texts.every((t) => t.text === first.text);
+      const oneRun = texts.every((t) => t.runs.length <= 1);
+      if (sameWords ? texts.some((t) => breaks(t) !== breaks(first)) : !oneRun) return null;
       out.runs = first.runs.map((r) => ({ ...r }));
       for (const [i, run] of out.runs.entries()) {
         const ofRun = texts.map((t) => t.runs[i] as typeof run);
         const lines = ofRun.map((r) => r.lineHeight);
         if (lines.some((l) => (l === null) !== (lines[0] === null))) return null;
         const style = ofRun.map((r) => r.styleKey);
-        // A style every mode links, and that switches by breakpoint, holds them already.
-        const held =
-          style[0] !== undefined && switches(style[0]) && style.every((k) => k === style[0]);
-        let differs = false;
+        const same = style.every((k) => k === style[0]);
+        // A style every mode links, and that switches by breakpoint, holds them already. One that
+        // switches but only some modes link would hold its own size in the others.
+        const held = style[0] !== undefined && switches(style[0]) && same;
+        let differs = !same && style.some((k) => k !== undefined && switches(k));
         for (const field of ["fontSize", "lineHeight", "letterSpacing"] as const) {
           const list = ofRun.map((r) => r[field] ?? 0);
           if (held || list.every((v) => Math.abs(v - (list[0] as number)) <= SIZE_TOLERANCE)) {
@@ -1167,7 +1171,7 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
         }
         if (differs && run.styleKey !== undefined) {
           delete run.styleKey;
-          restyled++;
+          restyled = 1;
         }
       }
     }
@@ -1180,9 +1184,11 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
         if (at.every((v) => Math.abs(v - (at[0] as number)) <= SIZE_TOLERANCE)) continue;
         values.push({ field, values: at });
       }
-      // A turned layer's corner is not its place.
+      // A turned layer's corner is not its place, and a text centred or set right on its place
+      // would grow from its left in the frame that holds it.
       const turns = layers.some((l) => "rotation" in l.op && Boolean(l.op.rotation));
-      if (values.length > 0 && turns) return null;
+      const set = first.op === "text" && first.align !== "LEFT";
+      if (values.length > 0 && (turns || set)) return null;
     }
 
     // ---------- A vector bound to another proportion would stretch its drawing, where the page

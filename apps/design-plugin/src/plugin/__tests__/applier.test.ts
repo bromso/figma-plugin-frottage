@@ -2900,6 +2900,23 @@ describe("a device set", () => {
       expect(t.textAutoResize).toBe("HEIGHT");
     });
 
+    test("a text at its bound width that breaks onto more lines than the page counts as rewrapped", async () => {
+      const narrow = textOp("r0/t", "r0/a", [run(0, 5, inter)], true, {
+        name: "t",
+        text: "a few short words",
+        w: 4,
+        lineCount: 1,
+        buildMode: "lg",
+        sizeKeys: { w: "breakpoint:layout/t/width" },
+        childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" },
+      });
+      const { r } = await importResponsive(
+        page([narrow]).map((op) => (op.id === "r0/a" ? { ...op, childCount: 4 } : op)),
+        [{ mode: "lg", sections: [main(50)] }]
+      );
+      expect(r.rewrappedTexts).toBe(1);
+    });
+
     test("a mode the file has not is reported unchecked, and its layers are still built", async () => {
       const lost = frame("r1/aside", "r0/a", {
         name: "aside",

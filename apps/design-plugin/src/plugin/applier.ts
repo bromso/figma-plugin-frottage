@@ -1358,6 +1358,8 @@ export function createApplier(api: PluginAPI) {
     // A width a variable holds is each breakpoint's own, which widening here would only undo.
     if (op.sizeKeys?.w) {
       node.resize(clampSize(op.w), clampSize(node.height));
+      // Where Figma's font sets wider than the page's, it breaks onto more lines: counted.
+      if (node.height > fit.limit) tracker.noteRewrapped();
       place(node, parent, op, op.x);
       return node;
     }

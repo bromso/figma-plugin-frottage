@@ -855,6 +855,63 @@ describe("unifyPages", () => {
       }
     });
 
+    test("a style that switches by breakpoint, linked in only some breakpoints, is left off", () => {
+      const joiner = layerJoiner((key) => key.startsWith("style:"));
+      for (const narrow of [run({ fontSize: 30 }), run({ fontSize: 30, styleKey: "style:h1" })]) {
+        const made = unifyPages(
+          [
+            page("lg", 1200, inBox(words({}, [run({ fontSize: 30, styleKey: "style:h2" })]))),
+            page("base", 390, inBox(words({}, [narrow]))),
+          ],
+          joiner,
+          ALL
+        );
+        // The style would hold another size in base than the page had there.
+        expect(textOf(made?.ops ?? []).runs[0]?.styleKey).toBeUndefined();
+        expect(made?.restyled).toBe(1);
+      }
+    });
+
+    test("words of another length are still one text, counted as differing", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words({ text: "Sign in now" }, [run({ end: 11 })]))),
+        page("base", 390, inBox(words({ text: "Sign in" }, [run({ end: 7 })])))
+      );
+      expect(names(made.ops)).toEqual(["t"]);
+      expect(made.textsDiffer).toBe(1);
+    });
+
+    test("a centred text that moves stays per layout: its frame would not keep it centred", () => {
+      const free = { mode: "NONE" } as FrameOp["layout"];
+      const at = (x: number) => [
+        frame("box", "root", { layout: free }),
+        words({ x, align: "CENTER", childLayout: undefined }),
+      ];
+      const made = unify(page("lg", 1200, at(100)), page("base", 390, at(20)));
+      expect(names(made.ops)).toEqual(["t · lg", "t · base"]);
+    });
+
+    test("a text with two runs restyled counts once", () => {
+      const made = unify(
+        page(
+          "lg",
+          1200,
+          inBox(
+            words({}, [
+              run({ end: 4, fontSize: 30, styleKey: "style:a" }),
+              run({ start: 4, fontSize: 30, styleKey: "style:b" }),
+            ])
+          )
+        ),
+        page(
+          "base",
+          390,
+          inBox(words({}, [run({ end: 4, fontSize: 20 }), run({ start: 4, fontSize: 20 })]))
+        )
+      );
+      expect(made.restyled).toBe(1);
+    });
+
     test("runs that break in other places keep the text per layout", () => {
       const made = unify(
         page("lg", 1200, inBox(words())),
