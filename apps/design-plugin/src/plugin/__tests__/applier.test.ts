@@ -1511,6 +1511,8 @@ describe("a device set", () => {
     pages?: { index: number; name: string }[];
     /** Devices that begin but never end, as a frame whose import failed. */
     failing?: number[];
+    /** Per device, the site page its inner layer links to. */
+    links?: (number | undefined)[];
   };
   async function importDevices(f: ReturnType<typeof fakeFigma>, run_: Run = {}) {
     const plan = run_.plan ?? layers;
@@ -1536,7 +1538,11 @@ describe("a device set", () => {
       );
       await a.applyBatch([
         frame("a", null, { w: d.w, h: 800, fills, childCount: 1 }),
-        frame("b", "a", { fills, layout: { mode: "NONE" } }),
+        frame("b", "a", {
+          fills,
+          layout: { mode: "NONE" },
+          ...(run_.links?.[index] !== undefined ? { linkPage: run_.links[index] } : {}),
+        }),
       ]);
       if (run_.cancelAt === index) {
         await a.cancel();
@@ -1630,6 +1636,58 @@ describe("a device set", () => {
       });
       expect(sections(f).map((n) => n.name)).toEqual(["Pricing"]);
       expect(r?.rootIds).toHaveLength(2);
+    });
+
+    test("a link navigates to the target page's frame of the same kind; pages are flows", async () => {
+      const f = fakeFigma();
+      const { r } = await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        links: [1, undefined, undefined, 0],
+      });
+      const [home, pricing] = sections(f);
+      const linkIn = (frame: FakeNode) => frame.children[0];
+      const [homeDesktop, homePhone] = home.children;
+      const [pricingDesktop, pricingPhone] = pricing.children;
+      expect(linkIn(homeDesktop).reactions).toEqual([
+        {
+          trigger: { type: "ON_CLICK" },
+          actions: [
+            {
+              type: "NODE",
+              destinationId: pricingDesktop.id,
+              navigation: "NAVIGATE",
+              transition: null,
+              preserveScrollPosition: false,
+            },
+          ],
+        },
+      ]);
+      expect(linkIn(pricingPhone).reactions[0].actions[0].destinationId).toBe(homePhone.id);
+      expect(linkIn(homePhone).reactions).toEqual([]);
+      expect(r?.links).toEqual({ made: 2, failed: 0 });
+      expect(f.page.flowStartingPoints).toEqual([
+        { nodeId: homeDesktop.id, name: "Home" },
+        { nodeId: pricingDesktop.id, name: "Pricing" },
+      ]);
+    });
+
+    test("a link whose target frame failed, or that Figma refuses, is counted", async () => {
+      const missing = fakeFigma();
+      const { r } = await importDevices(missing, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        links: [1, undefined, undefined, undefined],
+        failing: [2],
+      });
+      expect(r?.links).toEqual({ made: 0, failed: 1 });
+      const refused = fakeFigma({ reactionsThrow: true });
+      const second = await importDevices(refused, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        links: [1, undefined, undefined, 0],
+      });
+      expect(second.r?.links).toEqual({ made: 0, failed: 2 });
     });
 
     test("cancel on a later page takes back every section", async () => {

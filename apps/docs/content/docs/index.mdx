@@ -94,6 +94,8 @@ In the plugin, a file of several pages imports as one site. "What's in this file
 - the components below all of them, made once for the whole site: a Button on Home and on Pricing is one component, and both pages hold its instances;
 - one set of collections: the variables and text styles are merged across every page. A site has room for 1,000 variables per page, up to 4,000.
 
+Links between the pages become prototype interactions. A layer that links to another imported page gets a click that navigates to that page's frame of the same kind: from a Laptop frame to the target's Laptop frame, from a Responsive frame to its Responsive frame. The interaction sits on the layer the link was recorded on, inside a component instance too; a component's main has none, as every page shares it. A link to the page it is on, to a page that wasn't imported, or to another site gets none. Each page's first frame and its Responsive frame are flow starting points named after the page, so Present starts there. The report says how many links became interactions (`Links: 24 became prototype interactions.`) and how many point to pages that were not imported.
+
 The report names the pages (`Pages: Home, Pricing`); lines about a later page's Responsive frame start with its path. The contents line under the ticks counts the first page's components. A file from an older build, without the run's page list, imports page by page as before.
 
 ## Good to know

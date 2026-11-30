@@ -145,6 +145,8 @@ export type SetResult = TokenCounts & {
   plainVersions: number[];
   /** What a device set's shared definitions came to, which no one frame reports. */
   components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
+  /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
+  links?: { made: number; failed: number };
 };
 
 /** A set of versions under way. Its finished frames and sections are held until `endSet`. */
@@ -154,7 +156,15 @@ type HeldSet = {
   x: number;
   y: number;
   /** Each frame and its mains, and the section it sits in. */
-  finished: { root: FrameNode; components: ComponentSet; section?: SectionNode }[];
+  finished: {
+    root: FrameNode;
+    components: ComponentSet;
+    section?: SectionNode;
+    /** In a site, the page the frame is of, its label, and its layers that link to another page. */
+    page?: { index: number; name: string };
+    label?: string;
+    links?: { node: SceneNode; page: number }[];
+  }[];
   /** A device set's section, which holds its frames: the open page's, in a site. */
   section?: SectionNode;
   /** A site's sections, one per page in the run's order, the open one last. */
@@ -196,6 +206,8 @@ type InstanceOp = Extract<PlanOp, { op: "instance" }>;
 
 const FALLBACK: FontRef = { family: "Inter", style: "Regular" };
 const GAP = 100;
+/** A device set's responsive frame's label, as the import names it. */
+const RESPONSIVE_LABEL = "Responsive";
 /** Between the versions of a set, and between its row of frames and its row of sections. */
 const VERSION_GAP = 200;
 /** Around a device set's frames, inside its section. */
@@ -309,6 +321,13 @@ export function createApplier(api: PluginAPI) {
   let held: HeldSet | null = null;
   /** This version's place in its set. */
   let versionIndex: number | null = null;
+  /** In a site, the page the version in hand is of, and its label. */
+  let versionPage: { index: number; name: string } | null = null;
+  let versionLabel = "";
+  /** The version's layers that link to another page of the site. */
+  let versionLinks: { node: SceneNode; page: number }[] = [];
+  /** Instance links whose layer could not be found: counted with the set's failed links. */
+  let linkFailures = 0;
   /** Figma refused this version's mode, so its values wouldn't be what its frames should read. */
   let modeRefused = false;
   /** This version's Device and Breakpoint modes, in a device set. */
@@ -327,6 +346,7 @@ export function createApplier(api: PluginAPI) {
   /** Clears the version in hand and removes what it left. The set around it, if any, stays. */
   function clearVersion() {
     generation++;
+    versionLinks = [];
     if (root) {
       try {
         root.remove();
@@ -637,6 +657,8 @@ export function createApplier(api: PluginAPI) {
     }
     active = true;
     versionIndex = set ? (meta.version?.index ?? null) : null;
+    versionPage = set ? (meta.page ?? null) : null;
+    versionLabel = meta.version?.label ?? "";
     deviceModes = set ? (meta.device ?? null) : null;
     responsive = set ? (meta.responsive ?? null) : null;
     builtMode = responsive ? (meta.device?.breakpoint ?? null) : null;
@@ -1772,6 +1794,7 @@ export function createApplier(api: PluginAPI) {
       const node = await build(op);
       bindSize(node, op);
       bindVisible(node, op);
+      noteLinks(node, op);
       nodes.set(op.id, node);
       tracker.track(op, node, fillFit);
     } catch {
@@ -1853,6 +1876,22 @@ export function createApplier(api: PluginAPI) {
     await tick();
     if (run !== generation) return false;
     return drain(run);
+  }
+
+  /**
+   * Keeps a site's layer that links to another of its pages, and an instance's layers that do, for
+   * `endSet` to give them interactions once every page's frames are there.
+   */
+  function noteLinks(node: SceneNode, op: PlanOp) {
+    if (versionPage === null) return;
+    if (op.linkPage !== undefined) versionLinks.push({ node, page: op.linkPage });
+    if (op.op !== "instance" || !op.links) return;
+    for (const link of op.links) {
+      if (link.page === undefined) continue;
+      const inner = link.path.length === 0 ? node : childAt(node as InstanceNode, link.path);
+      if (inner) versionLinks.push({ node: inner as SceneNode, page: link.page });
+      else linkFailures++;
+    }
   }
 
   /** Binds a responsive frame's layer to the boolean that shows it in its breakpoints. */
@@ -2084,6 +2123,8 @@ export function createApplier(api: PluginAPI) {
           root: done,
           components: components as ComponentSet,
           ...(held.section ? { section: held.section } : {}),
+          ...(versionPage ? { page: versionPage, label: versionLabel } : {}),
+          ...(versionLinks.length > 0 ? { links: versionLinks } : {}),
         });
         if (deviceModes && modeRefused && versionIndex !== null) held.plain.push(versionIndex);
         held.x = done.x + done.width + VERSION_GAP;
@@ -2147,6 +2188,64 @@ export function createApplier(api: PluginAPI) {
     }
   }
 
+  /**
+   * A site's links as prototype interactions: a click on a linked layer navigates to the target
+   * page's frame with the same label (Laptop to Laptop, Responsive to Responsive). Each page's
+   * first frame and its Responsive frame become flow starting points. None for a set that is not
+   * a site's.
+   */
+  async function addInteractions(set: HeldSet): Promise<{ made: number; failed: number } | null> {
+    const { finished } = set;
+    if (!finished.some((f) => f.page)) return null;
+    let made = 0;
+    let failed = linkFailures;
+    linkFailures = 0;
+    for (const from of finished) {
+      for (const link of from.links ?? []) {
+        const to = finished.find((f) => f.page?.index === link.page && f.label === from.label);
+        if (!to) {
+          failed++;
+          continue;
+        }
+        try {
+          const reaction: Reaction = {
+            trigger: { type: "ON_CLICK" },
+            actions: [
+              {
+                type: "NODE",
+                destinationId: to.root.id,
+                navigation: "NAVIGATE",
+                transition: null,
+                preserveScrollPosition: false,
+              } as unknown as Action, // DOM's Navigation type shadows Figma's here
+            ],
+          };
+          if (!("setReactionsAsync" in link.node)) throw new Error("no reactions");
+          await (link.node as SceneNode & ReactionMixin).setReactionsAsync([reaction]);
+          made++;
+        } catch {
+          failed++;
+        }
+      }
+    }
+    const flows: { nodeId: string; name: string }[] = [];
+    const pages = [...new Set(finished.flatMap((f) => (f.page ? [f.page.index] : [])))];
+    for (const index of pages) {
+      const own = finished.filter((f) => f.page?.index === index);
+      const name = own[0]?.page?.name ?? "";
+      const first = own.find((f) => f.label !== RESPONSIVE_LABEL);
+      const responsive = own.find((f) => f.label === RESPONSIVE_LABEL);
+      if (first) flows.push({ nodeId: first.root.id, name });
+      if (responsive) flows.push({ nodeId: responsive.root.id, name: `${name} — Responsive` });
+    }
+    try {
+      set.page.flowStartingPoints = [...set.page.flowStartingPoints, ...flows];
+    } catch {
+      // The frames and their links stay; the user can start a flow on them by hand.
+    }
+    return { made, failed };
+  }
+
   /** Sizes a device set's section to its frames and padding. Gives 1 if Figma refused it. */
   function fitSection(section: SectionNode, frames: FrameNode[]): number {
     try {
@@ -2188,6 +2287,7 @@ export function createApplier(api: PluginAPI) {
     }
     held.sections = kept;
     layoutFailures += placeSections(held);
+    const links = await addInteractions(held);
     api.commitUndo();
     select(target, kept.length > 0 ? kept : frames);
     const shared = held.shared?.components;
@@ -2197,6 +2297,7 @@ export function createApplier(api: PluginAPI) {
       layoutFailures,
       plainVersions: [...held.plain],
       ...(shared ? { components: { notes: shared.notes(), ...shared.hoverCounts() } } : {}),
+      ...(links ? { links } : {}),
     };
     held = null; // keep the frames and the sections
     tokens = null; // and the tokens they use
