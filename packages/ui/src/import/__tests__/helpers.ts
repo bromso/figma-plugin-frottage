@@ -188,6 +188,7 @@ export type FakePort = ImportPort & {
     variablesReused?: number;
     tokenFailures?: number;
     layers?: { variablesRenamed: number; modesDropped: string[]; legacyCollections?: boolean };
+    responsive?: Awaited<ReturnType<ImportPort["end"]>>["responsive"];
   };
   /** What `endSet` gives, on top of zero counts. */
   setResult: Partial<Awaited<ReturnType<ImportPort["endSet"]>>>;

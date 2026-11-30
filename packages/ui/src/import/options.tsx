@@ -20,6 +20,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { key: "hyperlinks", label: "Hyperlinks" },
       { key: "components", label: "Components" },
       { key: "hoverComponents", label: "Hover components (slower)" },
+      { key: "responsiveFrame", label: "Responsive frame" },
     ],
   },
 ];

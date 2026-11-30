@@ -21,6 +21,7 @@ import {
   type PlanOp,
   type PlanTokens,
   type PlanVersionTokens,
+  type ResponsiveCheck,
   stripTokens,
 } from "@repo/figma-mapper";
 import { messageForError } from "./messages";
@@ -32,7 +33,22 @@ export { messageForError };
 export type ReviewFont = { family: string; choice: string };
 
 /** What one imported version reports. */
+/** How a responsive frame's top layer differs from the page in one Breakpoint mode. */
+export type ResponsiveOff = {
+  mode: string;
+  name: string;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  hidden?: true;
+};
+/** What the sandbox found when it switched the responsive frame through its modes. */
+export type ResponsiveResult = { off: ResponsiveOff[]; unchecked: string[]; bindFailures: number };
+
 export type VersionResult = {
+  /** Set on the responsive frame only. */
+  responsive?: ResponsiveResult;
   report: ImportReport;
   failedOps: number;
   missingImages: number;
@@ -200,6 +216,8 @@ export type ImportPort = {
     device?: DeviceModes;
     /** A device set's shared definitions, which this frame's ops bring first, by key. */
     components?: { keys: string[]; device: DeviceModes };
+    /** This frame is the set's responsive one, checked against the page in each mode. */
+    responsive?: { checks: ResponsiveCheck[] };
   }): Promise<void>;
   tokens(tokens: PlanTokens, options: ImportOptions): Promise<void>;
   /** A set's tokens. Gives the versions that got no mode, which must lose their tokens. */
@@ -233,6 +251,7 @@ export type ImportPort = {
     tokenFailures?: number;
     componentNotes?: string[];
     layers?: { variablesRenamed: number; modesDropped: string[]; legacyCollections?: boolean };
+    responsive?: ResponsiveResult;
   }>;
   endSet(): Promise<SetResult>;
   /** Takes back the import in hand: a whole set, when one is open. */
@@ -424,6 +443,8 @@ export type PreparedVersion = {
   device?: DeviceModes;
   /** The device set's shared definitions, at the front of this frame's ops. */
   components?: { keys: string[]; device: DeviceModes };
+  /** The set's responsive frame: what the sandbox checks it against. */
+  responsive?: { checks: ResponsiveCheck[] };
 };
 
 type VersionContext = {
@@ -445,6 +466,7 @@ function versionResult(
   // What Figma made of the component sets goes with the plan's own lines on them.
   const notes = result.componentNotes ?? [];
   return {
+    ...(result.responsive ? { responsive: result.responsive } : {}),
     report: notes.length > 0 ? { ...report, warnings: [...report.warnings, ...notes] } : report,
     ...(layers
       ? {
@@ -492,7 +514,7 @@ export async function importVersion(
   ctx: VersionContext
 ): Promise<VersionReport | null> {
   const { port, onState, signal, file } = ctx;
-  const { plan, assets, version, setIndex, device, components } = prepared;
+  const { plan, assets, version, setIndex, device, components, responsive } = prepared;
   const inSet = setIndex !== undefined;
   const before = ctx.progress?.done ?? 0;
   let begun = false;
@@ -516,6 +538,7 @@ export async function importVersion(
       ...(inSet ? { version: { index: setIndex, label: version.label } } : {}),
       ...(device ? { device } : {}),
       ...(components ? { components } : {}),
+      ...(responsive ? { responsive } : {}),
     });
     // A Cancel pressed while begin ran waits for it to return, then undoes what it made.
     if (signal?.aborted) return await stop();
@@ -587,6 +610,8 @@ type SetMember = {
   plan: Plan;
   label: string;
   device?: DeviceModes;
+  /** The page's responsive frame, built last from every mode's layers. */
+  responsive?: { checks: ResponsiveCheck[] };
 };
 
 /** A device set's definitions every frame shares, which the first frame that imports brings. */
@@ -598,7 +623,7 @@ type SetSpec = {
   /** Opens the set in the sandbox. Gives the members that got no mode, or null when cancelled. */
   open(): Promise<Set<number> | null>;
   /** The set's report lines, from what `endSet` gave. */
-  notes(result: SetResult): string[];
+  notes(result: SetResult, kept: VersionReport[]): string[];
   /** Whether a member left without its mode counts as a plain frame of `modesDropped`. */
   modesOwnFrames: boolean;
   /** The frames share one theme, which the set reports once rather than each frame. */
@@ -744,6 +769,45 @@ function sharedLines(made: SetResult["components"]): string[] {
   return lines;
 }
 
+export const RESPONSIVE_LABEL = "Responsive";
+const MAX_RESPONSIVE_LINES = 10;
+
+/** In words, the largest way a layer differs from the page. */
+function offBy({ dx, dy, dw, dh }: ResponsiveOff): string {
+  const [amount, more, less] = (
+    [
+      [dh, "taller", "shorter"],
+      [dw, "wider", "narrower"],
+      [dy, "lower", "higher"],
+      [dx, "further right", "further left"],
+    ] as const
+  ).reduce((best, next) => (Math.abs(next[0]) > Math.abs(best[0]) ? next : best));
+  return `${Math.round(Math.abs(amount))} px ${amount > 0 ? more : less} than on the page`;
+}
+
+/** What the sandbox's check of the responsive frame found, one line per layer and mode. */
+export function responsiveLines(result: ResponsiveResult | undefined): string[] {
+  if (!result) return [];
+  const lines = result.off.map((off) =>
+    off.hidden
+      ? `Responsive frame: in ${off.mode}, ${off.name} is hidden where the page shows it.`
+      : `Responsive frame: in ${off.mode}, ${off.name} is ${offBy(off)}.`
+  );
+  const shown = lines.slice(0, MAX_RESPONSIVE_LINES);
+  const more = lines.length - shown.length;
+  if (more > 0) shown.push(`Responsive frame: ${more} more differences from the page.`);
+  for (const mode of result.unchecked) shown.push(`Responsive frame: not checked in ${mode}.`);
+  const n = result.bindFailures;
+  if (n > 0) {
+    shown.push(
+      n === 1
+        ? "Responsive frame: 1 layer couldn't be switched by breakpoint and shows in every one."
+        : `Responsive frame: ${n} layers couldn't be switched by breakpoint and show in every one.`
+    );
+  }
+  return shown;
+}
+
 /** A page captured on devices, and extra captures for its breakpoints: a frame per device. */
 function devicesSpec(
   set: VersionSet,
@@ -760,7 +824,7 @@ function devicesSpec(
         components: components[i] ?? null,
       })
     ),
-    { leftOut }
+    { leftOut, responsive: options.responsiveFrame }
   );
   plans.length = 0;
   components.length = 0;
@@ -785,13 +849,29 @@ function devicesSpec(
           device: { mode: widest.device, breakpoint: widest.breakpoint },
         }
       : undefined;
+  const { responsive } = merge;
+  const frames: SetMember[] = merge.frames.map((frame) => ({
+    version: set.versions[frame.index] as LoadedFile,
+    plan: merge.plans[frame.index] as Plan,
+    label: frame.device,
+    device: { mode: frame.device, breakpoint: frame.breakpoint },
+  }));
+  // After the device frames, on the widest breakpoint and no Device mode: it holds layers of every
+  // width, so its images are the whole set's.
+  const responsiveMember: SetMember[] =
+    responsive && widest
+      ? [
+          {
+            version: set.versions[widest.index] as LoadedFile,
+            plan: responsive.plan,
+            label: RESPONSIVE_LABEL,
+            device: { mode: "", breakpoint: responsive.breakpoint },
+            responsive: { checks: responsive.checks },
+          },
+        ]
+      : [];
   return {
-    members: merge.frames.map((frame) => ({
-      version: set.versions[frame.index] as LoadedFile,
-      plan: merge.plans[frame.index] as Plan,
-      label: frame.device,
-      device: { mode: frame.device, breakpoint: frame.breakpoint },
-    })),
+    members: [...frames, ...responsiveMember],
     ...(shared ? { shared } : {}),
     async open() {
       const first = set.versions[0] as LoadedFile;
@@ -803,7 +883,7 @@ function devicesSpec(
       });
       return signal?.aborted ? null : new Set();
     },
-    notes(result) {
+    notes(result, kept) {
       const lines: string[] = [];
       // The modes Figma made, not the ones planned: a mode limit can leave some out.
       const settled = result.layers?.modes ?? [];
@@ -817,6 +897,7 @@ function devicesSpec(
       const dropped = [...new Set(result.layers?.modesDropped ?? [])];
       if (dropped.length > 0) lines.push(`Not created: ${dropped.join(", ")}.`);
       lines.push(...merge.report);
+      lines.push(...responsiveLines(kept.find((v) => v.responsive)?.responsive));
       lines.push(...sharedLines(result.components));
       const plain = result.plainVersions?.length ?? 0;
       if (plain > 0) lines.push(plainFramesLine(plain));
@@ -882,14 +963,17 @@ async function importSet(
         const report = await importVersion(
           {
             plan,
-            assets: carry
-              ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
-              : await ctx.assetsOf(version),
+            // The responsive frame holds layers of every width, and so their images.
+            assets:
+              carry || member.responsive
+                ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
+                : await ctx.assetsOf(version),
             rootName: importName(version.capture.source),
             version: { name: version.name, label: member.label },
             setIndex: i,
             ...(member.device ? { device: member.device } : {}),
             ...(carry ? { components: { keys: carry.keys, device: carry.device } } : {}),
+            ...(member.responsive ? { responsive: member.responsive } : {}),
           },
           { port, onState, signal, options, file, progress: { done, total } }
         );
@@ -929,7 +1013,7 @@ async function importSet(
         variablesReused: result.variablesReused,
         tokenFailures: result.tokenFailures,
         layoutFailures: result.layoutFailures,
-        notes: spec.notes(result),
+        notes: spec.notes(result, kept),
         ...(theme ? { theme } : {}),
       },
     };
