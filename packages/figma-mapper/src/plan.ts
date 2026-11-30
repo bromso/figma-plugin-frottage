@@ -61,6 +61,13 @@ export type PlanRun = {
   styleKey?: string;
   /** The color token to bind, when this color became one. */
   colorKey?: string;
+  /**
+   * In a responsive frame, the Breakpoint variables this run's size, line height and tracking bind
+   * to, where they differ by breakpoint and no text style switches them.
+   */
+  fontSizeKey?: string;
+  lineHeightKey?: string;
+  letterSpacingKey?: string;
   /** An http(s) link for this range; absent when the text has none or hyperlinks are off. */
   href?: string;
   /** The text node's token refs, while tokens are extracted; never in a finished plan. */

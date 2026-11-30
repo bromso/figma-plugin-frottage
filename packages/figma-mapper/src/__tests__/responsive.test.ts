@@ -432,8 +432,9 @@ describe("unifyPages", () => {
       );
       expect(named(made.ops)).toEqual(["root", "stage", "badge · position", "badge"]);
       const holder = find(made.ops, "badge · position") as FrameOp;
-      expect([holder.x, holder.y]).toEqual([0, 0]);
-      expect(flowOf(holder).padding).toEqual([40, 0, 0, 300]);
+      // At the furthest up and left the badge goes; its padding is how much further it is.
+      expect([holder.x, holder.y]).toEqual([20, 40]);
+      expect(flowOf(holder).padding).toEqual([0, 0, 0, 280]);
       expect(flowOf(holder).spacingKeys?.padding).toEqual([
         "breakpoint:layout/badge/top",
         undefined,
@@ -443,12 +444,12 @@ describe("unifyPages", () => {
       expect(find(made.ops, "badge")?.parent).toBe(holder.id);
       expect((find(made.ops, "stage") as FrameOp).childCount).toBe(1);
       expect(made.layout.map((v) => v.values)).toEqual([
-        [300, 20],
-        [40, 90],
+        [280, 0],
+        [0, 50],
       ]);
     });
 
-    test("a layer that moves to a negative place is kept per layout: padding cannot be negative", () => {
+    test("a layer that moves to a negative place sits in a frame that starts there", () => {
       const free = { mode: "NONE" } as FrameOp["layout"];
       const made = unify(
         page("lg", 1200, [
@@ -460,20 +461,20 @@ describe("unifyPages", () => {
           frame("badge", "stage", { x: -20, childLayout: undefined }),
         ])
       );
-      expect(named(made.ops)).toEqual(["root", "stage", "badge · lg", "badge · base"]);
+      expect(named(made.ops)).toEqual(["root", "stage", "badge · position", "badge"]);
+      const holder = find(made.ops, "badge · position") as FrameOp;
+      expect(holder.x).toBe(-20);
+      expect(flowOf(holder).padding).toEqual([0, 0, 0, 320]);
+      expect(made.layout.map((v) => v.values)).toEqual([[320, 0]]);
     });
 
     test("a text whose look differs is two texts under one shared parent", () => {
-      const body = (wrap: boolean) => [
+      // Its alignment is its own: no variable holds it.
+      const body = (align: string) => [
         frame("section", "root"),
-        {
-          ...text("title", "section"),
-          wrap,
-          lineCount: wrap ? 2 : 1,
-          childLayout: fixed,
-        } as PlanOp,
+        { ...text("title", "section"), align, childLayout: fixed } as PlanOp,
       ];
-      const made = unify(page("lg", 1200, body(false)), page("base", 390, body(true)));
+      const made = unify(page("lg", 1200, body("LEFT")), page("base", 390, body("CENTER")));
       expect(named(made.ops)).toEqual(["root", "section", "title · lg", "title · base"]);
     });
 
@@ -533,15 +534,17 @@ describe("unifyPages", () => {
       expect(kept(made.ops, "chips")).toBe(2);
     });
 
-    test("a layer at a negative place that moves along the other axis is kept per layout", () => {
+    test("a layer above its parent that moves across keeps its place above in every mode", () => {
       const free = { mode: "NONE" } as FrameOp["layout"];
       const badge = (x: number) => [
         frame("stage", "root", { layout: free }),
         frame("badge", "stage", { x, y: -8, childLayout: undefined }),
       ];
       const made = unify(page("lg", 1200, badge(300)), page("base", 390, badge(20)));
-      expect(kept(made.ops, "badge")).toBe(2);
-      expect(named(made.ops).some((n) => n.includes("position"))).toBe(false);
+      const holder = find(made.ops, "badge · position") as FrameOp;
+      // Its frame starts 8 px above the parent, so it needs no padding down: none negative.
+      expect([holder.x, holder.y]).toEqual([20, -8]);
+      expect(flowOf(holder).padding).toEqual([0, 0, 0, 280]);
     });
 
     test("a row with a text that fills is not made a wrapping row: nothing would wrap it", () => {
@@ -696,6 +699,168 @@ describe("unifyPages", () => {
           column: 2,
         });
       });
+    });
+  });
+
+  describe("texts", () => {
+    type TextOp = Extract<PlanOp, { op: "text" }>;
+    type Run = TextOp["runs"][number];
+    const run = (over: Partial<Run> = {}): Run => ({
+      start: 0,
+      end: 10,
+      fontName: { family: "Inter", style: "Regular" },
+      fontSize: 16,
+      lineHeight: 24,
+      letterSpacing: 0,
+      color: { r: 0, g: 0, b: 0 },
+      opacity: 1,
+      decoration: "NONE",
+      textCase: "ORIGINAL",
+      ...over,
+    });
+    const hug = { positioning: "AUTO", sizingH: "HUG", sizingV: "HUG" } as const;
+    const fixedW = { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" } as const;
+    const fillW = { positioning: "AUTO", sizingH: "FILL", sizingV: "HUG" } as const;
+    const words = (over: Partial<TextOp> = {}, runs: Run[] = [run()]): PlanOp =>
+      ({
+        op: "text",
+        id: "t",
+        parent: "box",
+        name: "t",
+        x: 0,
+        y: 0,
+        w: 100,
+        h: 24,
+        text: "Ship faster",
+        runs,
+        align: "LEFT",
+        wrap: false,
+        lineCount: 1,
+        nodeKey: "t",
+        childLayout: hug,
+        ...over,
+      }) as PlanOp;
+    const inBox = (t: PlanOp) => [frame("box", "root"), t];
+    const textOf = (ops: PlanOp[]) => ops.find((o) => o.op === "text") as TextOp;
+    const names = (ops: PlanOp[]) => named(ops).filter((n) => n.startsWith("t"));
+
+    test("a heading set smaller on narrow is one text, its size and line height on variables", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words({ w: 560, h: 36 }, [run({ fontSize: 30, lineHeight: 36 })]))),
+        page("base", 390, inBox(words({ w: 307, h: 28 }, [run({ fontSize: 20, lineHeight: 28 })])))
+      );
+      expect(names(made.ops)).toEqual(["t"]);
+      const [shown] = textOf(made.ops).runs;
+      expect(shown?.fontSizeKey).toBe("breakpoint:layout/t/font-size");
+      expect(shown?.lineHeightKey).toBe("breakpoint:layout/t/line-height");
+      expect(shown?.letterSpacingKey).toBeUndefined();
+      expect(made.layout.map((v) => [v.name, v.values])).toEqual([
+        ["layout/t/font-size", [30, 20]],
+        ["layout/t/line-height", [36, 28]],
+      ]);
+      // Hugging its words in both, it needs no width of its own.
+      expect(textOf(made.ops).sizeKeys).toBeUndefined();
+    });
+
+    test("a text style only some breakpoints link is dropped where the size differs: it cannot switch", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words({}, [run({ fontSize: 30, styleKey: "style:h2" })]))),
+        page("base", 390, inBox(words({}, [run({ fontSize: 20 })])))
+      );
+      expect(names(made.ops)).toEqual(["t"]);
+      expect(textOf(made.ops).runs[0]?.styleKey).toBeUndefined();
+      expect(made.restyled).toBe(1);
+    });
+
+    test("a style that switches by breakpoint in every mode keeps its link and binds nothing", () => {
+      const joiner = layerJoiner((key) => key === "style:h2");
+      const made = unifyPages(
+        [
+          page("lg", 1200, inBox(words({}, [run({ fontSize: 30, styleKey: "style:h2" })]))),
+          page("base", 390, inBox(words({}, [run({ fontSize: 20, styleKey: "style:h2" })]))),
+        ],
+        joiner,
+        ALL
+      );
+      expect(textOf(made?.ops ?? []).runs[0]?.styleKey).toBe("style:h2");
+      expect(made?.layout).toEqual([]);
+      expect(made?.restyled).toBe(0);
+    });
+
+    test("a paragraph that wraps at another width is one text with its width bound", () => {
+      const made = unify(
+        page(
+          "lg",
+          1200,
+          inBox(words({ w: 412, h: 48, wrap: true, lineCount: 2, childLayout: fixedW }))
+        ),
+        page(
+          "base",
+          390,
+          inBox(words({ w: 258, h: 72, wrap: true, lineCount: 3, childLayout: fixedW }))
+        )
+      );
+      const t = textOf(made.ops);
+      expect(names(made.ops)).toEqual(["t"]);
+      expect([t.wrap, t.childLayout?.sizingH, t.sizeKeys?.w]).toEqual([
+        true,
+        "FIXED",
+        "breakpoint:layout/t/width",
+      ]);
+      expect(made.layout.map((v) => v.values)).toEqual([[412, 258]]);
+    });
+
+    test("a label on one line on wide and wrapped on narrow wraps, at each width", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words({ w: 318 }))),
+        page(
+          "base",
+          390,
+          inBox(words({ w: 232, h: 48, wrap: true, lineCount: 2, childLayout: fixedW }))
+        )
+      );
+      const t = textOf(made.ops);
+      expect([t.wrap, t.childLayout?.sizingH, t.sizeKeys?.w]).toEqual([
+        true,
+        "FIXED",
+        "breakpoint:layout/t/width",
+      ]);
+      expect(made.layout.map((v) => v.values)).toEqual([[318, 232]]);
+    });
+
+    test("a text that fills its parent everywhere fills it in the frame, with no width bound", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words({ w: 636, wrap: true, childLayout: fillW }))),
+        page(
+          "base",
+          390,
+          inBox(words({ w: 318, h: 48, wrap: true, lineCount: 2, childLayout: fillW }))
+        )
+      );
+      const t = textOf(made.ops);
+      expect([t.childLayout?.sizingH, t.sizeKeys]).toEqual(["FILL", undefined]);
+    });
+
+    test("another font, colour or line height that is auto in one breakpoint keeps the text per layout", () => {
+      for (const narrow of [
+        run({ fontName: { family: "Inter", style: "Bold" } }),
+        run({ color: { r: 1, g: 0, b: 0 } }),
+        run({ lineHeight: null }),
+      ]) {
+        const made = unify(
+          page("lg", 1200, inBox(words())),
+          page("base", 390, inBox(words({}, [narrow])))
+        );
+        expect(names(made.ops)).toEqual(["t · lg", "t · base"]);
+      }
+    });
+
+    test("runs that break in other places keep the text per layout", () => {
+      const made = unify(
+        page("lg", 1200, inBox(words())),
+        page("base", 390, inBox(words({}, [run({ end: 4 }), run({ start: 4, fontSize: 18 })])))
+      );
+      expect(names(made.ops)).toEqual(["t · lg", "t · base"]);
     });
   });
 
