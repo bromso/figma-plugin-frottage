@@ -184,6 +184,12 @@ const semantic = z.object({
 
 const common = {
   id: z.string(),
+  /**
+   * The same value for the same DOM element in every capture of one document (see `keys`); a text
+   * block or a pseudo-element has its parent's plus its place. For matching layers across a run's
+   * widths only. Older files lack it.
+   */
+  key: z.string().min(1).max(80).optional(),
   box,
   paintOrder: z.number(),
   /** Computed z-index, only for a positioned box (or a flex or grid item) whose value is not `auto`. */
@@ -355,6 +361,11 @@ export const captureSchema = z.object({
       unreadable: z.number().int().min(0),
     })
     .optional(),
+  /**
+   * The document the nodes' `key`s belong to: captures with the same value were taken in one
+   * document without a reload, so the same key is the same element. Older files lack it.
+   */
+  keys: z.object({ document: z.string().min(1).max(40) }).optional(),
   tokens: z.object({
     cssCustomProperties: z.record(z.string(), z.string()),
     /** A root custom property's authored value, kept only when it holds `var(` or `calc(`. */

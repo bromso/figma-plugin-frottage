@@ -22,6 +22,8 @@ export type PseudoCtx = {
   cs: (el: Element, pseudo?: `::${Which}`) => CSSStyleDeclaration;
   /** The next node id, or null once the node budget is spent. */
   nextId: () => number | null;
+  /** An element's key, the same in every capture of the document. */
+  keyOf: (el: Element) => string;
   warn: (code: string, nodeId: string | undefined, detail: string) => void;
   /** Reports a gradient cut off at the limit on color stops. */
   warnStops: (nodeId: string) => void;
@@ -315,8 +317,10 @@ export function pseudoNodes(
   const tag = `::${which}`;
   noteApproximations({ ...p, approximated }, id, ctx);
   const transform = readTransform(s.transform);
+  const key = `${ctx.keyOf(el)}${tag}`;
   const node: ElementNode = {
     id,
+    key,
     kind: "element",
     box,
     paintOrder: n,
@@ -338,7 +342,7 @@ export function pseudoNodes(
       h: round2(lineH),
     };
     const t = ctx.text(text.trim(), s, inner, tag, inherited);
-    if (t) node.children.push(t);
+    if (t) node.children.push({ ...t, key: `${key}/v` });
   }
   return [node];
 }
