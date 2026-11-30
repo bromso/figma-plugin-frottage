@@ -248,6 +248,11 @@ export type PlanOp = (
        * can pass with a different line count.
        */
       lineCount: number;
+      /**
+       * In a responsive frame, a text whose width a variable holds: the lines it had in each
+       * breakpoint, by mode name. The applier widens it there until it has them again.
+       */
+      fitLines?: Record<string, number>;
       /** The Language variable its characters are bound to, by `PlanVariable.key`. */
       textKey?: string;
     }
