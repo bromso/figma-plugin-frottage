@@ -17,9 +17,11 @@ import type {
   PlanVarValue,
   SpacingKeys,
 } from "./plan";
+import { type ResponsiveCheck, type ResponsiveFrame, unifyPages, WIDTH_KEY } from "./responsive";
 import {
   type ComponentInput,
   componentLines,
+  layerSame,
   type SizeNeed,
   shareVariantSets,
   type VariantSet,
@@ -75,6 +77,11 @@ export type DeviceMerge = {
   sets: VariantSet[];
   plain: string[];
   report: string[];
+  /**
+   * The page as one frame that its Breakpoint mode re-lays, built after the device frames on
+   * `breakpoint`, the widest mode; `checks` are what the plugin compares it with in each mode.
+   */
+  responsive?: { plan: LayerPlan; checks: ResponsiveCheck[]; breakpoint: string };
 };
 
 /**
@@ -93,6 +100,10 @@ type SetMerge = Omit<DeviceMerge, "components" | "sets" | "plain"> & {
    * that differs does, and returns its key; null without room. `layers` takes it in place.
    */
   bindSize: (name: string, perMode: number[], description: string) => string | null;
+  /** Each Breakpoint mode's name and the entry its values come from, narrowest first. */
+  ranges: { name: string; owner: number }[];
+  /** Adds Breakpoint variables, one value per mode; false without room. `layers` takes them. */
+  addBreakpointVariables: (variables: PlanVariable[]) => boolean;
   adopt: (plan: LayerPlan, like: number) => LayerPlan;
   inputs: (ComponentInput | undefined)[];
   adoptInput: (entry: DeviceEntry, like: number) => ComponentInput | undefined;
@@ -288,6 +299,8 @@ const TYPE_FIELDS = [
 export type MergeOptions = {
   /** Breakpoints whose extra capture the user left out: not reported as having none. */
   leftOut?: string[];
+  /** Also make the page's responsive frame, where its captures share keys. */
+  responsive?: boolean;
 };
 
 /** Whether any element of the capture is a component the code or a marker named. */
@@ -927,6 +940,14 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
     return key;
   };
 
+  const addBreakpointVariables = (added: PlanVariable[]): boolean => {
+    if (!breakpoints || !room(added.length)) return false;
+    bpVariables.push(...added);
+    layers.variables = allVariables();
+    layers.collections = collectionsOf(layers.variables);
+    return true;
+  };
+
   return {
     layers,
     plans,
@@ -939,6 +960,8 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
     modes: ranges.length,
     sizeRoom,
     bindSize,
+    ranges: ranges.map(({ name, owner }) => ({ name, owner })),
+    addBreakpointVariables,
   };
 }
 
@@ -950,6 +973,10 @@ type Shared = {
   lines: string[];
   sets: VariantSet[];
   plain: string[];
+  /** Per entry that took part, its page with shared instances and no structural components. */
+  pages: Map<number, PlanOp[]>;
+  /** Whether a token or text style key switches by Breakpoint. */
+  switches: (key: string) => boolean;
 };
 
 /**
@@ -965,29 +992,35 @@ function shareComponents(
   widths: number[],
   framed: boolean[],
   /** The merge's Breakpoint modes, where a main's fixed sizes may follow them. */
-  sizing?: Pick<SetMerge, "rangeAt" | "sizeRoom" | "bindSize"> & { modes: number }
+  sizing?: Pick<SetMerge, "rangeAt" | "sizeRoom" | "bindSize"> & { modes: number },
+  /** Entries that make no frame but whose page a responsive frame needs, with its instances. */
+  paged: boolean[] = []
 ): Shared {
-  const none: Shared = { plans, components: [], owned: new Map(), lines: [], sets: [], plain: [] };
-  const at = inputs.flatMap((input, i) => (input && input.named.size > 0 && framed[i] ? [i] : []));
-  if (at.length === 0) return none;
-  const rank = (i: number) => (decides[i] ? 0 : 1);
+  const tokensOf = (plans.find((_, i) => framed[i]) ?? plans[0])?.tokens;
+  const switchingKeys = switchingOf(tokensOf);
+  const switches = (key: string) => switchingKeys.has(key);
+  const none: Shared = {
+    plans,
+    components: [],
+    owned: new Map(),
+    lines: [],
+    sets: [],
+    plain: [],
+    pages: new Map(),
+    switches,
+  };
+  const takes = (i: number) => framed[i] === true || paged[i] === true;
+  const at = inputs.flatMap((input, i) => (input && input.named.size > 0 && takes(i) ? [i] : []));
+  if (!at.some((i) => framed[i])) return none;
+  // An entry that makes no frame adds no variant: it takes the frames' keys.
+  const decidesAt = (i: number) => decides[i] === true && framed[i] === true;
+  const rank = (i: number) => (decidesAt(i) ? 0 : 1);
   at.sort((a, b) => rank(a) - rank(b) || (widths[b] ?? 0) - (widths[a] ?? 0) || a - b);
   // A Theme token aliasing a Breakpoint variable, or a text style bound to one, holds each
   // device's value.
-  const { tokens } = plans[at[0] as number] as LayerPlan;
-  const switching = new Set(
-    (tokens.layers?.variables ?? [])
-      .filter((v) =>
-        v.values.some((value) => isAlias(value) && value.alias.startsWith("breakpoint:"))
-      )
-      .map((v) => v.key)
-  );
-  for (const style of tokens.textStyles) {
-    if (Object.values(style.bind ?? {}).some((key) => switching.has(key))) switching.add(style.key);
-  }
   const shared = shareVariantSets(
-    at.map((i) => ({ ...(inputs[i] as ComponentInput), decides: decides[i] === true })),
-    (key) => switching.has(key),
+    at.map((i) => ({ ...(inputs[i] as ComponentInput), decides: decidesAt(i) })),
+    switches,
     sizing && sizing.sizeRoom() > 0
       ? { rangeAt: at.map((i) => sizing.rangeAt[i] ?? -1), room: sizing.sizeRoom() }
       : undefined
@@ -1004,7 +1037,10 @@ function shareComponents(
   /** Instances inside the mains, which are on the canvas once, with the first frame. */
   const inMains = canvasInstances(components);
   const next = [...plans];
+  const pages = new Map(at.map((i, k) => [i, shared.pages[k] ?? []]));
   at.forEach((i, k) => {
+    // An extra makes no frame and keeps its plan.
+    if (!framed[i]) return;
     const input = inputs[i] as ComponentInput;
     const plan = plans[i] as LayerPlan;
     // The shared mains are in front, as definitions already made, so the structural pass reads
@@ -1035,7 +1071,24 @@ function shareComponents(
     lines: [...componentLines(shared), ...sizeLines],
     sets: shared.sets,
     plain: shared.plain,
+    pages,
+    switches,
   };
+}
+
+/** The keys of tokens and text styles whose value switches by Breakpoint. */
+function switchingOf(tokens: LayerPlan["tokens"] | undefined): Set<string> {
+  const switching = new Set(
+    (tokens?.layers?.variables ?? [])
+      .filter((v) =>
+        v.values.some((value) => isAlias(value) && value.alias.startsWith("breakpoint:"))
+      )
+      .map((v) => v.key)
+  );
+  for (const style of tokens?.textStyles ?? []) {
+    if (Object.values(style.bind ?? {}).some((key) => switching.has(key))) switching.add(style.key);
+  }
+  return switching;
 }
 
 /** A name's part in a variable's: lower case, dashes for what is neither a letter nor a digit. */
@@ -1166,6 +1219,171 @@ function textAt(key: string, path: number[], ops: PlanOp[]): TextOp | undefined 
   return at?.op === "text" ? at : undefined;
 }
 
+export const NO_KEYS_LINE =
+  "This file was captured before responsive frames existed, so none was made. Capture the page again to get one.";
+/** Under this share of a mode's layers with a key the widest capture has, the mode is left out. */
+const KEYED_SHARE = 0.5;
+const MAX_KEPT_NAMES = 10;
+
+type ResponsiveDraft = {
+  frame: ResponsiveFrame;
+  /** The widest mode, which the frame opens on. */
+  breakpoint: string;
+  /** The entry each of the frame's modes was laid from, by mode index in its ops' ids. */
+  entries: number[];
+  lines: string[];
+};
+
+/**
+ * Lays the page's modes into one responsive frame and adds its Breakpoint variables: the frame's
+ * width, and a boolean per set of modes a layer shows in. A mode takes part when its capture was
+ * taken in the widest capture's document, so their keys are one element's, and most of its layers
+ * have a key the widest has. A mode left out reads the nearest wider mode's values.
+ */
+function draftResponsive(
+  entries: DeviceEntry[],
+  ranges: { name: string; owner: number }[],
+  pageOf: (entry: number) => PlanOp[] | undefined,
+  switches: (key: string) => boolean,
+  addVariables: (variables: PlanVariable[]) => boolean
+): { draft?: ResponsiveDraft; lines: string[] } {
+  if (ranges.length < 2) return { lines: [] };
+  // Widest first.
+  const wide = [...ranges].reverse();
+  const widest = wide[0] as { name: string; owner: number };
+  const document = entries[widest.owner]?.capture.keys?.document;
+  if (document === undefined) return { lines: [NO_KEYS_LINE] };
+  const keysOf = (ops: PlanOp[]) => ops.flatMap((op) => (op.nodeKey ? [op.nodeKey] : []));
+  const widestKeys = new Set(keysOf(pageOf(widest.owner) ?? []));
+  const lines: string[] = [];
+  const covered = wide.flatMap((range) => {
+    const ops = pageOf(range.owner);
+    const capture = entries[range.owner]?.capture;
+    if (!ops || !capture || capture.keys?.document !== document) return [];
+    const keys = keysOf(ops);
+    const known = keys.filter((key) => widestKeys.has(key)).length;
+    if (range !== widest && known < ops.length * KEYED_SHARE) {
+      lines.push(
+        `Responsive frame: the ${range.name} breakpoint's page differs too much from the widest and was left out.`
+      );
+      return [];
+    }
+    return [{ ...range, ops, width: captureWidth(capture) }];
+  });
+  if (covered.length < 2) {
+    const other = wide.some((r) => entries[r.owner]?.capture.keys?.document !== document);
+    return { lines: other && lines.length === 0 ? [NO_KEYS_LINE] : lines };
+  }
+  const all = ranges.map((r) => r.name);
+  const frame = unifyPages(
+    covered.map(({ name, width, ops }) => ({ mode: name, width, ops })),
+    layerSame(switches),
+    all
+  );
+  if (!frame) return { lines };
+  /** The covered mode a Breakpoint mode shows: itself, else the nearest wider, else narrower. */
+  const shownAs = (mode: string): (typeof covered)[number] => {
+    const at = all.indexOf(mode);
+    const wider = covered.filter((c) => all.indexOf(c.name) >= at).at(-1);
+    return wider ?? (covered.at(-1) as (typeof covered)[number]);
+  };
+  const variables: PlanVariable[] = [
+    {
+      key: WIDTH_KEY,
+      name: "breakpoint/width",
+      collection: "breakpoint",
+      type: "FLOAT",
+      values: all.map((mode) => shownAs(mode).width),
+      description: "The width the page was captured at in the range",
+      scopes: LENGTH_SCOPES,
+    },
+    ...[...frame.shows].map(
+      ([key, modes]): PlanVariable => ({
+        key,
+        name: key.slice("breakpoint:".length),
+        collection: "breakpoint",
+        type: "BOOLEAN",
+        values: all.map((mode) => modes.includes(shownAs(mode).name)),
+        description: "Shows the layers of a responsive frame that these breakpoints have",
+        scopes: [],
+      })
+    ),
+  ];
+  if (!addVariables(variables)) {
+    return { lines: ["The responsive frame was left out, at the variable limit."] };
+  }
+  const n = covered.length;
+  lines.push(
+    `Responsive frame: ${frame.shared} of ${frame.total} layers shared across ${n} breakpoints.`
+  );
+  if (frame.kept.length > 0) {
+    const named = frame.kept.slice(0, MAX_KEPT_NAMES).join(", ");
+    const more = frame.kept.length - MAX_KEPT_NAMES;
+    lines.push(`Kept per breakpoint: ${named}${more > 0 ? `, and ${more} more` : ""}.`);
+  }
+  if (frame.textsDiffer > 0) {
+    lines.push(
+      textsLine(
+        frame.textsDiffer,
+        "differs between breakpoints and shows the widest's.",
+        "differ between breakpoints and show the widest's."
+      )
+    );
+  }
+  const draft = { frame, breakpoint: widest.name, entries: covered.map((c) => c.owner), lines };
+  return { draft, lines };
+}
+
+/**
+ * The responsive frame's plan: its ops with the Language variable of the device frame's text of
+ * the same layer, and the fonts and images of every mode it was laid from.
+ */
+function finishResponsive(draft: ResponsiveDraft, plans: LayerPlan[]): DeviceMerge["responsive"] {
+  const { frame, breakpoint, entries } = draft;
+  const sources = entries.map((e) => plans[e] as LayerPlan);
+  const textKeys = sources.map(
+    (plan) =>
+      new Map(
+        plan.ops.flatMap((op): [string, string][] =>
+          op.op === "text" && op.textKey ? [[op.id, op.textKey]] : []
+        )
+      )
+  );
+  const ops = frame.ops.map((op): PlanOp => {
+    if (op.op !== "text" || op.textKey) return op;
+    const [, mode, id] = /^r(\d+)\/(.*)$/.exec(op.id) ?? [];
+    const key = textKeys[Number(mode)]?.get(id ?? "");
+    return key ? { ...op, textKey: key } : op;
+  });
+  dropSources([{ ops }]);
+  const fonts = new Map(sources.flatMap((p) => p.fonts.map((f) => [`${f.family}\0${f.style}`, f])));
+  const first = sources[0] as LayerPlan;
+  const count = (kind: PlanOp["op"]) => ops.filter((op) => op.op === kind).length;
+  const plan: LayerPlan = {
+    ...first,
+    ops,
+    fonts: [...fonts.values()],
+    assetHashes: [...new Set(sources.flatMap((p) => p.assetHashes))],
+    report: {
+      ...first.report,
+      nodes: ops.length,
+      texts: count("text"),
+      images: count("image"),
+      placeholders: count("placeholder"),
+      warnings: [],
+      components: 0,
+      instances: count("instance"),
+    },
+  };
+  return { plan, checks: frame.checks, breakpoint };
+}
+
+/** A plan's page where it holds no components: with them it is not one tree of layers. */
+function plainPage(plan: LayerPlan | undefined): PlanOp[] | undefined {
+  const made = plan?.ops.some((op) => op.op === "instance" || (op.op === "frame" && op.component));
+  return made ? undefined : plan?.ops;
+}
+
 /** A capture's keys pair layers across widths while plans merge; a finished plan has none. */
 export function dropKeys(ops: PlanOp[]): void {
   for (const op of ops) delete op.nodeKey;
@@ -1202,6 +1420,8 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       modes,
       sizeRoom,
       bindSize,
+      ranges,
+      addBreakpointVariables,
       ...merge
     } = mergeSet(entries, options);
     const shared = shareComponents(
@@ -1210,11 +1430,22 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       entries.map(() => true),
       widths,
       framed,
-      { rangeAt, modes, sizeRoom, bindSize }
+      { rangeAt, modes, sizeRoom, bindSize },
+      options.responsive ? framed.map((f) => !f) : []
     );
+    const made = options.responsive
+      ? draftResponsive(
+          entries,
+          ranges,
+          (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(merge.plans[i]),
+          shared.switches,
+          addBreakpointVariables
+        )
+      : { lines: [] };
+    const responsive = made.draft && finishResponsive(made.draft, shared.plans);
     dropSources([...shared.plans, { ops: shared.components }]);
     for (const { ops } of [...shared.plans, { ops: shared.components }]) dropKeys(ops);
-    const report = [...merge.report, ...shared.lines];
+    const report = [...merge.report, ...shared.lines, ...made.lines];
     if (tagged.length > 0) {
       report.push("No capture in the page's own language, so languages were left out.");
     }
@@ -1225,6 +1456,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       sets: shared.sets,
       plain: shared.plain,
       report,
+      ...(responsive ? { responsive } : {}),
     };
   }
   const codeOf = (e: DeviceEntry) => e.capture.language?.code ?? current.code;
@@ -1257,12 +1489,13 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
     if (at >= 0) return set.plans[at] as LayerPlan;
     return set.adopt(e.plan, likeOf(e));
   });
+  const allInputs = entries.map((e, i) => {
+    const at = baseAt.indexOf(i);
+    return at >= 0 ? set.inputs[at] : set.adoptInput(e, likeOf(e));
+  });
   const shared = shareComponents(
     adopted,
-    entries.map((e, i) => {
-      const at = baseAt.indexOf(i);
-      return at >= 0 ? set.inputs[at] : set.adoptInput(e, likeOf(e));
-    }),
+    allInputs,
     entries.map((e) => codeOf(e) === current.code),
     widths,
     framed,
@@ -1275,13 +1508,25 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       modes: set.modes,
       sizeRoom: set.sizeRoom,
       bindSize: set.bindSize,
-    }
+    },
+    // The page's own language's extras: another language's captures are other documents.
+    options.responsive ? entries.map((e, i) => !framed[i] && codeOf(e) === current.code) : []
   );
   const { plans, components, sets, plain } = shared;
+  // Before Language joins the collections: this adds to Breakpoint.
+  const made = options.responsive
+    ? draftResponsive(
+        entries,
+        set.ranges.map((r) => ({ name: r.name, owner: baseAt[r.owner] as number })),
+        (i) => shared.pages.get(i) ?? allInputs[i]?.ops ?? plainPage(adopted[i]),
+        shared.switches,
+        set.addBreakpointVariables
+      )
+    : { lines: [] };
 
   // ---------- Pair each device's texts with each other language's, and bind them.
 
-  const report = [...set.report, ...shared.lines];
+  const report = [...set.report, ...shared.lines, ...made.lines];
   const counts = codes.map(() => ({ onlyOther: 0, onlyBase: 0 }));
   let mixed = 0;
   let full = 0;
@@ -1384,6 +1629,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       else repeated++;
     }
   }
+  const responsive = made.draft && finishResponsive(made.draft, plans);
   dropSources([...plans, { ops: components }]);
   for (const { ops } of [...plans, { ops: components }]) dropKeys(ops);
 
@@ -1455,5 +1701,14 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
     );
   }
 
-  return { layers, plans, frames, components, sets, plain, report };
+  return {
+    layers,
+    plans,
+    frames,
+    components,
+    sets,
+    plain,
+    report,
+    ...(responsive ? { responsive } : {}),
+  };
 }

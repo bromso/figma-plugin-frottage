@@ -1561,6 +1561,72 @@ describe("components across devices", () => {
     });
   });
 
+  describe("the responsive frame", () => {
+    const both = () => [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p")))];
+
+    test("captures that share keys give one more plan, with its width and visibility variables", () => {
+      const merge = mergeDevices(both(), { responsive: true });
+      const made = merge.responsive;
+      expect(made?.breakpoint).toBe("min 1400");
+      expect(varOf(merge.layers, "breakpoint:breakpoint/width")?.values).toEqual([390, 1512]);
+      const root = made?.plan.ops[0];
+      expect(root?.sizeKeys).toEqual({ w: "breakpoint:breakpoint/width" });
+      expect(root?.buildMode).toBe("min 1400");
+      // The buttons' labels differ by device, so each is kept per breakpoint, as an instance.
+      const buttons = (made?.plan.ops ?? []).filter((o): o is InstanceOp => o.op === "instance");
+      expect(buttons).toHaveLength(8);
+      expect(new Set(buttons.map((o) => o.visibleKey))).toEqual(
+        new Set(["breakpoint:show/min 1400", "breakpoint:show/base"])
+      );
+      expect(varOf(merge.layers, "breakpoint:show/base")).toMatchObject({
+        type: "BOOLEAN",
+        values: [true, false],
+      });
+      expect(made?.plan.ops.some((o) => o.nodeKey !== undefined)).toBe(false);
+      expect(made?.checks.map((c) => c.mode)).toEqual(["min 1400", "base"]);
+      expect(merge.report).toContain(
+        "Responsive frame: 1 of 5 layers shared across 2 breakpoints."
+      );
+      expectResolves(merge.layers, merge.plans);
+    });
+
+    test("the device frames are the same with it and without", () => {
+      const withFrame = mergeDevices(both(), { responsive: true });
+      const without = mergeDevices(both());
+      expect(without.responsive).toBeUndefined();
+      expect(withFrame.plans.map((p) => p.ops)).toEqual(without.plans.map((p) => p.ops));
+      expect(withFrame.plans.map((p) => p.report)).toEqual(without.plans.map((p) => p.report));
+      expect(withFrame.components).toEqual(without.components);
+      expect(without.report.some((line) => line.includes("Responsive"))).toBe(false);
+    });
+
+    test("captures without keys make none, and the report says to capture again", () => {
+      const merge = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))], {
+        responsive: true,
+      });
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report).toContain(
+        "This file was captured before responsive frames existed, so none was made. Capture the page again to get one."
+      );
+      expect(varOf(merge.layers, "breakpoint:breakpoint/width")).toBeUndefined();
+    });
+
+    test("captures of two documents make none: their keys are not one element's", () => {
+      const merge = mergeDevices(
+        [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p")), undefined, "doc2")],
+        { responsive: true }
+      );
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report.filter((line) => line.includes("captured before"))).toHaveLength(1);
+    });
+
+    test("one device alone makes none, and says nothing", () => {
+      const merge = mergeDevices([withKeys(on("Laptop", pair("l")))], { responsive: true });
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report.some((line) => /[Rr]esponsive/.test(line))).toBe(false);
+    });
+  });
+
   describe("sizes by breakpoint", () => {
     const svg = (d: string, size: number) =>
       `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
