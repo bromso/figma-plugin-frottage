@@ -30,6 +30,11 @@ export type PlanOptions = ImportOptions & {
    * every theme the page defines.
    */
   themes?: { light: boolean; dark: boolean };
+  /**
+   * A site's import: each layer a link was recorded on carries its target (`link`), and an
+   * instance the links of the layers it stands for, so the plugin can add prototype interactions.
+   */
+  links?: boolean;
 };
 
 /**

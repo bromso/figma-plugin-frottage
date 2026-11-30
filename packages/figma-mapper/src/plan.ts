@@ -326,6 +326,11 @@ export type PlanOp = (
        * its expanded tree: each is emptied, and the ops whose `parent` is its `id` go in it.
        */
       slots?: { path: number[]; id: string }[];
+      /**
+       * In a site's import, the links of the layers this instance stands for, by child-index path
+       * in its expanded tree (`[]` the instance itself); `page` once the plugin resolved one.
+       */
+      links?: { path: number[]; url: string; page?: number }[];
     }
 ) & {
   /** How the node sits in an auto layout parent; absent under a parent with mode NONE. */
@@ -344,6 +349,13 @@ export type PlanOp = (
    * op's `key` is its component's.)
    */
   nodeKey?: string;
+  /**
+   * In a site's import, the http(s) address the layer links to: an `<a href>` frame, or a text in
+   * one. The plugin turns it into `linkPage` or drops it.
+   */
+  link?: string;
+  /** The imported page of the site this layer links to, by its place in the import. */
+  linkPage?: number;
   /**
    * The Breakpoint boolean the layer's visibility binds to, by `PlanVariable.key`: in a responsive
    * frame, a layer only some breakpoints show.

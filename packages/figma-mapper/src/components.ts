@@ -61,7 +61,7 @@ export function nodeAt(top: Tree, path: number[]): Tree | undefined {
  * Top-level op fields a look does not depend on. Anything else compares, including new fields.
  * A child's placement comes back in its parent's signature, by `placement`.
  */
-const PLACEMENT = ["id", "parent", "name", "x", "y", "childLayout", "nodeKey"];
+const PLACEMENT = ["id", "parent", "name", "x", "y", "childLayout", "nodeKey", "link", "linkPage"];
 const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
   text: ["text", "runs"], // the runs' looks are added back by `runLooks`
   image: ["hash"],
@@ -344,6 +344,41 @@ function overridesOf(
   return overrides;
 }
 
+/**
+ * The links of the layers an occurrence stands for, by child-index path as its overrides go: a
+ * main is made once and holds none, so each instance carries its own occurrence's.
+ */
+function linksOf(occurrence: Tree): { path: number[]; url: string }[] {
+  const first = occurrence.component?.occurrences[0] as Tree;
+  const links: { path: number[]; url: string }[] = [];
+  const stack = [{ base: first, node: occurrence, path: [] as number[] }];
+  for (let at = stack.pop(); at; at = stack.pop()) {
+    const { node, path } = at;
+    let { base } = at;
+    if (node.component && base.component !== node.component) {
+      base = node.component.occurrences[0] as Tree;
+    } else if (
+      node !== occurrence &&
+      node.component?.named &&
+      base !== node.component.occurrences[0]
+    ) {
+      base = node.component.occurrences[0] as Tree;
+    }
+    if (node.op.link) links.push({ path, url: node.op.link });
+    if (node.op.op === "instance") {
+      for (const l of node.op.links ?? []) links.push({ path: [...path, ...l.path], url: l.url });
+    }
+    // What fills a slot is placed as the page's own layers, which keep their links.
+    if (node.slotted) continue;
+    const pairs = besides(base, node);
+    for (let i = pairs.length - 1; i >= 0; i--) {
+      const pair = pairs[i] as (typeof pairs)[number];
+      stack.push({ base: pair.base, node: pair.node, path: [...path, pair.at] });
+    }
+  }
+  return links;
+}
+
 const isFixed = (layout: PlanLayout, axis: "sizingH" | "sizingV"): boolean =>
   isAuto(layout) ? layout[axis] === "FIXED" : true;
 
@@ -419,6 +454,10 @@ function instanceOp(
     ...(node.properties ? { properties: node.properties } : {}),
     ...(childLayout ? { childLayout } : {}),
     ...(node.op.nodeKey !== undefined ? { nodeKey: node.op.nodeKey } : {}),
+    ...(() => {
+      const links = linksOf(node);
+      return links.length > 0 ? { links } : {};
+    })(),
   };
 }
 
