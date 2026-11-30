@@ -7,6 +7,11 @@ const TEXT_MAX = 60;
 export const OTHER_SITE = "Only pages on this site can be added.";
 export const NOT_A_PAGE = "That address is a file, not a page.";
 export const NOT_AN_ADDRESS = "That isn't a web address.";
+export const PAGES_WITH_LANGUAGES =
+  "Several pages can't be captured with several languages yet. Untick the other languages to choose pages.";
+export const LANGUAGES_WITH_PAGES =
+  "Several languages can't be captured with several pages yet. Untick the other pages to choose languages.";
+export const PAGE_LIMIT = "At most 10 pages per run.";
 
 /** A page of the site the popup offers: its address, its path and the link's words. */
 export type SitePage = { url: string; path: string; text: string };

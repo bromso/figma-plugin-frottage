@@ -1,6 +1,7 @@
 import type { PageLanguage } from "@repo/capture-schema";
 import type { RunStatus } from "./capture-run";
 import type { ChunkMessage } from "./chunks";
+import type { SitePage } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { HeldTab, ReleaseOutcome } from "./tab-hold";
 
@@ -43,6 +44,8 @@ export type ViewportRequest = {
   languages?: PageLanguage[];
   /** A line for each language the popup left out because its site refused access. */
   leftOut?: string[];
+  /** The site's pages to capture, the current one first; sent only when more than it is ticked. */
+  pages?: string[];
 };
 
 /** Popup to worker. */
@@ -117,5 +120,7 @@ export type Reply =
       dark?: boolean;
       /** The languages the page is offered in, answering `breakpoints`. */
       languages?: PageLanguage[];
+      /** The site's other pages the page links to, answering `breakpoints`. */
+      pages?: SitePage[];
     }
   | { ok: false; error: string };

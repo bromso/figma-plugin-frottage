@@ -31,6 +31,7 @@ import {
   parseWidths,
   popupView,
   rerunRequest,
+  runTotal,
   themeHint,
   tickedLanguages,
   viewportAdvice,
@@ -526,6 +527,13 @@ describe("rerunRequest", () => {
     });
   });
 
+  test("a re-run repeats the pages the run was asked", () => {
+    const pages = ["https://site.test/", "https://site.test/about"];
+    const out = rerunRequest({ ...done, request: { ...done.request, pages } });
+    expect(out.pages).toEqual(pages);
+    expect("pages" in rerunRequest(done)).toBe(false);
+  });
+
   test("a re-run repeats the themes the run was asked", () => {
     const themes = { light: true, dark: false };
     const out = rerunRequest({ ...done, request: { ...done.request, themes } });
@@ -787,6 +795,19 @@ describe("languages", () => {
     expect(captureCountLine(2, 3, 1)).toBe(
       "7 captures: 2 devices × 3 languages, plus 1 for breakpoints"
     );
+  });
+
+  test("captureCountLine counts every page's captures", () => {
+    expect(captureCountLine(3, 1, 0, 4)).toBe("12 captures: 3 devices × 4 pages");
+    expect(captureCountLine(3, 1, 2, 4)).toBe("20 captures: 3 devices and 2 breakpoints × 4 pages");
+    expect(captureCountLine(1, 1, 1, 2)).toBe("4 captures: 1 device and 1 breakpoint × 2 pages");
+    expect(captureCountLine(3, 1, 2, 1)).toBeNull();
+  });
+
+  test("runTotal counts every width on every page", () => {
+    const asked = [{ width: 1512 }, { width: 390 }, { width: 1024, breakpoint: "lg" }];
+    expect(runTotal(asked, undefined, 4)).toBe(12);
+    expect(runTotal(asked)).toBe(3);
   });
 
   test("captureCountLine says nothing for one language", () => {
