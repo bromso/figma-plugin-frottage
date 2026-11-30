@@ -35,6 +35,8 @@ export type PlanOptions = ImportOptions & {
    * instance the links of the layers it stands for, so the plugin can add prototype interactions.
    */
   links?: boolean;
+  /** Each layer carries its accessibility notes (`a11y`), for the plugin's annotations. */
+  a11y?: boolean;
 };
 
 /**

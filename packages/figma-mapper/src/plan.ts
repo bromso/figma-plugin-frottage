@@ -6,6 +6,29 @@ export type FontRef = { family: string; style: string };
 
 export type PlanRgb = { r: number; g: number; b: number };
 
+/** What an accessibility annotation is about: its category in Figma. */
+export type A11yCategory = "role" | "image" | "heading" | "focus" | "state" | "contrast" | "issue";
+/** Where a page falls short, by kind, for counting. */
+export type A11yIssue =
+  | "missing-alt"
+  | "no-name"
+  | "contrast"
+  | "not-a-control"
+  | "heading-skip"
+  | "no-h1"
+  | "tabindex"
+  | "no-main";
+/**
+ * One accessibility annotation on a layer. An issue names its kind and the page element it is
+ * about (its capture key, else its id), so one shortfall seen in several frames counts once.
+ */
+export type A11yNote = {
+  category: A11yCategory;
+  label: string;
+  issue?: A11yIssue;
+  element?: string;
+};
+
 export type PlanPaint =
   | {
       type: "SOLID";
@@ -331,6 +354,8 @@ export type PlanOp = (
        * in its expanded tree (`[]` the instance itself); `page` once the plugin resolved one.
        */
       links?: { path: number[]; url: string; page?: number }[];
+      /** The notes of the layers this instance stands for, by child-index path, as `links`. */
+      a11yAt?: { path: number[]; notes: A11yNote[] }[];
     }
 ) & {
   /** How the node sits in an auto layout parent; absent under a parent with mode NONE. */
@@ -356,6 +381,8 @@ export type PlanOp = (
   link?: string;
   /** The imported page of the site this layer links to, by its place in the import. */
   linkPage?: number;
+  /** The layer's accessibility notes, which the plugin writes as annotations. */
+  a11y?: A11yNote[];
   /**
    * The Breakpoint boolean the layer's visibility binds to, by `PlanVariable.key`: in a responsive
    * frame, a layer only some breakpoints show.
