@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Keys</title>
+    <style>
+      body { margin: 0; font: 16px/24px sans-serif; }
+      header { display: flex; justify-content: space-between; padding: 16px; }
+      nav { display: none; gap: 16px; }
+      #menu { display: block; width: 40px; height: 40px; background: #ddd; }
+      .cards { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+      .card { background: #eee; padding: 16px; }
+      @media (min-width: 768px) {
+        nav { display: flex; }
+        #menu { display: none; }
+        .cards { flex-direction: row; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="title">Keys</h1>
+      <nav id="nav"><a href="#a">Features</a><a href="#b">Pricing</a></nav>
+      <button id="menu" aria-label="Menu"></button>
+    </header>
+    <main class="cards">
+      <div class="card" id="one">One <b>bold</b> word</div>
+      <div class="card" id="two">Two</div>
+    </main>
+  </body>
+</html>

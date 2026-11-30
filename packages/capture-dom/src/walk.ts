@@ -13,6 +13,7 @@ import { readComponents } from "./component";
 import { flatChildren, insideEditable, isEditable, shadowRootOf } from "./flatten";
 import { authoredTracksReader } from "./grid";
 import { type Hover, type HoverDeps, hoverCandidates, readHover, resolveVars } from "./hover";
+import { keysOf } from "./keys";
 import {
   collapse,
   type Inherited,
@@ -224,6 +225,14 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   const mergeable = new WeakMap<Element, boolean>();
   const authoredTracks = authoredTracksReader(win);
   const components = readComponents(doc);
+  const keys = keysOf(doc);
+  /** How many text blocks each parent has given so far, for their keys. */
+  const textCount = new Map<Element, number>();
+  const textKey = (parent: Element): string => {
+    const at = textCount.get(parent) ?? 0;
+    textCount.set(parent, at + 1);
+    return `${keys.keyOf(parent)}/t${at}`;
+  };
   let counter = 0;
   let limitHit = false;
   /** Ids and node budget in one: nothing is emitted once MAX_NODES ids have been handed out. */
@@ -256,6 +265,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     win,
     cs: (el, pseudo) => win.getComputedStyle(el, pseudo),
     nextId: () => nextId(),
+    keyOf: (el) => keys.keyOf(el),
     warn: (code, nodeId, detail) => warn(code, nodeId, detail),
     warnStops: (nodeId) => warnStops(nodeId),
     pageBox: (el) => pageBox(el.getBoundingClientRect()),
@@ -878,6 +888,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     if (n === null) return null;
     return {
       id: `n${n}`,
+      key: textKey(parent),
       kind: "text",
       box: { x: left, y: top, w: round2(right - left), h: round2(bottom - top) },
       paintOrder: n,
@@ -1275,6 +1286,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     const id = `n${n}`;
     const common = {
       id,
+      key: keys.keyOf(el),
       box,
       paintOrder: n,
       ...readZIndex(s, el.parentElement ? cs(el.parentElement).display : ""),
@@ -1400,7 +1412,8 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     } else if (leafControl) {
       // A secret field keeps its box and style; nothing inside it is read.
       if (depth < MAX_DEPTH && !isSecretField(el)) {
-        const t = controlNode(el, s, box);
+        const value = controlNode(el, s, box);
+        const t = value && { ...value, key: `${keys.keyOf(el)}/v` };
         if (t) element.children.push(t);
       }
     } else {
@@ -1555,6 +1568,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       ...(themes.base ? { base: byName(themes.base) } : {}),
     },
     ...(breakpoints.widths.length > 0 || breakpoints.unreadable > 0 ? { breakpoints } : {}),
+    keys: { document: keys.document },
     fonts: [...fonts.values()],
     assets: [],
     warnings: [...warnings.values()].map(({ first, count }) =>

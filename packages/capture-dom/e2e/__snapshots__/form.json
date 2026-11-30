@@ -18,6 +18,7 @@
  "warnings": [],
  "root": {
   "id": "n0",
+  "key": "k0",
   "paintOrder": 0,
   "visible": true,
   "opacity": 1,
@@ -108,6 +109,7 @@
   "children": [
    {
     "id": "n1",
+    "key": "k1",
     "paintOrder": 1,
     "visible": true,
     "opacity": 1,
@@ -198,6 +200,7 @@
     "children": [
      {
       "id": "n2",
+      "key": "k2",
       "paintOrder": 2,
       "visible": true,
       "opacity": 1,
@@ -297,6 +300,7 @@
       "children": [
        {
         "id": "n3",
+        "key": "k3",
         "paintOrder": 3,
         "visible": true,
         "opacity": 1,
@@ -387,6 +391,7 @@
         "children": [
          {
           "id": "n4",
+          "key": "k3/t0",
           "kind": "text",
           "paintOrder": 4,
           "visible": true,
@@ -421,6 +426,7 @@
        },
        {
         "id": "n5",
+        "key": "k4",
         "paintOrder": 5,
         "visible": true,
         "opacity": 1,
@@ -540,12 +546,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k4/v"
          }
         ]
        },
        {
         "id": "n7",
+        "key": "k5",
         "paintOrder": 7,
         "visible": true,
         "opacity": 1,
@@ -665,12 +673,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k5/v"
          }
         ]
        },
        {
         "id": "n9",
+        "key": "k6",
         "paintOrder": 9,
         "visible": true,
         "opacity": 1,
@@ -763,6 +773,7 @@
        },
        {
         "id": "n10",
+        "key": "k7",
         "paintOrder": 10,
         "visible": true,
         "opacity": 1,
@@ -854,6 +865,7 @@
        },
        {
         "id": "n11",
+        "key": "k8",
         "paintOrder": 11,
         "visible": true,
         "opacity": 1,
@@ -945,6 +957,7 @@
        },
        {
         "id": "n12",
+        "key": "k9",
         "paintOrder": 12,
         "visible": true,
         "opacity": 1,
@@ -1064,12 +1077,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k9/v"
          }
         ]
        },
        {
         "id": "n14",
+        "key": "k10",
         "paintOrder": 14,
         "visible": true,
         "opacity": 1,
@@ -1189,12 +1204,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k10/v"
          }
         ]
        },
        {
         "id": "n16",
+        "key": "k11",
         "paintOrder": 16,
         "visible": true,
         "opacity": 1,
@@ -1287,6 +1304,7 @@
        },
        {
         "id": "n17",
+        "key": "k12",
         "paintOrder": 17,
         "visible": true,
         "opacity": 1,
@@ -1406,12 +1424,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k12/v"
          }
         ]
        },
        {
         "id": "n19",
+        "key": "k13",
         "paintOrder": 19,
         "visible": true,
         "opacity": 1,
@@ -1531,12 +1551,14 @@
             "transform": "none",
             "align": "left"
            }
-          ]
+          ],
+          "key": "k13/v"
          }
         ]
        },
        {
         "id": "n21",
+        "key": "k14",
         "paintOrder": 21,
         "visible": true,
         "opacity": 1,
@@ -1627,6 +1649,7 @@
         "children": [
          {
           "id": "n22",
+          "key": "k14/t0",
           "kind": "text",
           "paintOrder": 22,
           "visible": true,
@@ -1661,6 +1684,7 @@
        },
        {
         "id": "n23",
+        "key": "k15",
         "paintOrder": 23,
         "visible": true,
         "opacity": 1,
@@ -1752,6 +1776,7 @@
         "children": [
          {
           "id": "n24",
+          "key": "k15/t0",
           "kind": "text",
           "paintOrder": 24,
           "visible": true,
@@ -1786,6 +1811,7 @@
        },
        {
         "id": "n25",
+        "key": "k16",
         "paintOrder": 25,
         "visible": true,
         "opacity": 1,
@@ -1877,6 +1903,7 @@
         "children": [
          {
           "id": "n26",
+          "key": "k17",
           "paintOrder": 26,
           "visible": true,
           "opacity": 1,
@@ -1967,6 +1994,7 @@
           "children": [
            {
             "id": "n27",
+            "key": "k17/t0",
             "kind": "text",
             "paintOrder": 27,
             "visible": true,
