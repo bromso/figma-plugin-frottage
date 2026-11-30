@@ -1513,6 +1513,8 @@ describe("a device set", () => {
     failing?: number[];
     /** Per device, the site page its inner layer links to. */
     links?: (number | undefined)[];
+    /** Per device, ops to build after its own: mains first, then what uses them. */
+    more?: (index: number) => PlanOp[];
   };
   async function importDevices(f: ReturnType<typeof fakeFigma>, run_: Run = {}) {
     const plan = run_.plan ?? layers;
@@ -1543,6 +1545,7 @@ describe("a device set", () => {
           layout: { mode: "NONE" },
           ...(run_.links?.[index] !== undefined ? { linkPage: run_.links[index] } : {}),
         }),
+        ...(run_.more?.(index) ?? []),
       ]);
       if (run_.cancelAt === index) {
         await a.cancel();
@@ -1688,6 +1691,44 @@ describe("a device set", () => {
         links: [1, undefined, undefined, 0],
       });
       expect(second.r?.links).toEqual({ made: 0, failed: 2 });
+    });
+
+    test("an instance link whose layer isn't there is counted, and the instance stays", async () => {
+      const f = fakeFigma();
+      const more = (index: number): PlanOp[] =>
+        index === 0
+          ? [
+              frame("m/n", null, { fills, childCount: 1, component: { key: "m", name: "m" } }),
+              frame("m/c", "m/n", { fills, layout: { mode: "NONE" } }),
+              {
+                op: "instance",
+                id: "i",
+                parent: "a",
+                name: "i",
+                x: 0,
+                y: 0,
+                w: 100,
+                h: 100,
+                key: "m",
+                resize: false,
+                overrides: [],
+                links: [
+                  { path: [3], url: "https://site.test/pricing", page: 1 },
+                  { path: [0], url: "https://site.test/pricing", page: 1 },
+                ],
+              },
+            ]
+          : [];
+      const { r } = await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        more,
+      });
+      const [home] = sections(f);
+      const instance = home.children[0].children.find((n: FakeNode) => n.type === "INSTANCE");
+      expect(instance).toBeDefined();
+      expect(instance?.children[0].reactions).toHaveLength(1);
+      expect(r?.links).toEqual({ made: 1, failed: 1 });
     });
 
     test("cancel on a later page takes back every section", async () => {

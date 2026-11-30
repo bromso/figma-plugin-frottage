@@ -945,19 +945,26 @@ export function missingFonts(report: ImportReport, available: FontRef[]): Missin
  * linked run, unless the nearest linked layer above it links to the same address already.
  */
 function addLinks(root: CaptureNode, ops: PlanOp[]): void {
+  const byId = new Map(ops.map((op) => [op.id, op]));
   const linkOf = new Map<string, string>();
-  const pending: CaptureNode[] = [root];
-  for (let node = pending.pop(); node; node = pending.pop()) {
+  // An element that became no layer of its own, such as an `<a>` collapsed into its only child,
+  // passes its link down to the layers that stand for it.
+  const pending: { node: CaptureNode; inherited?: string }[] = [{ node: root }];
+  for (let at = pending.pop(); at; at = pending.pop()) {
+    const { node, inherited } = at;
     if (node.kind === "element") {
-      if (node.semantic.href) linkOf.set(node.id, node.semantic.href);
-      pending.push(...node.children);
+      const href = node.semantic.href ?? inherited;
+      if (href && byId.has(node.id)) linkOf.set(node.id, href);
+      const down = byId.has(node.id) ? undefined : href;
+      for (const child of node.children) pending.push({ node: child, inherited: down });
     } else if (node.kind === "text") {
-      const href = node.runs.find((r) => r.href)?.href;
+      const href = node.runs.find((r) => r.href)?.href ?? inherited;
       if (href) linkOf.set(node.id, href);
+    } else if (inherited) {
+      linkOf.set(node.id, inherited);
     }
   }
   if (linkOf.size === 0) return;
-  const byId = new Map(ops.map((op) => [op.id, op]));
   for (const op of ops) {
     const link = linkOf.get(op.id);
     if (!link) continue;

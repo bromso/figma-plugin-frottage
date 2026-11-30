@@ -1562,7 +1562,11 @@ export async function runImports(
         const outcome = await importSet(whole, ctx, () =>
           devicesSpec(whole, ctx, placement, leftOut, {
             pages: pages.flatMap(({ kept }, p) => kept.versions.map(() => p)),
-            names: pageNames(pages.map(({ kept }) => kept.versions[0] as LoadedFile)),
+            // Named as the review listed them, every page of the file counted.
+            names: pages.map(
+              ({ whole: w }) =>
+                pageNames(sets.map((set) => set.versions[0] as LoadedFile))[sets.indexOf(w)] ?? ""
+            ),
             addresses: pages.map(({ kept }) => {
               const capture = (kept.versions[0] as LoadedFile).capture;
               const asked = capture.site?.pages[capture.site.index]?.url;

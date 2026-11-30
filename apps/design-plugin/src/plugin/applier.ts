@@ -416,6 +416,7 @@ export function createApplier(api: PluginAPI) {
     const back = held?.previousPage;
     if (made && back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
     held = null;
+    linkFailures = 0;
     // After the mains: one would keep what it uses in use.
     if (tokens) cleaning = Promise.all([cleaning, tokens.discard()]);
     tokens = null;
@@ -1888,9 +1889,13 @@ export function createApplier(api: PluginAPI) {
     if (op.op !== "instance" || !op.links) return;
     for (const link of op.links) {
       if (link.page === undefined) continue;
-      const inner = link.path.length === 0 ? node : childAt(node as InstanceNode, link.path);
-      if (inner) versionLinks.push({ node: inner as SceneNode, page: link.page });
-      else linkFailures++;
+      // A layer the instance doesn't have, as after a swap Figma refused, costs the link only.
+      try {
+        const inner = link.path.length === 0 ? node : childAt(node as InstanceNode, link.path);
+        versionLinks.push({ node: inner as SceneNode, page: link.page });
+      } catch {
+        linkFailures++;
+      }
     }
   }
 
@@ -2287,7 +2292,10 @@ export function createApplier(api: PluginAPI) {
     }
     held.sections = kept;
     layoutFailures += placeSections(held);
-    const links = await addInteractions(held);
+    const set = held;
+    const links = await addInteractions(set);
+    // A cancel while the interactions were added took the set back already.
+    if (held !== set) return NO_SET;
     api.commitUndo();
     select(target, kept.length > 0 ? kept : frames);
     const shared = held.shared?.components;

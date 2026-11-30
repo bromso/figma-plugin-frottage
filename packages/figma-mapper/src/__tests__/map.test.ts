@@ -1697,6 +1697,26 @@ describe("prototype links", () => {
     expect(plan.ops.find((o) => o.id === "t")?.link).toBe("https://site.test/about");
   });
 
+  test("an <a> collapsed into its only child gives that child its link", () => {
+    const card = el(
+      "card",
+      [0, 0],
+      [],
+      { style: { ...el("x", [0, 0]).style, backgroundColor: { r: 1, g: 0, b: 0, a: 1 } } },
+      [200, 100]
+    );
+    const link = el(
+      "a",
+      [0, 0],
+      [card],
+      { semantic: { tag: "a", href: "https://site.test/pricing" } },
+      [200, 100]
+    );
+    const plan = mapCapture(page(link), inter, LINKED);
+    expect(plan.ops.some((o) => o.id === "a")).toBe(false);
+    expect(plan.ops.find((o) => o.id === "card")?.link).toBe("https://site.test/pricing");
+  });
+
   test("without the option no layer carries a link", () => {
     const plan = mapCapture(
       page(anchor("a", 0, "https://site.test/pricing")),
