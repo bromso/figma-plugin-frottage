@@ -2699,6 +2699,155 @@ describe("a device set", () => {
     for (const v of set.children as FakeNode[]) expect(ownModes(v, f)).toBe(0);
   });
 
+  describe("the responsive frame", () => {
+    const width: PlanVariable = {
+      ...minWidth,
+      key: "breakpoint:breakpoint/width",
+      name: "breakpoint/width",
+      values: [390, 768, 1440],
+    };
+    const show = (name: string, values: boolean[]): PlanVariable => ({
+      ...minWidth,
+      key: `breakpoint:show/${name}`,
+      name: `show/${name}`,
+      type: "BOOLEAN",
+      values,
+      scopes: [],
+    });
+    const plan: PlanLayers = {
+      ...layers,
+      variables: [
+        ...layers.variables,
+        width,
+        show("lg", [false, false, true]),
+        show("base", [true, false, false]),
+      ],
+    };
+    /** A page whose navigation shows on lg and whose menu shows on base, around a shared main. */
+    const page = (extra: PlanOp[] = []): PlanOp[] => [
+      frame("r0/a", null, {
+        w: 1440,
+        h: 800,
+        fills,
+        childCount: 3 + extra.length,
+        buildMode: "lg",
+        keepLayout: true,
+        sizeKeys: { w: width.key },
+      }),
+      frame("r0/nav", "r0/a", { name: "nav", buildMode: "lg", visibleKey: "breakpoint:show/lg" }),
+      frame("r2/menu", "r0/a", {
+        name: "menu",
+        buildMode: "base",
+        visibleKey: "breakpoint:show/base",
+      }),
+      frame("r0/main", "r0/a", { name: "main", buildMode: "lg", keepLayout: true }),
+      ...extra,
+    ];
+    const main = (h: number) => ({ id: "r0/main", name: "main", x: 5, y: 6, w: 100, h });
+    async function importResponsive(
+      ops: PlanOp[],
+      checks: { mode: string; sections: ReturnType<typeof main>[] }[],
+      f = fakeFigma()
+    ) {
+      const a = createApplier(f.figma);
+      await a.beginDeviceSet({ ...open("current-page"), layers: plan });
+      await a.begin({
+        ...meta,
+        name: TITLE,
+        version: { index: 0, label: "Responsive" },
+        device: { mode: "", breakpoint: "lg" },
+        responsive: { checks },
+      });
+      await a.importTokens(
+        { textStyles: [], colors: [], collection: "example.com", layers: plan },
+        DEFAULT_IMPORT_OPTIONS
+      );
+      await a.applyBatch(ops);
+      const r = await a.end();
+      await a.endSet();
+      const [frameNode] = sectionOf(f).children as [FakeNode];
+      const breakpoint = collectionNamed(f, "Breakpoint");
+      const on = (mode: string) => {
+        frameNode.explicitModes[breakpoint.id] = modeIn(breakpoint, mode);
+      };
+      return { f, r, frameNode, breakpoint, on };
+    }
+
+    test("is named Responsive, ends on the widest mode, and shows each layer in its own", async () => {
+      const { r, frameNode, breakpoint, on, f } = await importResponsive(page(), [
+        { mode: "lg", sections: [main(50)] },
+        { mode: "base", sections: [main(50)] },
+      ]);
+      expect(frameNode.name).toBe(`${TITLE} — Responsive`);
+      expect(r.failedOps).toBe(0);
+      expect(r.responsive).toEqual({ off: [], unchecked: [], bindFailures: 0 });
+      expect(frameNode.explicitModes[breakpoint.id]).toBe(modeIn(breakpoint, "lg"));
+      // No Device mode: Device only holds reference sizes.
+      expect(frameNode.explicitModes[collectionNamed(f, "Device").id]).toBeUndefined();
+      const [nav, menu, shared] = frameNode.children as [FakeNode, FakeNode, FakeNode];
+      expect([nav.visible, menu.visible, shared.visible]).toEqual([true, false, true]);
+      on("base");
+      expect([nav.visible, menu.visible, shared.visible]).toEqual([false, true, true]);
+      expect(f.sizeIn(frameNode).width).toBe(390);
+    });
+
+    test("a top layer that is another size than the page in one mode is named with that mode", async () => {
+      const { r } = await importResponsive(page(), [
+        { mode: "lg", sections: [main(50)] },
+        { mode: "base", sections: [main(64)] },
+      ]);
+      expect(r.responsive?.off).toEqual([
+        { mode: "base", name: "main", dx: 0, dy: 0, dw: 0, dh: -14 },
+      ]);
+    });
+
+    test("a layer the page shows in a mode and the frame hides there is reported", async () => {
+      const nav = { id: "r0/nav", name: "nav", x: 5, y: 6, w: 100, h: 50 };
+      const { r } = await importResponsive(page(), [
+        { mode: "lg", sections: [nav] },
+        { mode: "base", sections: [nav] },
+      ]);
+      expect(r.responsive?.off).toEqual([
+        { mode: "base", name: "nav", dx: 0, dy: 0, dw: 0, dh: 0, hidden: true },
+      ]);
+    });
+
+    test("a mode the file has not is reported unchecked, and its layers are still built", async () => {
+      const lost = frame("r1/aside", "r0/a", {
+        name: "aside",
+        buildMode: "xl",
+        visibleKey: "breakpoint:show/lg",
+      });
+      const { r, frameNode } = await importResponsive(page([lost]), [
+        { mode: "lg", sections: [main(50)] },
+        { mode: "xl", sections: [main(50)] },
+      ]);
+      expect(r.responsive?.unchecked).toEqual(["xl"]);
+      expect(r.responsive?.off).toEqual([]);
+      expect(frameNode.children).toHaveLength(4);
+      expect(r.failedOps).toBe(0);
+    });
+
+    test("a layer that cannot bind whether it shows is counted", async () => {
+      const { r } = await importResponsive(
+        page(),
+        [{ mode: "lg", sections: [main(50)] }],
+        fakeFigma({ failVisibleBinding: true })
+      );
+      expect(r.responsive?.bindFailures).toBe(2);
+    });
+
+    test("a frame that is not the responsive one reports no check", async () => {
+      const f = fakeFigma();
+      const { r } = await importDevices(f);
+      expect(r).not.toBeNull();
+      const a = createApplier(fakeFigma().figma);
+      await a.begin(meta);
+      await a.applyBatch([frame("a")]);
+      expect((await a.end()).responsive).toBeUndefined();
+    });
+  });
+
   test("the shared sets report with the set, not with the frame that made them", async () => {
     const { ends, set } = await importShared({
       devices: [

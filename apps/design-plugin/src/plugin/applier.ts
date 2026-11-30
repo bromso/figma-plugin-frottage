@@ -13,6 +13,7 @@ import type {
   PlanTokens,
   PlanTrack,
   PlanVersionTokens,
+  ResponsiveCheck,
 } from "@repo/figma-mapper";
 import {
   type ComponentSet,
@@ -58,6 +59,30 @@ export type ImportMeta = {
    * once for every frame, in a section below the frames, on the widest frame's `device` modes.
    */
   components?: { keys: string[]; device: { mode: string; breakpoint: string | null } };
+  /**
+   * This version is the set's responsive frame: its ops name the Breakpoint mode each is built in,
+   * and once built it is compared, in each mode, with what the page's top layers measure there.
+   */
+  responsive?: { checks: ResponsiveCheck[] };
+};
+
+/** A top layer of a responsive frame that came out more than the tolerance from the page. */
+export type ResponsiveOff = {
+  mode: string;
+  name: string;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  /** The layer does not show in the mode, where the page has it. */
+  hidden?: true;
+};
+export type ResponsiveResult = {
+  off: ResponsiveOff[];
+  /** Modes Figma would not switch the frame to, so nothing is known of them. */
+  unchecked: string[];
+  /** Layers whose visibility could not be bound, so they show in every mode. */
+  bindFailures: number;
 };
 
 /** A page captured on several devices, imported as one frame per device in one section. */
@@ -72,6 +97,8 @@ export type DeviceSetMeta = {
 };
 export type EndResult = TokenCounts & {
   rootId: string;
+  /** A responsive frame's check against the page in each mode. */
+  responsive?: ResponsiveResult;
   failedOps: number;
   missingImages: number;
   rewrappedTexts: number;
@@ -198,6 +225,8 @@ const NO_SET: SetResult = { rootIds: [], layoutFailures: 0, plainVersions: [], .
 
 const fontKey = (f: FontRef) => `${f.family}\u0000${f.style}`;
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** How far, in px, a responsive frame's top layer may be from the page before it is reported. */
+const RESPONSIVE_TOLERANCE = 2;
 /** UTF-8 size without TextEncoder, which the plugin sandbox may not have. */
 function utf8Bytes(text: string): number {
   let n = 0;
@@ -250,6 +279,11 @@ export function createApplier(api: PluginAPI) {
   let components: ComponentSet | null = null;
   /** The definition whose ops are arriving, until the page root's do. */
   let definition: string | null = null;
+  /** The responsive frame being built: its checks, the mode it is in, and what went wrong. */
+  let responsive: NonNullable<ImportMeta["responsive"]> | null = null;
+  let builtMode: string | null = null;
+  let unbuiltModes = new Set<string>();
+  let visibleFailures = 0;
   /** Definitions short of a child. Overrides go by index, so they would land on the wrong layer. */
   let broken = new Set<string>();
   let componentsCreated = 0;
@@ -299,6 +333,8 @@ export function createApplier(api: PluginAPI) {
     active = false;
     rootAttempted = false;
     pending = null;
+    responsive = null;
+    builtMode = null;
     nodes = new Map();
     failed = new Set();
     images = new Map();
@@ -587,6 +623,10 @@ export function createApplier(api: PluginAPI) {
     active = true;
     versionIndex = set ? (meta.version?.index ?? null) : null;
     deviceModes = set ? (meta.device ?? null) : null;
+    responsive = set ? (meta.responsive ?? null) : null;
+    builtMode = responsive ? (meta.device?.breakpoint ?? null) : null;
+    unbuiltModes = new Set();
+    visibleFailures = 0;
     rootName = meta.version ? `${meta.name} — ${meta.version.label}` : meta.name;
     page = set?.page ?? api.currentPage;
     const target = page;
@@ -1646,6 +1686,7 @@ export function createApplier(api: PluginAPI) {
     try {
       const node = await build(op);
       bindSize(node, op);
+      bindVisible(node, op);
       nodes.set(op.id, node);
       tracker.track(op, node, fillFit);
     } catch {
@@ -1686,18 +1727,141 @@ export function createApplier(api: PluginAPI) {
     return run === generation;
   }
 
+  /**
+   * Verifies the frames that are ready. In a responsive frame only those built in the mode it is
+   * in now: a layer is measured against the page at its own breakpoint.
+   */
+  const drain = (run: number): Promise<boolean> =>
+    tracker.drain(
+      overBudget,
+      () => breathe(run),
+      responsive ? (op) => op.buildMode === undefined || op.buildMode === builtMode : undefined
+    );
+
+  /** Puts the responsive frame on a Breakpoint mode. False when the file has none or refuses. */
+  function setFrameMode(mode: string): boolean {
+    const target = tokens?.layerMode("breakpoint", mode);
+    if (!root || !target) return false;
+    try {
+      root.setExplicitVariableModeForCollection(target.collection, target.modeId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Moves the responsive frame to the mode the next layer is built in: what is ready in the mode
+   * it leaves is verified first, and what waited for the mode it enters right after. A mode the
+   * frame cannot take is noted, and its layers are built where the frame is.
+   */
+  async function buildIn(mode: string, run: number): Promise<boolean> {
+    if (unbuiltModes.has(mode)) return true;
+    if (!(await drain(run))) return false;
+    if (!setFrameMode(mode)) {
+      unbuiltModes.add(mode);
+      return true;
+    }
+    builtMode = mode;
+    // Measured in Figma: after a mode switch a hugging frame's own size is one turn behind, though
+    // its children's sizes, places and visibility are current at once.
+    await tick();
+    if (run !== generation) return false;
+    return drain(run);
+  }
+
+  /** Binds a responsive frame's layer to the boolean that shows it in its breakpoints. */
+  function bindVisible(node: SceneNode, op: PlanOp) {
+    if (!op.visibleKey) return;
+    const variable = bindable()?.spacing(op.visibleKey);
+    try {
+      if (!variable) throw new Error("no variable");
+      node.setBoundVariable("visible", variable);
+    } catch {
+      visibleFailures++;
+    }
+  }
+
   async function applyBatch(ops: PlanOp[]): Promise<void> {
     if (!active) throw new Error("import not started");
     const run = generation;
     sliceStart = Date.now();
     for (const op of ops) {
       if (overBudget() && !(await breathe(run))) return;
+      if (responsive && root && op.buildMode !== undefined && op.buildMode !== builtMode) {
+        if (!(await buildIn(op.buildMode, run))) return;
+      }
       // Verification can still change a main, and an instance reads what it ends up as.
-      if (op.op === "instance" && !(await tracker.drain(overBudget, () => breathe(run)))) return;
+      if (op.op === "instance" && !(await drain(run))) return;
       await applyOp(op);
       if (run !== generation) return;
     }
-    if (await tracker.drain(overBudget, () => breathe(run))) await tick();
+    if (await drain(run)) await tick();
+  }
+
+  /** How far a layer is from its frame's corner, through the layers between. */
+  function placeIn(node: SceneNode, frame: FrameNode): { x: number; y: number } {
+    let [x, y] = [0, 0];
+    for (let at: BaseNode | null = node; at && at !== frame; at = at.parent) {
+      if ("x" in at) {
+        x += at.x;
+        y += at.y;
+      }
+    }
+    return { x, y };
+  }
+
+  /**
+   * Verifies what each remaining breakpoint built, then switches the finished responsive frame
+   * through every mode and compares its top layers with the page, and leaves it on `home`.
+   */
+  async function checkResponsive(
+    frame: FrameNode,
+    checks: ResponsiveCheck[],
+    home: string | null,
+    run: number
+  ): Promise<ResponsiveResult | null> {
+    for (const mode of tracker.waitingModes()) {
+      if (setFrameMode(mode)) builtMode = mode;
+      await tick();
+      if (run !== generation || !(await drain(run))) return null;
+    }
+    // Whatever a mode the frame could not take left behind.
+    if (!(await tracker.drain(overBudget, () => breathe(run)))) return null;
+    const off: ResponsiveOff[] = [];
+    const unchecked: string[] = [...unbuiltModes];
+    const round = (n: number) => Math.round(n * 10) / 10;
+    for (const { mode, sections } of checks) {
+      if (unbuiltModes.has(mode)) continue;
+      if (!setFrameMode(mode)) {
+        unchecked.push(mode);
+        continue;
+      }
+      // Measured in Figma: a hugging frame's size read in the same turn as a mode switch is the
+      // one before; a turn later it is current.
+      await tick();
+      if (run !== generation) return null;
+      for (const section of sections) {
+        const node = nodes.get(section.id);
+        if (!node || !("width" in node)) continue;
+        if (!node.visible) {
+          off.push({ mode, name: section.name, dx: 0, dy: 0, dw: 0, dh: 0, hidden: true });
+          continue;
+        }
+        const at = placeIn(node, frame);
+        const d = {
+          dx: round(at.x - section.x),
+          dy: round(at.y - section.y),
+          dw: round(node.width - section.w),
+          dh: round(node.height - section.h),
+        };
+        if (Object.values(d).some((v) => Math.abs(v) > RESPONSIVE_TOLERANCE)) {
+          off.push({ mode, name: section.name, ...d });
+        }
+      }
+    }
+    if (home !== null && setFrameMode(home)) builtMode = home;
+    return { off, unchecked, bindFailures: visibleFailures };
   }
 
   /** A set's tokens are the whole set's, so `endSet` gives them and no version does. */
@@ -1749,6 +1913,10 @@ export function createApplier(api: PluginAPI) {
       }
       tracker.closeOpen();
       sliceStart = Date.now();
+      const checked = responsive
+        ? await checkResponsive(done, responsive.checks, deviceModes?.breakpoint ?? null, run)
+        : undefined;
+      if (checked === null) return CANCELLED;
       if (!(await tracker.drain(overBudget, () => breathe(run)))) return CANCELLED;
       const box = held?.section;
       if (box && held)
@@ -1771,6 +1939,7 @@ export function createApplier(api: PluginAPI) {
         ...tracker.counts(),
         ...componentCounts(),
         ...tokenCounts(),
+        ...(checked ? { responsive: checked } : {}),
       };
       if (held) {
         // Kept, but only until the set is: `reset` still removes these.

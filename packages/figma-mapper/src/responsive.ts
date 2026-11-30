@@ -252,6 +252,7 @@ export function unifyPages(
       parent: parentId,
       name: u.copy ? `${op.name} · ${label}` : op.name,
       buildMode: names[mode] as string,
+      ...(u.modes.length > 1 ? { keepLayout: true as const } : {}),
       ...(parent && u.modes.length < within ? { visibleKey: showKey(u.modes) } : {}),
       ...(parent === null ? { sizeKeys: { ...op.sizeKeys, w: WIDTH_KEY } } : {}),
     } as PlanOp;

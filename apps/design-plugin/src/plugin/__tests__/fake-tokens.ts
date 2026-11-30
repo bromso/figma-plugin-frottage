@@ -11,6 +11,8 @@ export type TokenOptions = {
   failTokens?: string[];
   /** A name that createVariable refuses. */
   failVariableName?: string;
+  /** A layer refuses a variable for whether it shows. */
+  failVisibleBinding?: boolean;
   /** A text style field that refuses its variable, as `setBoundVariable` can. */
   failStyleBinding?: string;
   /** A corner radius field that refuses its variable. */
@@ -363,6 +365,9 @@ export function tokenModel(
         } else if (type === "FLOAT") {
           if (typeof value !== "number") throw new Error("needs a number");
           valuesByMode[modeId] = Math.fround(value);
+        } else if (type === "BOOLEAN") {
+          if (typeof value !== "boolean") throw new Error("needs a boolean");
+          valuesByMode[modeId] = value;
         } else {
           if (typeof value !== "object") throw new Error("needs a color");
           valuesByMode[modeId] = stored(value);
@@ -450,7 +455,8 @@ export function tokenModel(
       createVariable(name: string, collection: Fake, type: string) {
         called("createVariable");
         if (typeof collection === "string") throw new Error("dynamic-page needs the collection");
-        if (!["COLOR", "FLOAT", "STRING"].includes(type)) throw new Error("unexpected type");
+        if (!["COLOR", "FLOAT", "STRING", "BOOLEAN"].includes(type))
+          throw new Error("unexpected type");
         return makeVariable(name, collection, type);
       },
       createVariableAlias(variable: Fake) {
@@ -531,7 +537,10 @@ export function tokenModel(
         // Text binds its characters to a string variable, with its font loaded as for any edit. What
         // it shows stays: a frame binds in the language its text was captured in.
         const text = field === "characters" && node.type === "TEXT";
-        if (![...BINDABLE_LENGTHS, ...CORNERS].includes(field) && !text)
+        // A layer shows by a boolean variable, mode by mode.
+        const shows = field === "visible";
+        if (shows && opts.failVisibleBinding) throw new Error("visible refused");
+        if (![...BINDABLE_LENGTHS, ...CORNERS].includes(field) && !text && !shows)
           throw new Error(`can't bind ${field}`);
         if (opts.failRadiusBinding === field) throw new Error(`${field} refused`);
         if (text && opts.failTextBinding) throw new Error("characters refused");
@@ -541,7 +550,7 @@ export function tokenModel(
           return;
         }
         if (!variables.has(variable?.id)) throw new Error("unknown variable");
-        const type = text ? "STRING" : "FLOAT";
+        const type = text ? "STRING" : shows ? "BOOLEAN" : "FLOAT";
         if (variable.resolvedType !== type) throw new Error(`needs a ${type} variable`);
         if (text && !loaded.has(fontId(node.fontName))) throw new Error("the font isn't loaded");
         node.boundVariables = {

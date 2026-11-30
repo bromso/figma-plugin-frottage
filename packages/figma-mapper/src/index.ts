@@ -56,6 +56,7 @@ export type {
   StagedLayers,
   StagedVariable,
 } from "./plan";
+export type { ResponsiveCheck, ResponsiveSection } from "./responsive";
 export {
   type ComponentInput,
   extractVariantSets,

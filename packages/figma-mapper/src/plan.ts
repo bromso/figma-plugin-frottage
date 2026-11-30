@@ -342,6 +342,11 @@ export type PlanOp = (
    * in, so that it is laid out and measured as on the page at that width.
    */
   buildMode?: string;
+  /**
+   * In a responsive frame, a layer that stands for several breakpoints: its auto layout is what
+   * re-lays it between them, so it is never put back to absolute positions.
+   */
+  keepLayout?: true;
 };
 
 export type ImportReport = {
