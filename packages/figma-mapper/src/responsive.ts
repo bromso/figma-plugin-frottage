@@ -431,7 +431,9 @@ export function unifyPages(
     values: number[],
     modes: number[],
     path: string,
-    suffix = ""
+    suffix = "",
+    /** A variable of its own, which the applier may change for this layer alone. */
+    own = false
   ): string | null => {
     // A page the layer is not in reads its nearest page's value: nothing shows it there.
     const perPage = pages.map((_, page) => {
@@ -447,14 +449,14 @@ export function unifyPages(
           ? field
           : "space";
     const id = `${kind}|${perPage.join(",")}`;
-    const known = byValues.get(id);
+    const known = own ? undefined : byValues.get(id);
     if (known) return known;
     const base = `layout/${path}/${FIELD_NAMES[field]}${suffix}`;
     let name = base;
     for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
     taken.add(name);
     const key = `breakpoint:${name}`;
-    byValues.set(id, key);
+    if (!own) byValues.set(id, key);
     layout.push({ key, name, field, values: perPage });
     return key;
   };
@@ -473,7 +475,9 @@ export function unifyPages(
       if (field === "x" || field === "y") continue;
       if (field === "w" && u.from.node.parent === null) continue;
       const suffix = run !== undefined && runs.length > 1 ? `-${run + 1}` : "";
-      const key = variableFor(field, values, u.modes, path, suffix);
+      // A text's width is its own: the applier widens it, breakpoint by breakpoint, to its lines.
+      const own = field === "w" && op.op === "text";
+      const key = variableFor(field, values, u.modes, path, suffix, own);
       if (!key) continue;
       if (field === "fontSize" || field === "lineHeight" || field === "letterSpacing") {
         const target = runs[run ?? 0];
@@ -485,7 +489,16 @@ export function unifyPages(
       else padding[PADDING.indexOf(field as (typeof PADDING)[number])] = key;
     }
     if (sizeKeys.w || sizeKeys.h) op.sizeKeys = sizeKeys;
-    if (op.op === "text") op.runs = runs;
+    if (op.op === "text") {
+      op.runs = runs;
+      if (sizeKeys.w) {
+        op.fitLines = Object.fromEntries(
+          u.members.flatMap((m) =>
+            m.node.op.op === "text" ? [[names[m.mode] as string, m.node.op.lineCount]] : []
+          )
+        );
+      }
+    }
     if (flow && op.op === "frame") {
       if (padding.some((k) => k !== undefined)) keys.padding = padding;
       op.layout = { ...flow, spacingKeys: keys };
