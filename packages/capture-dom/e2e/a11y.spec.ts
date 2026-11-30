@@ -53,6 +53,8 @@ test("each element records its accessibility facts as Chrome has them", async ({
     )
   );
   expect(json).not.toContain("ada@example.com");
+  // A field's text is its value: never in a label or a description.
+  expect(json).not.toContain("SECRET");
   const nodes = byId(JSON.parse(json) as Capture);
   const facts = (id: string) => nodes.get(id)?.semantic.a11y;
   expect(facts("menu")).toEqual({ focusable: true, states: { expanded: false } });
@@ -69,4 +71,7 @@ test("each element records its accessibility facts as Chrome has them", async ({
   // The link inside the card is its text; only the card, where the pointer starts, records it.
   expect(json.match(/"pointer":true/g)).toHaveLength(1);
   expect(facts("deco")).toEqual({ altEmpty: true });
+  expect(facts("msg")?.label).toBe("Message");
+  expect(facts("country")?.label).toBe("Country");
+  expect(facts("described")?.describedBy).toBe("Hint");
 });

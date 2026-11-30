@@ -32,7 +32,8 @@ function referenced(el: Element, ids: string | null, text: A11yDeps["text"]): st
       return found ? clip(text(found)) : "";
     })
     .filter(Boolean)
-    .join(" ");
+    .join(" ")
+    .slice(0, TEXT_MAX);
 }
 
 function isDisabled(el: Element): boolean {
@@ -55,26 +56,33 @@ function nativelyFocusable(el: Element): boolean {
   if (tag === "summary") return el.parentElement?.localName === "details";
   if (tag === "iframe") return true;
   if ((tag === "audio" || tag === "video") && el.hasAttribute("controls")) return true;
-  const editable = el.getAttribute("contenteditable");
-  return editable !== null && editable !== "false";
+  const editable = el.getAttribute("contenteditable")?.toLowerCase();
+  return editable !== undefined && editable !== "false";
 }
 
-/** A form field's `<label>` texts. */
+/**
+ * A form field's `<label>` texts. Browsers list them in `labels`; an engine without it falls back
+ * to a wrapping label that names no other field, and the labels that name this one.
+ */
 function labelOf(el: Element, text: A11yDeps["text"]): string {
   if (!CONTROLS.has(el.localName)) return "";
   const labels = (el as HTMLInputElement).labels;
-  const found: Element[] = labels ? Array.from(labels) : [];
-  if (found.length === 0) {
+  let found: Element[] = labels ? Array.from(labels) : [];
+  if (!labels) {
     const wrapping = el.closest("label");
-    if (wrapping) found.push(wrapping);
+    if (wrapping && !wrapping.hasAttribute("for")) found.push(wrapping);
     const id = el.getAttribute("id");
     const tree = el.getRootNode() as Partial<Document>;
     if (id && tree.querySelectorAll) {
       for (const label of Array.from(tree.querySelectorAll("label[for]"))) {
-        if (label.getAttribute("for") === id && !found.includes(label)) found.push(label);
+        if (label.getAttribute("for") === id) found.push(label);
       }
     }
+    found = [...new Set(found)];
   }
+  // A label with `for` names that field only, even around another.
+  const id = el.getAttribute("id");
+  found = found.filter((label) => !label.hasAttribute("for") || label.getAttribute("for") === id);
   return clip(found.map((label) => text(label)).join(" "));
 }
 
@@ -141,7 +149,7 @@ export function a11yOf(el: Element, deps: A11yDeps): A11y | undefined {
   const title = clip(el.getAttribute("title") ?? "");
   if (title) out.title = title;
   if (el.localName === "input") {
-    out.inputType = (el.getAttribute("type") ?? "text").toLowerCase().slice(0, 20);
+    out.inputType = ((el.getAttribute("type") ?? "").trim().toLowerCase() || "text").slice(0, 20);
   }
   if (el.localName === "img" && el.getAttribute("alt") === "") out.altEmpty = true;
   if (el.getAttribute("aria-hidden") === "true") out.ariaHidden = true;

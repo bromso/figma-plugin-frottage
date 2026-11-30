@@ -104,4 +104,29 @@ describe("a11yOf", () => {
     );
     expect(read(doc, "#g")?.labelledBy?.length).toBe(500);
   });
+
+  test("several long references together are still cut to 500 characters", () => {
+    const long = "y".repeat(400);
+    const doc = page(
+      `<span id="l1">${long}</span><span id="l2">${long}</span><button id="b" aria-labelledby="l1 l2" aria-describedby="l2 l1">x</button>`
+    );
+    const facts = read(doc, "#b");
+    expect(facts?.labelledBy?.length).toBe(500);
+    expect(facts?.describedBy?.length).toBe(500);
+  });
+
+  test("contenteditable is read without regard to case", () => {
+    const doc = page('<div id="e" contenteditable="FALSE">x</div>');
+    expect(read(doc, "#e")).toBeUndefined();
+  });
+
+  test("a label for another field isn't credited to the field it wraps", () => {
+    const doc = page('<label for="other">Name <input id="x"></label><input id="other">');
+    expect(read(doc, "#x")?.label).toBeUndefined();
+    expect(read(doc, "#other")?.label?.trim()).toBe("Name");
+  });
+
+  test("an input with an empty type is a text field", () => {
+    expect(read(page('<input id="t" type="">'), "#t")?.inputType).toBe("text");
+  });
 });

@@ -214,6 +214,19 @@ function publicText(node: Node): string {
   return Array.from(node.childNodes, publicText).join("");
 }
 
+/**
+ * Text that names or describes something, as a label does: the public text, without what form
+ * controls hold, since a `<textarea>`'s text is its value and a `<select>`'s options aren't its
+ * name.
+ */
+function labelText(node: Node): string {
+  if (node.nodeType === 3) return publicText(node);
+  if (node.nodeType !== 1 || isPrivate(node as Element)) return "";
+  const tag = (node as Element).localName;
+  if (tag === "textarea" || tag === "select" || tag === "input") return "";
+  return Array.from(node.childNodes, labelText).join("");
+}
+
 export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   const win = doc.defaultView as Window & typeof globalThis;
   const root = doc.documentElement;
@@ -1050,9 +1063,11 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     if (className) semantic.className = className;
     const idName = idToken(el);
     if (idName) semantic.id = idName;
-    const parent = el.parentElement;
+    // Across a shadow root the parent is its host, where the cursor would come from.
+    const parent =
+      el.parentElement ?? ((el.getRootNode() as Partial<ShadowRoot>).host as Element | undefined);
     const a11y = a11yOf(el, {
-      text: publicText,
+      text: labelText,
       cursor: cs(el).cursor,
       parentCursor: parent ? cs(parent).cursor : "auto",
     });
