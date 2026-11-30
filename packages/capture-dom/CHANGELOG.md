@@ -1,5 +1,13 @@
 # @repo/capture-dom
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.13.0
+  - @repo/component-probe@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes
