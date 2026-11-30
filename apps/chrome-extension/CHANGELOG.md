@@ -1,5 +1,19 @@
 # @repo/chrome-extension
 
+## 0.11.0
+
+### Minor Changes
+
+- [#48](https://github.com/bromso/figma-plugin-frottage/pull/48) [`8ed1ea7`](https://github.com/bromso/figma-plugin-frottage/commit/8ed1ea7a01dc068c4ce4914ba4a8a786098c32bd) Thanks [@bromso](https://github.com/bromso)! - Capture several pages of a site in one run. The popup lists the pages the current page links to from its navigation, header and footer, and takes added addresses on the same site; one press captures every ticked page at every ticked size into one file, at most 10 pages. A page that fails is left out and named, and each capture records the run's pages and which one it is.
+
+### Patch Changes
+
+- Updated dependencies [[`8ed1ea7`](https://github.com/bromso/figma-plugin-frottage/commit/8ed1ea7a01dc068c4ce4914ba4a8a786098c32bd)]:
+  - @repo/capture-schema@0.11.0
+  - @repo/capture-dom@0.11.0
+  - @repo/component-probe@0.11.0
+  - @repo/ui@2.6.4
+
 ## 0.10.0
 
 ### Patch Changes

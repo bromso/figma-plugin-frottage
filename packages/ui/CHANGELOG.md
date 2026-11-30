@@ -1,5 +1,14 @@
 # @repo/ui
 
+## 2.6.4
+
+### Patch Changes
+
+- Updated dependencies [[`8ed1ea7`](https://github.com/bromso/figma-plugin-frottage/commit/8ed1ea7a01dc068c4ce4914ba4a8a786098c32bd), [`9ba7532`](https://github.com/bromso/figma-plugin-frottage/commit/9ba75329466832b964fac5e48f2e8e1e2f52ab05)]:
+  - @repo/capture-schema@0.11.0
+  - @repo/figma-mapper@0.11.0
+  - @repo/common@2.6.4
+
 ## 2.6.3
 
 ### Patch Changes

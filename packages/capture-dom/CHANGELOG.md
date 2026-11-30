@@ -1,5 +1,13 @@
 # @repo/capture-dom
 
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [[`8ed1ea7`](https://github.com/bromso/figma-plugin-frottage/commit/8ed1ea7a01dc068c4ce4914ba4a8a786098c32bd)]:
+  - @repo/capture-schema@0.11.0
+  - @repo/component-probe@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes
