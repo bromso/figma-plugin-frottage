@@ -1,5 +1,7 @@
+export { addA11y, nameOf, roleOf } from "./a11y";
 export { buildCatalogue, type Catalogue } from "./catalogue";
 export { extractComponents } from "./components";
+export { contrastRatio, rateContrast } from "./contrast";
 export {
   captureWidth,
   type DeviceEntry,
@@ -18,6 +20,9 @@ export { batchOps, type MissingFont, mapCapture, mapCaptureParts, missingFonts }
 export { isReadableName, layerName } from "./names";
 export { DEFAULT_IMPORT_OPTIONS, type ImportOptions } from "./options";
 export type {
+  A11yCategory,
+  A11yIssue,
+  A11yNote,
   FontRef,
   ImportReport,
   LayerPlan,
