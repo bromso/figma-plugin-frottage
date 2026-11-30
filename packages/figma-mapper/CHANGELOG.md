@@ -1,5 +1,16 @@
 # @repo/figma-mapper
 
+## 0.10.0
+
+### Minor Changes
+
+- [#44](https://github.com/bromso/figma-plugin-frottage/pull/44) [`0bde470`](https://github.com/bromso/figma-plugin-frottage/commit/0bde470895d543290bf3cc928b14d817490f74fc) Thanks [@bromso](https://github.com/bromso)! - The Responsive frame shares a text across breakpoints where only its size, line height, letter spacing, width or wrapping differ: those follow Breakpoint variables, per run. A layer placed above or left of its parent now shares too.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.10.0
+
 ## 0.9.1
 
 ### Patch Changes
