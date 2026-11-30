@@ -402,6 +402,19 @@ export const MAX_CAPTURES = 16;
 /** The most pages a site's file holds, each with up to `MAX_CAPTURES` captures. */
 export const MAX_SITE_PAGES = 10;
 
+/**
+ * What a site's pages are called: their titles, or, where two pages share a title, as a template
+ * site's often do, their paths.
+ */
+function pageNames(firsts: LoadedFile[]): string[] {
+  const titles = firsts.map((v) => importName(v.capture.source));
+  return firsts.map((v, i) =>
+    titles.filter((t) => t === titles[i]).length > 1
+      ? pathOf(v.capture.source.url)
+      : (titles[i] as string)
+  );
+}
+
 /** An address's path, for listing a site's pages. */
 function pathOf(url: string): string {
   try {
@@ -1042,7 +1055,7 @@ async function importSet(
               carry || member.responsive
                 ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
                 : await ctx.assetsOf(version),
-            rootName: importName(version.capture.source),
+            rootName: member.page?.name ?? importName(version.capture.source),
             version: {
               name: version.name,
               label: member.label,
@@ -1490,9 +1503,7 @@ export async function runImports(
         const outcome = await importSet(whole, ctx, () =>
           devicesSpec(whole, ctx, placement, leftOut, {
             pages: pages.flatMap(({ kept }, p) => kept.versions.map(() => p)),
-            names: pages.map(({ kept }) =>
-              importName((kept.versions[0] as LoadedFile).capture.source)
-            ),
+            names: pageNames(pages.map(({ kept }) => kept.versions[0] as LoadedFile)),
             name: hostname || importName((versionsOf[0] as LoadedFile).capture.source),
           })
         );
@@ -1690,10 +1701,15 @@ async function reviewContents(
     languages: deviceSet ? languagesOf(set.versions) : [],
     ...(site
       ? {
-          pages: site.map((page) => {
-            const source = (page.versions[0] as LoadedFile).capture.source;
-            return { name: importName(source), path: pathOf(source.url), on: true };
-          }),
+          pages: (() => {
+            const firsts = site.map((page) => page.versions[0] as LoadedFile);
+            const names = pageNames(firsts);
+            return firsts.map((v, i) => ({
+              name: names[i] as string,
+              path: pathOf(v.capture.source.url),
+              on: true,
+            }));
+          })(),
         }
       : {}),
     placement: "new-page",

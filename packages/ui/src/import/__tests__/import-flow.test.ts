@@ -1594,6 +1594,19 @@ describe("a device set", () => {
       expect(last.versions).toHaveLength(6);
     });
 
+    test("pages that share a title are named by their paths", async () => {
+      const same = PAGES.map((p) => ({ ...p, title: "Mainline" }));
+      const { port, last } = await runDevices([siteFile(same)]);
+      expect(port.begins.map((b) => [b.page?.name, b.name])).toEqual([
+        ["/", "/"],
+        ["/", "/"],
+        ["/pricing", "/pricing"],
+        ["/pricing", "/pricing"],
+      ]);
+      if (last.step !== "done") throw new Error("not done");
+      expect(last.sets[0]?.notes).toContain("Pages: /, /pricing");
+    });
+
     test("an unticked page makes no frames", async () => {
       const { port } = await runDevices([siteFile(PAGES)], fakePort(), (_, d) => ({
         ...d,
