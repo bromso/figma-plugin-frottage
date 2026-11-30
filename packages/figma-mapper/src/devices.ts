@@ -1262,15 +1262,33 @@ function extraPage(
         const shows = held.bound.get(`${need.id}|${need.field}`)?.[mode] ?? main;
         return shows !== undefined && Math.abs(own - shows) <= EXTRA_SIZE_TOLERANCE;
       });
+  /** The components a main holds instances of, by its key. */
+  const nested = new Map(
+    again.definitions.flatMap(({ ops }): [string, string[]][] => {
+      const [root] = ops;
+      const key = root?.op === "frame" ? root.component?.key : undefined;
+      const held = ops.flatMap((op) => (op.op === "instance" ? [op.key] : []));
+      return key === undefined ? [] : [[key, held]];
+    })
+  );
   const stands = (op: Extract<PlanOp, { op: "instance" }>): boolean => {
-    if (!known(op.key) || !sized(op.key)) return false;
-    const named = [
+    // The instance shows its main and every main inside it or swapped into it, so each of those
+    // must be the frames' own and the size the page has here.
+    const reached = new Set<string>();
+    const queue = [
+      op.key,
+      ...op.overrides.flatMap((over) => (over.kind === "swap" ? [over.key] : [])),
       ...Object.values(op.properties ?? {}).filter(
         (v): v is string => typeof v === "string" && v.startsWith("icon:")
       ),
-      ...op.overrides.flatMap((over) => (over.kind === "swap" ? [over.key] : [])),
     ];
-    return named.every((key) => held.looks.has(key));
+    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+      if (reached.has(key)) continue;
+      reached.add(key);
+      if (!known(key) || !sized(key)) return false;
+      queue.push(...(nested.get(key) ?? []));
+    }
+    return true;
   };
   const out: PlanOp[] = [];
   const gone = new Set<string>();

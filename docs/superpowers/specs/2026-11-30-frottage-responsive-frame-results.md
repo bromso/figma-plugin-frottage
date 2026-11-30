@@ -105,6 +105,24 @@ What is still kept per breakpoint: grids with another number of columns, rows an
 
 **Not run:** a real import in Figma with stage 4. The plugin's per-mode check is what will say where a merged layer does not lay out as the page; expect some.
 
+## After stage 4: the extra captures' breakpoints (2026-11-30)
+
+Stage 4 was checked in a real import: in `base`, `md` and `min 1400` the frame's size, every text and every image sit where the device frames have them; the frame had 997 layers.
+
+Three changes, all in `shareComponents` (`devices.ts`), asked for by the owner one after the other:
+
+- **Instances in the extras' modes.** A second sharing pass runs with the extras among the inputs as entries that do not decide. Its only use for pages is `extraPage`: an instance stands where the main it names, and every main inside it or swapped into it, serialises the same in both passes, and each size such a main would show in the extra's mode is the extra's own. Anything else goes back to the layers it was captured as. The first pass is untouched.
+- **Extras give bound sizes their own mode's value.** A size a main binds took the nearest wider device's value in an extra's mode; it now takes what the extra measured, where the extra has the very main. This runs with the responsive frame or without, so the variables are the same either way.
+- **Sizes that differ only in an extra's mode** get a variable too, from the second pass.
+
+Mainline (six widths): 751 layers in the frame (stage 4: 1,001), 242 of 383 shared by every mode (63%; stage 4: 45%). The carousel items are shared across all six modes; their size variables hold each extra's own measure (the picture's width 377.59 in `sm`, 275.19 in `lg`, 349.67 in `xl`). The device frames' layers, instance counts and report lines are unchanged.
+
+An independent review of the first of the three found no way to make the device output differ with the option on and off, and one gap, now closed: a main nested inside an instance, or swapped into it, was not itself checked.
+
+Known limits: an occurrence without its main's icon is not size-checked for its other layers (as between devices); with the variable room nearly used up, the second pass may not see a size the first bound.
+
+Not run: a real import in Figma with these three changes.
+
 ## Found by an independent review and fixed
 
 - **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.
