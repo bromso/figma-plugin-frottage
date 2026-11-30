@@ -1663,6 +1663,30 @@ describe("components across devices", () => {
       expect(merge.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
     });
 
+    test("a layer whose fixed size differs by breakpoint is one layer, its size a Breakpoint variable", () => {
+      const banner = (id: string, h: number) => el(id, [0, 0], [], {}, [300, h]);
+      const merge = mergeDevices(
+        [
+          withKeys(on("Laptop", [banner("lx", 120), ...pair("l")])),
+          withKeys(on("Phone", [banner("px", 80), ...pair("p")])),
+        ],
+        { responsive: true }
+      );
+      const layer = merge.responsive?.plan.ops.find((o) => o.id === "r0/lx");
+      const key = layer?.sizeKeys?.h ?? "";
+      expect(key.startsWith("breakpoint:layout/")).toBe(true);
+      // One value per Breakpoint mode, narrowest first, and no raw value or Theme token for it.
+      expect(varOf(merge.layers, key)).toMatchObject({
+        collection: "breakpoint",
+        type: "FLOAT",
+        values: [80, 120],
+      });
+      expect(merge.layers.variables.filter((v) => v.name.includes("layout/"))).toHaveLength(1);
+      expect(merge.report).toContain("Responsive frame: 1 size or spacing follows the breakpoint.");
+      expect(merge.plans.flatMap((p) => p.ops).some((o) => o.sizeKeys?.h === key)).toBe(false);
+      expectResolves(merge.layers, merge.plans);
+    });
+
     test("captures without keys make none, and the report says to capture again", () => {
       const merge = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))], {
         responsive: true,
