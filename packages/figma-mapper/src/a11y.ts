@@ -122,7 +122,11 @@ export function roleOf(node: CaptureNode): string | undefined {
   const explicit = s.role?.trim().split(/\s+/)[0]?.toLowerCase();
   if (explicit) return explicit;
   const facts = s.a11y;
-  if (node.kind === "image" || s.tag === "img") return facts?.altEmpty ? "presentation" : "img";
+  // A text carries its element's tag; the element has the role, the text none of its own.
+  if (node.kind === "text") return s.headingLevel ? "heading" : undefined;
+  if (s.tag === "img") return facts?.altEmpty ? "presentation" : "img";
+  // A video's poster is an image node, but no image a person reads.
+  if (node.kind === "image") return undefined;
   if (s.headingLevel) return "heading";
   if (s.tag === "a") return isHref(node) || facts?.focusable ? "link" : undefined;
   if (s.tag === "input") {
@@ -159,7 +163,7 @@ export function nameOf(node: CaptureNode, role = roleOf(node)): string {
     facts?.labelledBy ||
     s.ariaLabel ||
     facts?.label ||
-    (role === "img" ? s.alt : undefined) ||
+    (role === "img" || facts?.inputType === "image" ? s.alt : undefined) ||
     (role && FROM_CONTENT.has(role) ? tidy(contentOf(node)) : "") ||
     facts?.title ||
     "";
@@ -218,18 +222,35 @@ const issue = (kind: A11yIssue, label: string, element: string): A11yNote => ({
 export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
   const byId = new Map(ops.map((op) => [op.id, op]));
   type Seen = { node: CaptureNode; role?: string; interactive: boolean; inControl: boolean };
+  /** Elements a header or footer inside is no page landmark in. */
+  const SECTIONING = new Set(["article", "aside", "main", "nav", "section"]);
   const shown: Seen[] = [];
   /** Whether a node holds a control below it. */
   const holdsControl = new Map<CaptureNode, boolean>();
-  const visit = (node: CaptureNode, inControl: boolean): boolean => {
+  const visit = (
+    node: CaptureNode,
+    inControl: boolean,
+    inSection = false,
+    inHeading = false
+  ): boolean => {
     if (!node.visible || node.semantic.a11y?.ariaHidden) return false;
-    const role = roleOf(node);
+    let role = roleOf(node);
+    // A heading's own text is no second heading.
+    if (role === "heading" && node.kind === "text" && inHeading) role = undefined;
+    // A header or footer inside a section is that section's, not the page's.
+    if ((role === "banner" || role === "contentinfo") && inSection && !node.semantic.role) {
+      role = undefined;
+    }
     const interactive =
       (role !== undefined && INTERACTIVE.has(role)) || node.semantic.a11y?.focusable === true;
     shown.push({ node, ...(role ? { role } : {}), interactive, inControl });
     let below = false;
     if (node.kind === "element") {
-      for (const child of node.children) below = visit(child, inControl || interactive) || below;
+      const section = inSection || SECTIONING.has(node.semantic.tag);
+      const heading = inHeading || role === "heading";
+      for (const child of node.children) {
+        below = visit(child, inControl || interactive, section, heading) || below;
+      }
     }
     holdsControl.set(node, below);
     return below || interactive;

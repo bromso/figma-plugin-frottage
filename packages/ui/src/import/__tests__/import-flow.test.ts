@@ -1566,6 +1566,32 @@ describe("a device set", () => {
       expect(issues[2]).toEqual([]);
     });
 
+    test("no main reaches the sandbox with notes", async () => {
+      const file = deviceSetFile({
+        devices: [
+          { name: "Laptop", width: 1512, height: 982 },
+          { name: "Phone portrait", width: 390, height: 844 },
+        ],
+        breakpoints: [640],
+        edit: addButtons,
+      });
+      const { port } = await runDevices([file]);
+      const ops = port.batches.flat();
+      const byId = new Map(ops.map((op) => [op.id, op]));
+      const inMain = (op: (typeof ops)[number]): boolean => {
+        for (
+          let at: (typeof ops)[number] | undefined = op;
+          at;
+          at = at.parent ? byId.get(at.parent) : undefined
+        )
+          if (at.op === "frame" && at.component) return true;
+        return false;
+      };
+      expect(ops.filter(inMain).some((op) => op.a11y || (op.op === "instance" && op.a11yAt))).toBe(
+        false
+      );
+    });
+
     test("a page imported on its own carries notes too", async () => {
       const states: ImportState[] = [];
       const port = fakePort();

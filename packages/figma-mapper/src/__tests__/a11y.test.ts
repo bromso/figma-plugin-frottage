@@ -316,3 +316,68 @@ describe("where notes go", () => {
     expect(ops.filter(inMain).some((o) => o.a11y !== undefined)).toBe(false);
   });
 });
+
+describe("review fixes", () => {
+  test("a text inside a control gets no role of its own", () => {
+    const ops = plan(
+      page(
+        words("top", "Top", { tag: "h1", headingLevel: 1 }),
+        node("b", "button", [words("bt", "Go", { tag: "button" })], {}, { focusable: true }),
+        node("b2", "button", [words("b2t", "Two", { tag: "button" })], {}, { focusable: true })
+      )
+    ).ops;
+    expect(labels(notesOf(ops, "bt"))).toEqual([]);
+    expect(labels(notesOf(ops, "b"), "role")).toEqual(["Button: Go"]);
+  });
+
+  test("a header or footer inside a section is not a landmark", () => {
+    const c = cap(
+      el(
+        "root",
+        [0, 0],
+        [
+          node(
+            "m",
+            "main",
+            [
+              words("h", "Title", { tag: "h1", headingLevel: 1 }),
+              node(
+                "card",
+                "article",
+                [
+                  node("ch", "header", [words("cht", "Card")]),
+                  node("cf", "footer", [words("cft", "More")]),
+                ],
+                {},
+                undefined,
+                [300, 200]
+              ),
+            ],
+            { landmark: "main" },
+            undefined,
+            [1200, 600]
+          ),
+        ],
+        {},
+        [1200, 800]
+      )
+    );
+    const ops = plan(c).ops;
+    const all = ops.flatMap((o) => labels(o.a11y ?? [], "role"));
+    expect(all).not.toContain("Header");
+    expect(all).not.toContain("Footer");
+  });
+
+  test("a video poster is no image, and an image button is named by its alt", () => {
+    const video = { ...node("v", "video"), kind: "image" } as unknown as CaptureNode;
+    const ops = plan(
+      page(
+        words("top", "Top", { tag: "h1", headingLevel: 1 }),
+        video,
+        node("ib", "input", [], { alt: "Search" }, { focusable: true, inputType: "image" })
+      )
+    ).ops;
+    expect(notesOf(ops, "v")).toEqual([]);
+    expect(labels(notesOf(ops, "ib"), "role")).toEqual(["Button: Search"]);
+  });
+});

@@ -225,4 +225,93 @@ describe("rateContrast", () => {
       "Contrast: over a gradient, check by hand",
     ]);
   });
+
+  test("a colour bound to a variable takes its alpha once, as Figma shows it", () => {
+    const layers = {
+      modes: ["Light"],
+      collections: [{ kind: "colorMode", name: "Color Mode", modes: ["Light"] }],
+      variables: [
+        {
+          key: "colorMode:ink",
+          name: "ink",
+          collection: "colorMode",
+          type: "COLOR",
+          values: [{ ...rgb("#000000"), a: 0.6 }],
+        },
+      ],
+    } as unknown as PlanLayers;
+    const t = text("t", "root", "#000000", 16, "colorMode:ink");
+    (t as unknown as { runs: { opacity: number }[] }).runs[0]!.opacity = 0.6;
+    const ops = [frame("root", null, [solid("#ffffff")]), t];
+    expect(rateContrast(ops, [], layers)).toEqual({ passes: 1 });
+  });
+
+  test("a layer's opacity fades the text inside it", () => {
+    const ops = [
+      frame("root", null, [solid("#ffffff")]),
+      frame("faded", "root", [], { opacity: 0.25 }),
+      text("t", "faded", "#000000"),
+    ];
+    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 0 });
+    expect(notes(ops[2])[0]).toMatch(/^Contrast: Light 1\.\d:1, fails AA/);
+  });
+
+  test("a nested instance's text is noted on the page's instance, never on a main", () => {
+    const inner = [
+      frame("in/n", null, [solid("#ffffff")], { component: { key: "inner", name: "Inner" } }),
+      text("in/t", "in/n", "#dddddd"),
+    ];
+    const outer = [
+      frame("out/n", null, [], { component: { key: "outer", name: "Outer" } }),
+      {
+        op: "instance",
+        id: "out/i",
+        parent: "out/n",
+        name: "i",
+        key: "inner",
+        overrides: [],
+      } as unknown as PlanOp,
+    ];
+    const page = {
+      op: "instance",
+      id: "p",
+      parent: "root",
+      name: "p",
+      key: "outer",
+      overrides: [],
+    } as unknown as PlanOp;
+    const ops = [frame("root", null, [solid("#ffffff")]), ...inner, ...outer, page];
+    rateContrast(ops, [], undefined);
+    const nested = ops.find((o) => o.id === "out/i") as Extract<PlanOp, { op: "instance" }>;
+    expect(nested.a11yAt).toBeUndefined();
+    const at = (page as Extract<PlanOp, { op: "instance" }>).a11yAt;
+    expect(at?.map((a) => a.path)).toEqual([[0, 0]]);
+  });
+
+  test("a colour that differs by device takes the frame's own device", () => {
+    const layers = {
+      modes: ["Light"],
+      collections: [
+        { kind: "device", name: "Device", modes: ["Laptop", "Phone"] },
+        { kind: "colorMode", name: "Color Mode", modes: ["Light"] },
+      ],
+      variables: [
+        {
+          key: "device:ink",
+          name: "ink",
+          collection: "device",
+          type: "COLOR",
+          values: [
+            { ...rgb("#000000"), a: 1 },
+            { ...rgb("#eeeeee"), a: 1 },
+          ],
+        },
+      ],
+    } as unknown as PlanLayers;
+    const ops = [
+      frame("root", null, [solid("#ffffff")]),
+      text("t", "root", "#000000", 16, "device:ink"),
+    ];
+    expect(rateContrast(ops, [], layers, { device: "Phone" })).toEqual({ passes: 0 });
+  });
 });

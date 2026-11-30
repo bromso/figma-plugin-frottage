@@ -856,8 +856,35 @@ function dropA11y(ops: PlanOp[]): void {
   }
 }
 
+/** Takes the notes off every layer inside a main, an instance's own included. */
+function dropMainA11y(ops: PlanOp[]): void {
+  const byId = new Map(ops.map((op) => [op.id, op]));
+  const inMain = new Map<string, boolean>();
+  const isIn = (op: PlanOp): boolean => {
+    const chain: PlanOp[] = [];
+    let found = false;
+    for (let at: PlanOp | undefined = op; at; ) {
+      const known = inMain.get(at.id);
+      if (known !== undefined) {
+        found = known;
+        break;
+      }
+      chain.push(at);
+      if (at.op === "frame" && at.component) {
+        found = true;
+        break;
+      }
+      at = at.parent === null ? undefined : byId.get(at.parent);
+    }
+    for (const seen of chain) inMain.set(seen.id, found);
+    return found;
+  };
+  dropA11y(ops.filter(isIn));
+}
+
 /** A page imported on its own, its texts rated for contrast as a device frame's are. */
 function annotated(plan: Plan): Plan {
+  dropMainA11y(plan.ops);
   rateContrast(plan.ops, [], plan.tokens.layers);
   return plan;
 }
@@ -1027,7 +1054,14 @@ function devicesSpec(
   dropA11y(ops);
   for (const member of members) {
     if (member.responsive) dropA11y(member.plan.ops);
-    else rateContrast(member.plan.ops, ops, member.plan.tokens.layers);
+    else {
+      // A frame's own mains are made once for all its copies, so they carry none either.
+      dropMainA11y(member.plan.ops);
+      rateContrast(member.plan.ops, ops, member.plan.tokens.layers, {
+        device: member.device?.mode ?? null,
+        breakpoint: member.device?.breakpoint ?? null,
+      });
+    }
   }
   return {
     members,

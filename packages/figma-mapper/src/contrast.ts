@@ -32,6 +32,9 @@ const shown = (ratio: number) => {
   return Number.isInteger(down) ? String(down) : down.toFixed(1);
 };
 
+/** What one layer behind a text paints, and how much shows through its and its parents' opacity. */
+type Layer = { fills: PlanPaint[]; alpha: number };
+
 /** A layer as it is painted: what it fills with, and where it sits on the frame. */
 type Painted = { op: PlanOp; x: number; y: number; w: number; h: number; inside: Painted[] };
 
@@ -53,7 +56,9 @@ const boxOf = (op: PlanOp) => {
 export function rateContrast(
   ops: PlanOp[],
   mains: PlanOp[],
-  layers: PlanLayers | undefined
+  layers: PlanLayers | undefined,
+  /** The frame's own modes in collections other than Color Mode, as `{ device: "Phone" }`. */
+  frameModes: Record<string, string | null> = {}
 ): { passes: number } {
   const modes = layers && layers.modes.length > 0 ? layers.modes : ["Light"];
   const variables = new Map((layers?.variables ?? []).map((v) => [v.key, v]));
@@ -65,15 +70,18 @@ export function rateContrast(
     for (let depth = 0; value && depth < 32; depth++) {
       const v = value as { collection: string; values: unknown[] };
       const list = modesOf.get(v.collection) ?? [];
-      const at = list.indexOf(mode);
+      const at = list.indexOf(
+        v.collection === "colorMode" ? mode : (frameModes[v.collection] ?? "")
+      );
       const own = v.values[at >= 0 ? at : 0];
       if (own && typeof own === "object" && "alias" in own) {
         value = variables.get((own as { alias: string }).alias);
         continue;
       }
       if (own && typeof own === "object" && "r" in own) {
+        // Figma binds the variable at full opacity and lets it carry the alpha: counted once.
         const c = own as Rgba;
-        return { r: c.r, g: c.g, b: c.b, a: (c.a ?? 1) * opacity };
+        return { r: c.r, g: c.g, b: c.b, a: c.a ?? 1 };
       }
       break;
     }
@@ -126,44 +134,51 @@ export function rateContrast(
    * each ancestor's fills, then what it paints before the next one down that reaches the point.
    * Null when an image is among them.
    */
-  const behind = (path: Painted[], x: number, y: number): PlanPaint[][] | null => {
-    const out: PlanPaint[][] = [];
-    const add = (p: Painted): boolean => {
+  const opacityOf = (p: Painted) => (p.op as { opacity?: number }).opacity ?? 1;
+  const behind = (path: Painted[], x: number, y: number): Layer[] | null => {
+    const out: Layer[] = [];
+    const add = (p: Painted, alpha: number): boolean => {
       if (p.op.op === "image" || p.op.op === "svg" || p.op.op === "placeholder") return false;
       if (p.op.op === "text") return true;
       const fills = "fills" in p.op ? ((p.op.fills as PlanPaint[] | undefined) ?? []) : [];
       if (fills.some((f) => f.type === "IMAGE")) return false;
-      out.push(fills);
+      out.push({ fills, alpha });
       return true;
     };
-    const deep = (p: Painted): boolean => {
-      if (!add(p)) return false;
-      for (const child of p.inside) if (covers(child, x, y) && !deep(child)) return false;
+    const deep = (p: Painted, alpha: number): boolean => {
+      const own = alpha * opacityOf(p);
+      if (!add(p, own)) return false;
+      for (const child of p.inside) if (covers(child, x, y) && !deep(child, own)) return false;
       return true;
     };
+    let alpha = 1;
     for (let i = 0; i < path.length - 1; i++) {
       const layer = path[i] as Painted;
       const next = path[i + 1] as Painted;
-      if (!add(layer)) return null;
+      alpha *= opacityOf(layer);
+      if (!add(layer, alpha)) return null;
       for (const sibling of layer.inside) {
         if (sibling === next) break;
-        if (covers(sibling, x, y) && !deep(sibling)) return null;
+        if (covers(sibling, x, y) && !deep(sibling, alpha)) return null;
       }
     }
     return out;
   };
 
   /** Every colour the background can be at the point, in a mode; a gradient gives one per stop. */
-  const backgrounds = (fills: PlanPaint[][], mode: string): PlanRgb[] => {
+  const backgrounds = (layers: Layer[], mode: string): PlanRgb[] => {
     let colors = [WHITE];
-    for (const layer of fills) {
-      for (const fill of layer) {
+    for (const { fills, alpha } of layers) {
+      const faded = (c: Rgba): Rgba => ({ ...c, a: c.a * alpha });
+      for (const fill of fills) {
         if (fill.type === "SOLID") {
-          const top = colorIn(fill.color, fill.opacity, fill.colorKey, mode);
+          const top = faded(colorIn(fill.color, fill.opacity, fill.colorKey, mode));
           colors = colors.map((c) => over(top, c));
         } else if (fill.type !== "IMAGE") {
-          const stops = fill.stops.map((s) => colorIn(s.color, s.color.a, s.colorKey, mode));
-          colors = colors.flatMap((c) => stops.map((s) => over(s, c))).slice(0, MAX_BACKGROUNDS);
+          const stops = fill.stops.map((st) =>
+            faded(colorIn(st.color, st.color.a, st.colorKey, mode))
+          );
+          colors = colors.flatMap((c) => stops.map((st) => over(st, c))).slice(0, MAX_BACKGROUNDS);
         }
       }
     }
@@ -176,7 +191,13 @@ export function rateContrast(
 
   let passes = 0;
   /** Rates one text against what is behind it; gives its notes, or none when it passes. */
-  const rate = (runs: PlanRun[], fills: PlanPaint[][] | null, text: string): A11yNote[] => {
+  const rate = (
+    runs: PlanRun[],
+    fills: Layer[] | null,
+    text: string,
+    /** The text's own opacity and its parents': the text fades with them. */
+    textAlpha: number
+  ): A11yNote[] => {
     if (runs.length === 0 || text.trim() === "") return [];
     if (fills === null) {
       return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
@@ -190,7 +211,8 @@ export function rateContrast(
       for (const bg of backgrounds(fills, mode)) {
         let ratio = Number.POSITIVE_INFINITY;
         for (const run of runs) {
-          const fg = over(colorIn(run.color, run.opacity, run.colorKey, mode), bg);
+          const ink = colorIn(run.color, run.opacity, run.colorKey, mode);
+          const fg = over({ ...ink, a: ink.a * textAlpha }, bg);
           ratio = Math.min(ratio, contrastRatio(fg, bg));
         }
         low = Math.min(low, ratio);
@@ -226,30 +248,29 @@ export function rateContrast(
   for (const root of roots) {
     const tree = paint(root, -boxOf(root).x, -boxOf(root).y);
     /** Walks the painted tree; `holder` and `path` say where a text inside an instance is noted. */
-    const walk = (
-      p: Painted,
-      path: Painted[],
-      holder: InstanceOp | null,
-      at: number[],
-      instanceOps: Set<string>
-    ) => {
+    const walk = (p: Painted, path: Painted[], holder: InstanceOp | null, at: number[]) => {
       const here = [...path, p];
       const original = pageOps.get(p.op.id);
-      const isInstance = original?.op === "instance" && !instanceOps.has(p.op.id);
+      // Only a page's own instance holds notes; one inside it is reached by path from it.
+      const isInstance = holder === null && original?.op === "instance";
       const nextHolder = isInstance ? (original as InstanceOp) : holder;
       if (p.op.op === "text") {
         const x = p.x + p.w / 2;
         const y = p.y + p.h / 2;
         const textOp = p.op;
-        const runs =
+        const override =
           holder && at.length > 0
-            ? ((
-                holder.overrides.find(
-                  (o) => o.kind === "text" && o.path.join("/") === at.join("/")
-                ) as { runs: PlanRun[] } | undefined
-              )?.runs ?? textOp.runs)
-            : textOp.runs;
-        const found = rate(runs, behind(here, x, y), textOp.text);
+            ? (holder.overrides.find(
+                (o) => o.kind === "text" && o.path.join("/") === at.join("/")
+              ) as { runs: PlanRun[]; text: string } | undefined)
+            : undefined;
+        const alpha = here.reduce((a, layer) => a * opacityOf(layer), 1);
+        const found = rate(
+          override?.runs ?? textOp.runs,
+          behind(here, x, y),
+          override?.text ?? textOp.text,
+          alpha
+        );
         if (found.length === 0) return;
         if (holder) {
           const list = holder.a11yAt ?? [];
@@ -263,10 +284,10 @@ export function rateContrast(
         return;
       }
       p.inside.forEach((child, i) => {
-        walk(child, here, nextHolder, isInstance ? [i] : holder ? [...at, i] : [], instanceOps);
+        walk(child, here, nextHolder, isInstance ? [i] : holder ? [...at, i] : []);
       });
     };
-    walk(tree, [], null, [], new Set());
+    walk(tree, [], null, []);
   }
   return { passes };
 }
