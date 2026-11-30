@@ -1,5 +1,11 @@
 # @repo/common
 
+## 2.6.0
+
+### Minor Changes
+
+- [#37](https://github.com/bromso/figma-plugin-frottage/pull/37) [`99e2d89`](https://github.com/bromso/figma-plugin-frottage/commit/99e2d89e00ba230a807a6e08e69ac550a0098ec8) Thanks [@bromso](https://github.com/bromso)! - A page captured on several devices now also imports a Responsive frame: switch its Breakpoint mode and it shows that breakpoint's layout, with layers that are the same in every breakpoint shared and the rest kept per breakpoint. The import checks the frame against the page in every breakpoint and reports what is off. Turn it off with the Responsive frame option.
+
 ## 2.5.5
 
 No changes in this release.
