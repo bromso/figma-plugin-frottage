@@ -65,6 +65,11 @@ export type ImportMeta = {
    * and once built it is compared, in each mode, with what the page's top layers measure there.
    */
   responsive?: { checks: ResponsiveCheck[] };
+  /**
+   * In a device set of a site's pages, the page this frame is of: a new page opens a section of
+   * its own, named `name`, to the right of the last.
+   */
+  page?: { index: number; name: string };
 };
 
 /** A top layer of a responsive frame that came out more than the tolerance from the page. */
@@ -148,10 +153,14 @@ type HeldSet = {
   /** Where the next frame goes, in the section for a device set. */
   x: number;
   y: number;
-  /** Each frame and its mains. */
-  finished: { root: FrameNode; components: ComponentSet }[];
-  /** A device set's section, which holds its frames. */
+  /** Each frame and its mains, and the section it sits in. */
+  finished: { root: FrameNode; components: ComponentSet; section?: SectionNode }[];
+  /** A device set's section, which holds its frames: the open page's, in a site. */
   section?: SectionNode;
+  /** A site's sections, one per page in the run's order, the open one last. */
+  sections?: SectionNode[];
+  /** The site page the open section holds. */
+  pageIndex?: number;
   /** A device set's own language, which its section and mains open on. */
   language?: string;
   /** The page a device set made for itself, which goes if the set does. */
@@ -375,10 +384,12 @@ export function createApplier(api: PluginAPI) {
       section.discard();
     }
     held?.shared?.components.discard();
-    try {
-      held?.section?.remove(); // emptied above
-    } catch {
-      // already gone
+    for (const box of held?.sections ?? (held?.section ? [held.section] : [])) {
+      try {
+        box.remove(); // emptied above
+      } catch {
+        // already gone
+      }
     }
     // A page made for the set goes with it, once the user is off it.
     const made = held?.createdPage;
@@ -498,6 +509,7 @@ export function createApplier(api: PluginAPI) {
       finished: [],
       plain: [],
       section,
+      sections: [section],
       ...(language ? { language } : {}),
       ...(createdPage ? { createdPage, previousPage } : {}),
     };
@@ -697,9 +709,46 @@ export function createApplier(api: PluginAPI) {
     if (set?.shared) tracker = createLayoutTracker(set.shared.laid);
     await Promise.all([loadFont(FALLBACK), ...meta.fonts.map(loadFont)]);
     fallbackOk = loadedFonts.has(fontKey(FALLBACK));
+    if (set?.section && meta.page) openPage(set, meta.page);
     container = set?.section ?? page;
     rootX = set ? set.x : clearOf(page);
     rootY = set ? set.y : 0;
+  }
+
+  /**
+   * In a site, the section of the page a frame is of: the first page takes the set's section, and
+   * each later one a new section to the right of the last, on the same modes.
+   */
+  function openPage(set: HeldSet, onPage: NonNullable<ImportMeta["page"]>): void {
+    const box = set.section as SectionNode;
+    if (set.pageIndex === undefined) {
+      set.pageIndex = onPage.index;
+      box.name = onPage.name;
+      return;
+    }
+    if (set.pageIndex === onPage.index) return;
+    const frames = set.finished.filter((f) => f.section === box).map((f) => f.root);
+    if (frames.length > 0) layoutFailures += fitSection(box, frames);
+    const next = api.createSection();
+    next.name = onPage.name;
+    if (next.parent !== set.page) set.page.appendChild(next);
+    // An empty section stays where it was, so the next one takes its place.
+    next.x = frames.length > 0 ? box.x + box.width + VERSION_GAP : box.x;
+    next.y = box.y;
+    if (frames.length === 0) {
+      set.sections = (set.sections ?? []).filter((n) => n !== box);
+      try {
+        box.remove();
+      } catch {
+        // It stays, empty.
+      }
+    }
+    openSection(next, set.language);
+    set.sections = [...(set.sections ?? []), next];
+    set.section = next;
+    set.pageIndex = onPage.index;
+    set.x = SECTION_PADDING;
+    set.y = SECTION_PADDING;
   }
 
   /**
@@ -2005,7 +2054,10 @@ export function createApplier(api: PluginAPI) {
       if (!(await tracker.drain(overBudget, () => breathe(run)))) return CANCELLED;
       const box = held?.section;
       if (box && held)
-        layoutFailures += fitSection(box, [...held.finished.map((f) => f.root), done]);
+        layoutFailures += fitSection(box, [
+          ...held.finished.filter((f) => (f.section ?? box) === box).map((f) => f.root),
+          done,
+        ]);
       try {
         // A device set's frames sit in its section; their mains go under it, on the page.
         const under = box ? { x: box.x + done.x, y: box.y + box.height + VERSION_GAP } : undefined;
@@ -2028,7 +2080,11 @@ export function createApplier(api: PluginAPI) {
       };
       if (held) {
         // Kept, but only until the set is: `reset` still removes these.
-        held.finished.push({ root: done, components: components as ComponentSet });
+        held.finished.push({
+          root: done,
+          components: components as ComponentSet,
+          ...(held.section ? { section: held.section } : {}),
+        });
         if (deviceModes && modeRefused && versionIndex !== null) held.plain.push(versionIndex);
         held.x = done.x + done.width + VERSION_GAP;
       } else {
@@ -2058,14 +2114,16 @@ export function createApplier(api: PluginAPI) {
    * One row of sections under the tallest frame, each at its frame's x, or further right when the
    * section before it runs on past there: a section can be wider than its frame.
    */
-  function placeSections({ finished, section: box, shared }: HeldSet): number {
+  function placeSections({ finished, section: box, sections, shared }: HeldSet): number {
     let failures = 0;
     try {
-      // A device set's frames sit in its section, so its mains go under that.
-      const bottom = box
-        ? box.y + box.height
-        : Math.max(...finished.map(({ root: r }) => r.y + r.height));
-      const offset = box ? box.x : 0;
+      const boxes = sections ?? (box ? [box] : []);
+      // A device set's frames sit in its sections, so its mains go under the lowest.
+      const bottom =
+        boxes.length > 0
+          ? Math.max(...boxes.map((b) => b.y + b.height))
+          : Math.max(...finished.map(({ root: r }) => r.y + r.height));
+      const offset = boxes[0]?.x ?? 0;
       let left = Number.NEGATIVE_INFINITY;
       // The definitions every frame shares come first, under the section's left edge.
       if (shared) {
@@ -2078,8 +2136,9 @@ export function createApplier(api: PluginAPI) {
         const right = shared.components.moveTo(at.x, at.y);
         if (right !== null) left = right + VERSION_GAP;
       }
-      for (const { root: frame, components: section } of finished) {
-        const right = section.moveTo(Math.max(offset + frame.x, left), bottom + VERSION_GAP);
+      for (const { root: frame, components: section, section: own } of finished) {
+        const x = (own?.x ?? offset) + frame.x;
+        const right = section.moveTo(Math.max(x, left), bottom + VERSION_GAP);
         if (right !== null) left = right + VERSION_GAP;
       }
       return failures;
@@ -2110,10 +2169,27 @@ export function createApplier(api: PluginAPI) {
       return NO_SET;
     }
     const frames = finished.map((f) => f.root);
-    let layoutFailures = section ? fitSection(section, frames) : 0;
+    // Each section fits its own frames; one left empty by frames that failed goes.
+    const boxes = held.sections ?? (section ? [section] : []);
+    let layoutFailures = 0;
+    const kept: SectionNode[] = [];
+    for (const box of boxes) {
+      const inIt = finished.filter((f) => (f.section ?? section) === box).map((f) => f.root);
+      if (inIt.length === 0) {
+        try {
+          box.remove();
+        } catch {
+          // It stays, empty.
+        }
+        continue;
+      }
+      layoutFailures += fitSection(box, inIt);
+      kept.push(box);
+    }
+    held.sections = kept;
     layoutFailures += placeSections(held);
     api.commitUndo();
-    select(target, section ? [section] : frames);
+    select(target, kept.length > 0 ? kept : frames);
     const shared = held.shared?.components;
     const result = {
       ...(tokens?.counts() ?? NO_TOKENS),
