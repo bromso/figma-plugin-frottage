@@ -1,5 +1,18 @@
 # @repo/ui
 
+## 2.6.0
+
+### Minor Changes
+
+- [#37](https://github.com/bromso/figma-plugin-frottage/pull/37) [`99e2d89`](https://github.com/bromso/figma-plugin-frottage/commit/99e2d89e00ba230a807a6e08e69ac550a0098ec8) Thanks [@bromso](https://github.com/bromso)! - A page captured on several devices now also imports a Responsive frame: switch its Breakpoint mode and it shows that breakpoint's layout, with layers that are the same in every breakpoint shared and the rest kept per breakpoint. The import checks the frame against the page in every breakpoint and reports what is off. Turn it off with the Responsive frame option.
+
+### Patch Changes
+
+- Updated dependencies [[`3ed2b54`](https://github.com/bromso/figma-plugin-frottage/commit/3ed2b5417a1766e5e83142fecd88f5b483b2490f), [`8f4064d`](https://github.com/bromso/figma-plugin-frottage/commit/8f4064d21c61b58351ee6cd102f2c5ff4a57755f), [`99e2d89`](https://github.com/bromso/figma-plugin-frottage/commit/99e2d89e00ba230a807a6e08e69ac550a0098ec8)]:
+  - @repo/figma-mapper@0.8.0
+  - @repo/capture-schema@0.8.0
+  - @repo/common@2.6.0
+
 ## 2.5.5
 
 ### Patch Changes

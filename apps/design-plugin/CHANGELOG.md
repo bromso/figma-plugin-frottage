@@ -1,5 +1,20 @@
 # @repo/design-plugin
 
+## 0.8.0
+
+### Minor Changes
+
+- [#33](https://github.com/bromso/figma-plugin-frottage/pull/33) [`3ed2b54`](https://github.com/bromso/figma-plugin-frottage/commit/3ed2b5417a1766e5e83142fecd88f5b483b2490f) Thanks [@bromso](https://github.com/bromso)! - A component whose picture, icon or box has another fixed size at another breakpoint now binds that size to a Breakpoint variable, so the occurrences on every device frame are instances that show their own size.
+
+- [#37](https://github.com/bromso/figma-plugin-frottage/pull/37) [`99e2d89`](https://github.com/bromso/figma-plugin-frottage/commit/99e2d89e00ba230a807a6e08e69ac550a0098ec8) Thanks [@bromso](https://github.com/bromso)! - A page captured on several devices now also imports a Responsive frame: switch its Breakpoint mode and it shows that breakpoint's layout, with layers that are the same in every breakpoint shared and the rest kept per breakpoint. The import checks the frame against the page in every breakpoint and reports what is off. Turn it off with the Responsive frame option.
+
+### Patch Changes
+
+- [#36](https://github.com/bromso/figma-plugin-frottage/pull/36) [`15ffa07`](https://github.com/bromso/figma-plugin-frottage/commit/15ffa072f71416441a1c7a676e9a4ae416af6c6b) Thanks [@bromso](https://github.com/bromso)! - A page's shared components now read their Device and Breakpoint modes from their section instead of carrying their own, so an instance follows the modes of the frame it sits in, also when you move it to another frame.
+- Updated dependencies [[`99e2d89`](https://github.com/bromso/figma-plugin-frottage/commit/99e2d89e00ba230a807a6e08e69ac550a0098ec8)]:
+  - @repo/ui@2.6.0
+  - @repo/common@2.6.0
+
 ## 0.7.1
 
 ### Patch Changes

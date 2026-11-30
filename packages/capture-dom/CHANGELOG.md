@@ -1,5 +1,17 @@
 # @repo/capture-dom
 
+## 0.8.0
+
+### Minor Changes
+
+- [#35](https://github.com/bromso/figma-plugin-frottage/pull/35) [`8f4064d`](https://github.com/bromso/figma-plugin-frottage/commit/8f4064d21c61b58351ee6cd102f2c5ff4a57755f) Thanks [@bromso](https://github.com/bromso)! - Every captured layer now carries a key that stays the same across the widths of one capture run, so a later import can tell that a layer on the phone is the same element as on the laptop. Files captured before this still import.
+
+### Patch Changes
+
+- Updated dependencies [[`8f4064d`](https://github.com/bromso/figma-plugin-frottage/commit/8f4064d21c61b58351ee6cd102f2c5ff4a57755f)]:
+  - @repo/capture-schema@0.8.0
+  - @repo/component-probe@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes
