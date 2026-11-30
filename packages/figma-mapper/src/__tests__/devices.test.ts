@@ -1678,6 +1678,36 @@ describe("components across devices", () => {
       expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
     });
 
+    test("an extra capture gives a size variable its own breakpoint's value, and its buttons are instances", () => {
+      const devices = () => [
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 24))),
+      ];
+      const NAME = "size/button/icon/size";
+      const without = mergeDevices(devices());
+      // No extra: the lg range has no capture, and no mode.
+      expect(modesOf(without.layers, "Breakpoint")).toEqual(["base", "min 1400"]);
+      const off = mergeDevices([...devices(), extraOf(iconButtons("x", 28))]);
+      const onIt = mergeDevices([...devices(), extraOf(iconButtons("x", 28))], {
+        responsive: true,
+      });
+      for (const merge of [off, onIt]) {
+        expect(modesOf(merge.layers, "Breakpoint")).toEqual(["base", "lg", "min 1400"]);
+        // What the page measured at lg, not the Laptop's 32.
+        expect(varOf(merge.layers, `spacing:lg/${NAME}`)?.values).toEqual([28]);
+        expect(varOf(merge.layers, `spacing:base/${NAME}`)?.values).toEqual([24]);
+        expect(varOf(merge.layers, `spacing:min 1400/${NAME}`)?.values).toEqual([32]);
+      }
+      // The same with the responsive frame and without: the extra's say does not hang on it.
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const inLg = (onIt.responsive?.plan.ops ?? []).filter(
+        (o) => o.op === "instance" && (o.buildMode === "lg" || o.keepLayout)
+      );
+      expect(inLg).toHaveLength(2);
+      expect(onIt.responsive?.plan.ops.some((o) => o.op === "svg")).toBe(false);
+    });
+
     test("an extra's button at a size the Button has no variable for stays plain layers there", () => {
       const { off, onIt } = withExtra(iconButtons("l", 24), () => iconButtons("l", 32));
       const inLg = (onIt.responsive?.plan.ops ?? []).filter((o) => o.buildMode === "lg");

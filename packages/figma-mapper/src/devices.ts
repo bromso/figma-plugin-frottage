@@ -1011,7 +1011,10 @@ function shareComponents(
   framed: boolean[],
   /** The merge's Breakpoint modes, where a main's fixed sizes may follow them. */
   sizing?: Pick<SetMerge, "rangeAt" | "sizeRoom" | "bindSize"> & { modes: number },
-  /** Entries that make no frame, whose pages a responsive frame wants with instances all the same. */
+  /**
+   * Entries that make no frame: an extra capture of a breakpoint. It gives the sizes the mains
+   * bind its own mode's value, and a responsive frame its page with instances all the same.
+   */
   extras: boolean[] = []
 ): Shared {
   const tokensOf = (plans.find((_, i) => framed[i]) ?? plans[0])?.tokens;
@@ -1053,7 +1056,32 @@ function shareComponents(
       ? shareVariantSets([...at, ...extraAt].map(inputOf), switches, sizingOf([...at, ...extraAt]))
       : null;
   const made1 = definitionLooks(shared.definitions);
-  const sizeLines = sizing ? bindSizes(shared.sizes, components, at, sizing) : [];
+  // A size the mains bind takes each extra's own value in the extra's mode, where the extra has
+  // the very main: what the page measured there, not the nearest device's.
+  const everyAt = [...at, ...extraAt];
+  const mainOf = new Map(
+    shared.definitions.flatMap(({ ops }) => {
+      const [root] = ops;
+      const key = root?.op === "frame" ? root.component?.key : undefined;
+      return key === undefined ? [] : ops.map((op): [string, string] => [op.id, key]);
+    })
+  );
+  const made2 = again ? definitionLooks(again.definitions) : new Map<string, string>();
+  const fromExtras = new Map(
+    (again?.sizes ?? []).flatMap((need): [string, (number | undefined)[]][] => {
+      const key = mainOf.get(need.id);
+      const same = key !== undefined && made1.get(key) === made2.get(key);
+      return same ? [[`${need.id}|${need.field}`, need.values.slice(at.length)]] : [];
+    })
+  );
+  const sizes = shared.sizes.map((need) => ({
+    ...need,
+    values: [
+      ...need.values,
+      ...(fromExtras.get(`${need.id}|${need.field}`) ?? extraAt.map(() => undefined)),
+    ],
+  }));
+  const sizeLines = sizing ? bindSizes(sizes, components, everyAt, sizing) : [];
   const own = new Set(components);
   const owned = new Map<number, PlanOp[]>();
   for (const { owner, ops } of shared.definitions) {
@@ -1069,9 +1097,9 @@ function shareComponents(
       looks: made1,
       /** The value each bound size holds in each mode, by definition op and side. */
       bound: new Map(
-        shared.sizes.flatMap((need): [string, number[]][] => {
+        sizes.flatMap((need): [string, number[]][] => {
           const op = components.find((o) => o.id === need.id);
-          const values = sizeByMode(need.values, at, sizing);
+          const values = sizeByMode(need.values, everyAt, sizing);
           return op?.sizeKeys?.[need.field] && values ? [[`${need.id}|${need.field}`, values]] : [];
         })
       ),
@@ -1621,7 +1649,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       widths,
       framed,
       { rangeAt, modes, sizeRoom, bindSize },
-      options.responsive ? framed.map((f) => !f) : []
+      framed.map((f) => !f)
     );
     const made = options.responsive
       ? draftResponsive(
@@ -1702,7 +1730,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       bindSize: set.bindSize,
     },
     // The page's own language's extras: another language's captures are other documents.
-    options.responsive ? entries.map((e, i) => !framed[i] && codeOf(e) === current.code) : []
+    entries.map((e, i) => !framed[i] && codeOf(e) === current.code)
   );
   const { plans, components, sets, plain } = shared;
   // Before Language joins the collections: this adds to Breakpoint.
