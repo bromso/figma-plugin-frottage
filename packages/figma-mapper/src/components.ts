@@ -61,7 +61,7 @@ export function nodeAt(top: Tree, path: number[]): Tree | undefined {
  * Top-level op fields a look does not depend on. Anything else compares, including new fields.
  * A child's placement comes back in its parent's signature, by `placement`.
  */
-const PLACEMENT = ["id", "parent", "name", "x", "y", "childLayout"];
+const PLACEMENT = ["id", "parent", "name", "x", "y", "childLayout", "nodeKey"];
 const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
   text: ["text", "runs"], // the runs' looks are added back by `runLooks`
   image: ["hash"],
@@ -418,6 +418,7 @@ function instanceOp(
     overrides,
     ...(node.properties ? { properties: node.properties } : {}),
     ...(childLayout ? { childLayout } : {}),
+    ...(node.op.nodeKey !== undefined ? { nodeKey: node.op.nodeKey } : {}),
   };
 }
 

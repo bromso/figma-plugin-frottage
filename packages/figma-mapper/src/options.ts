@@ -6,6 +6,11 @@ export type ImportOptions = {
   htmlNames: boolean;
   components: boolean;
   hoverComponents: boolean;
+  /**
+   * With a page captured on several devices: one more frame whose Breakpoint mode re-lays the
+   * page, beside the frame per device.
+   */
+  responsiveFrame: boolean;
 };
 
 /** What a plan is made with: the user's options, and what the import works out for itself. */
@@ -39,4 +44,5 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
   htmlNames: false,
   components: true,
   hoverComponents: false,
+  responsiveFrame: true,
 };

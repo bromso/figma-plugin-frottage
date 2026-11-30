@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as schema from "@repo/capture-schema";
-import { FrottageFileError, packFrottage } from "@repo/capture-schema";
+import { type CaptureNode, FrottageFileError, packFrottage } from "@repo/capture-schema";
 import * as mapper from "@repo/figma-mapper";
 import { DEFAULT_IMPORT_OPTIONS, type PlanOp } from "@repo/figma-mapper";
 import {
@@ -1679,6 +1679,105 @@ describe("a device set", () => {
     const { review } = await runDevices([file]);
     expect(review?.contents?.devices.map((d) => d.width)).toEqual([1512, 390]);
     expect(review?.contents?.extras).toEqual([{ breakpoint: "lg", width: 1024, on: true }]);
+  });
+
+  /** The devices file as a capture run makes it: every node keyed, all in one document. */
+  const keyedFile = () =>
+    deviceSetFile({
+      devices: [
+        { name: "Laptop", width: 1512, height: 982 },
+        { name: "Phone portrait", width: 390, height: 844 },
+      ],
+      extras: [{ breakpoint: "lg", width: 1024 }],
+      breakpoints: [640, 768, 1024, 1400],
+      edit(capture) {
+        const stamp = (node: CaptureNode) => {
+          node.key = node.id;
+          if ("children" in node) for (const child of node.children) stamp(child);
+        };
+        stamp(capture.root);
+        capture.keys = { document: "run1" };
+      },
+    });
+  const finished = (state: ImportState | undefined) => {
+    if (state?.step !== "done") throw new Error(state?.step ?? "no state");
+    return state;
+  };
+  const notesOf = (state: ImportState | undefined) => finished(state).sets[0]?.notes ?? [];
+
+  test("captures with keys add the responsive frame after the devices, on the widest breakpoint", async () => {
+    const { port, last } = await runDevices([keyedFile()]);
+    expect(port.begins.map((b) => b.version?.label)).toEqual([
+      "Laptop",
+      "Phone portrait",
+      "Responsive",
+    ]);
+    const frame = port.begins.at(-1);
+    // No Device mode: Device holds reference sizes only.
+    expect(frame?.device).toEqual({ mode: "", breakpoint: "min 1400" });
+    expect(frame?.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
+    expect(port.begins.slice(0, 2).some((b) => b.responsive)).toBe(false);
+    expect(finished(last).versions.map((v) => v.label)).toEqual([
+      "Laptop",
+      "Phone portrait",
+      "Responsive",
+    ]);
+    expect(
+      notesOf(last).some((n) =>
+        /^Responsive frame: \d+ of \d+ layers shared across 3 breakpoints\.$/.test(n)
+      )
+    ).toBe(true);
+  });
+
+  test("what the sandbox found off the page in a mode is said, with the layer and the mode", async () => {
+    const port = fakePort();
+    port.endResult = {
+      ...port.endResult,
+      responsive: {
+        off: [
+          { mode: "lg", name: "Pricing", dx: 0, dy: 3, dw: 0, dh: 14 },
+          { mode: "base", name: "Navigation", dx: 0, dy: 0, dw: 0, dh: 0, hidden: true },
+        ],
+        unchecked: ["sm"],
+        bindFailures: 2,
+      },
+    };
+    const { last } = await runDevices([keyedFile()], port);
+    const notes = notesOf(last);
+    expect(notes).toContain("Responsive frame: in lg, Pricing is 14 px taller than on the page.");
+    expect(notes).toContain(
+      "Responsive frame: in base, Navigation is hidden where the page shows it."
+    );
+    expect(notes).toContain("Responsive frame: not checked in sm.");
+    expect(notes).toContain(
+      "Responsive frame: 2 layers couldn't be switched by breakpoint and show in every one."
+    );
+  });
+
+  test("with the option off there is no responsive frame and nothing said of one", async () => {
+    const { port, last } = await runDevices([keyedFile()], fakePort(), (_, d) => ({
+      ...d,
+      options: { ...d.options, responsiveFrame: false },
+    }));
+    expect(port.begins.map((b) => b.version?.label)).toEqual(["Laptop", "Phone portrait"]);
+    expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
+  });
+
+  test("with styles and variables off there is no responsive frame: nothing could switch it", async () => {
+    const { port, last } = await runDevices([keyedFile()], fakePort(), (_, d) => ({
+      ...d,
+      options: { ...d.options, tokens: false },
+    }));
+    expect(port.begins.map((b) => b.version?.label)).toEqual(["Laptop", "Phone portrait"]);
+    expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
+  });
+
+  test("a file captured without keys says to capture again", async () => {
+    const { port, last } = await runDevices([devicesFile()]);
+    expect(port.begins).toHaveLength(3);
+    expect(notesOf(last)).toContain(
+      "This file was captured before responsive frames existed, so none was made. Capture the page again to get one."
+    );
   });
 
   test("goes through beginDeviceSet with the merged layers, a frame per device", async () => {

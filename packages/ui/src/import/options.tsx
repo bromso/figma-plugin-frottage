@@ -20,6 +20,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { key: "hyperlinks", label: "Hyperlinks" },
       { key: "components", label: "Components" },
       { key: "hoverComponents", label: "Hover components (slower)" },
+      { key: "responsiveFrame", label: "Responsive frame" },
     ],
   },
 ];
@@ -64,11 +65,12 @@ export function OptionsSheet({
               key={key}
               label={label}
               checked={options[key]}
-              // Matching existing styles does nothing while styles are not created or bound, and
-              // hover variants belong to components.
+              // Matching existing styles does nothing while styles are not created or bound,
+              // hover variants belong to components, and the responsive frame switches by variables.
               disabled={
                 (key === "useLocalStyles" && !options.tokens) ||
-                (key === "hoverComponents" && !options.components)
+                (key === "hoverComponents" && !options.components) ||
+                (key === "responsiveFrame" && !options.tokens)
               }
               onChange={(value) => onChange({ ...options, [key]: value })}
             />

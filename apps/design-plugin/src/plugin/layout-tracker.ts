@@ -161,8 +161,10 @@ export function createLayoutTracker(mains: LaidMains = new Map()) {
     while (current) {
       const { id, parent, deferred, sizingH, sizingV }: LaidFrame = current;
       open.delete(id);
+      // One its parent's breakpoint hides is verified in its own, not along with its parent.
+      const apart = parent && current.op.buildMode !== parent.op.buildMode;
       const waitsForParent =
-        parent && open.has(parent.id) && (sizingH === "FILL" || sizingV === "FILL");
+        parent && !apart && open.has(parent.id) && (sizingH === "FILL" || sizingV === "FILL");
       const target = waitsForParent ? parent.deferred : ready;
       for (const frame of deferred) target.push(frame);
       target.push(current);
@@ -261,6 +263,13 @@ export function createLayoutTracker(mains: LaidMains = new Map()) {
     } catch {
       reason = "error";
     }
+    // A responsive frame's shared layer re-lays itself between breakpoints by its auto layout:
+    // absolute positions would be one breakpoint's. The frame's own check reports what is off.
+    if (reason !== undefined && frame.op.keepLayout) {
+      autoLayoutFrames++;
+      noteReason("responsive-kept");
+      reason = undefined;
+    }
     if (reason !== undefined) {
       countFallback(reason);
       fallBack(frame);
@@ -292,7 +301,10 @@ export function createLayoutTracker(mains: LaidMains = new Map()) {
       const sizingH = sizing("sizingH");
       const sizingV = sizing("sizingV");
       let child: Child | null = null;
-      if (parent) {
+      // In a responsive frame, a layer built in another breakpoint than its parent is hidden in
+      // the parent's: it arrives, and is no part of what the parent lays out.
+      const hidden = parent && op.buildMode !== undefined && parent.op.buildMode !== op.buildMode;
+      if (parent && !hidden) {
         child = {
           node,
           x: op.x,
@@ -346,19 +358,35 @@ export function createLayoutTracker(mains: LaidMains = new Map()) {
     },
 
     /** Verifies what is ready. `yieldNow` says when, `breathe` does it; false means stop. */
-    async drain(yieldNow: () => boolean, breathe: () => Promise<boolean>): Promise<boolean> {
+    async drain(
+      yieldNow: () => boolean,
+      breathe: () => Promise<boolean>,
+      /** Verifies only these and keeps the rest: a responsive frame's layers, a breakpoint at a time. */
+      only?: (op: PlanOp) => boolean
+    ): Promise<boolean> {
       let verified = 0;
+      const later: LaidFrame[] = [];
       for (let i = 0; i < ready.length; i++) {
+        const frame = ready[i] as LaidFrame;
+        if (only && !only(frame.op)) {
+          later.push(frame);
+          continue;
+        }
         if (verified >= MAX_VERIFIES_PER_SLICE || yieldNow()) {
           if (!(await breathe())) return false;
           verified = 0;
         }
-        verify(ready[i] as LaidFrame);
+        verify(frame);
         verified++;
       }
-      ready = [];
+      ready = later;
       return true;
     },
+
+    /** The breakpoints of the frames still to verify, in the order they became ready. */
+    waitingModes: (): string[] => [
+      ...new Set(ready.flatMap((frame) => (frame.op.buildMode ? [frame.op.buildMode] : []))),
+    ],
 
     /** Frames still open never got all their ops. Latest first: children come after their parents. */
     closeOpen() {

@@ -906,6 +906,48 @@ export type Sizing = {
   room: number;
 };
 
+/** An instance as two modes compare it: its component, what it sets and where its slots are. */
+function instanceSame(op: Extract<PlanOp, { op: "instance" }>): string {
+  const skip = new Set(follows(op));
+  return JSON.stringify([
+    op.key,
+    op.properties ?? null,
+    op.overrides.map((over) => (over.kind === "text" ? { ...over, source: undefined } : over)),
+    (op.slots ?? []).map((slot) => slot.path),
+    op.resize,
+    skip.has("w") ? null : op.w,
+    skip.has("h") ? null : op.h,
+  ]);
+}
+
+/**
+ * Whether two layers of one element, each with the layer above it, are the same layer in a
+ * responsive frame: the same place in the parent and the same look, as an occurrence compares
+ * with its main across devices. A value a token switches by Breakpoint is the same, and so is a
+ * size the layer hugs or fills; a text's words do not count.
+ */
+export function layerSame(
+  switches: (key: string) => boolean
+): (a: { op: PlanOp; parent: PlanOp | null }, b: { op: PlanOp; parent: PlanOp | null }) => boolean {
+  const looks = newLooks((op) => bound(op, switches));
+  const bare = (op: PlanOp, parent: Tree | null): Tree => ({
+    op,
+    parent,
+    children: [],
+    height: 0,
+    rotated: false,
+    signature: 0,
+  });
+  const look = ({ op, parent }: { op: PlanOp; parent: PlanOp | null }): string => {
+    const above = parent ? bare(parent, null) : null;
+    const node = bare(op, above);
+    const where = above ? placed(node, above) : "";
+    const own = op.op === "instance" ? instanceSame(op) : innerOwn(node, looks);
+    return `${op.op}|${where}|${own}`;
+  };
+  return (a, b) => look(a) === look(b);
+}
+
 /** One capture's ops before components, and what names them, as `shareVariantSets` takes it. */
 export type VariantInput = {
   ops: PlanOp[];

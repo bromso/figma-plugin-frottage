@@ -293,6 +293,7 @@ export function fakeFigma(opts: Options = {}) {
     let effects: any[] = [];
     const kids: FakeNode[] = [];
     const pluginData = new Map<string, string>();
+    let shows = true;
     const node: FakeNode = {
       id,
       type,
@@ -317,6 +318,18 @@ export function fakeFigma(opts: Options = {}) {
       width: 100,
       height: 100,
       removed: false,
+      // As in Figma: bound to a boolean, it reads the variable's value in the mode the node is in.
+      get visible(): boolean {
+        const bound = node.boundVariables?.visible;
+        const variable = bound ? tokens.variables.get(bound.id) : undefined;
+        if (!variable) return shows;
+        const collection = tokens.collections.get(variable.variableCollectionId);
+        const mode = modeOf(node, variable.variableCollectionId) ?? collection?.defaultModeId;
+        return variable.valuesByMode[mode] !== false;
+      },
+      set visible(v: boolean) {
+        shows = v;
+      },
       get name() {
         return name;
       },

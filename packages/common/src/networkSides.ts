@@ -5,6 +5,7 @@ import type {
   PlanOp,
   PlanTokens,
   PlanVersionTokens,
+  ResponsiveCheck,
 } from "@repo/figma-mapper";
 import { Networker } from "monorepo-networker";
 
@@ -49,6 +50,11 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
      * below the frames, on the widest frame's modes.
      */
     components?: { keys: string[]; device: { mode: string; breakpoint: string | null } };
+    /**
+     * This frame is the set's responsive one: its ops name the Breakpoint mode each is built in,
+     * and at `importEnd` it is compared with the page's top layers in each mode.
+     */
+    responsive?: { checks: ResponsiveCheck[] };
   }): void;
   importTokens(tokens: PlanTokens, options: ImportOptions): void;
   importModes(tokens: PlanVersionTokens, options: ImportOptions): { droppedVersions: number[] };
@@ -92,6 +98,20 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
       /** The file already has the `· Primitives` and `· Theme` collections of an earlier version. */
       legacyCollections?: boolean;
       stylesCreated: number;
+    };
+    /** A responsive frame's top layers that are off the page in a mode, and modes not checked. */
+    responsive?: {
+      off: {
+        mode: string;
+        name: string;
+        dx: number;
+        dy: number;
+        dw: number;
+        dh: number;
+        hidden?: true;
+      }[];
+      unchecked: string[];
+      bindFailures: number;
     };
   };
   importEndSet(): {

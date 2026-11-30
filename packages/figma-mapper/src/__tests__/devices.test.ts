@@ -1519,6 +1519,177 @@ describe("components across devices", () => {
     ]);
   });
 
+  /** The entry with a key on every node, as a capture run gives them, in document `doc`. */
+  const withKeys = (
+    entry: DeviceEntry,
+    keyOf: (id: string) => string = (id) => id.slice(1),
+    doc = "doc1"
+  ): DeviceEntry => {
+    const stamp = (node: CaptureNode) => {
+      node.key = keyOf(node.id);
+      if ("children" in node) for (const child of node.children) stamp(child);
+    };
+    stamp(entry.capture.root);
+    entry.capture.keys = { document: doc };
+    return { ...entry, ...mapCaptureParts(entry.capture, inter, ON) };
+  };
+
+  describe("keys while plans merge", () => {
+    test("a capture's keys are on its plan's layers and its component input's", () => {
+      const entry = withKeys(on("Laptop", pair("l")));
+      const byId = new Map(entry.plan.ops.map((o) => [o.id, o.nodeKey]));
+      // In the plan the button is an instance, which keeps its occurrence's key.
+      expect(byId.get("la")).toBe("a");
+      const input = new Map(entry.components?.ops.map((o) => [o.id, o.nodeKey]));
+      expect(input.get("lb")).toBe("b");
+      expect(input.get("la-t")).toBe("a-t");
+    });
+
+    test("layers with different keys still join one component, and a merge's plans carry none", () => {
+      const plain = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))]);
+      const keyed = mergeDevices([
+        withKeys(on("Laptop", pair("l"))),
+        withKeys(on("Phone", pair("p"))),
+      ]);
+      expect(keyed.plans.map((p) => instancesOf(p).length)).toEqual(
+        plain.plans.map((p) => instancesOf(p).length)
+      );
+      expect(keyed.report).toEqual(plain.report);
+      const all = [...keyed.plans.flatMap((p) => p.ops), ...keyed.components];
+      expect(all.some((o) => o.nodeKey !== undefined)).toBe(false);
+      expect(keyed.plans).toEqual(plain.plans);
+    });
+  });
+
+  describe("the responsive frame", () => {
+    const both = () => [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p")))];
+
+    test("captures that share keys give one more plan, with its width and visibility variables", () => {
+      const merge = mergeDevices(both(), { responsive: true });
+      const made = merge.responsive;
+      expect(made?.breakpoint).toBe("min 1400");
+      expect(varOf(merge.layers, "breakpoint:breakpoint/width")?.values).toEqual([390, 1512]);
+      const root = made?.plan.ops[0];
+      expect(root?.sizeKeys).toEqual({ w: "breakpoint:breakpoint/width" });
+      expect(root?.buildMode).toBe("min 1400");
+      // The buttons' labels differ by device, so each is kept per breakpoint, as an instance.
+      const buttons = (made?.plan.ops ?? []).filter((o): o is InstanceOp => o.op === "instance");
+      expect(buttons).toHaveLength(8);
+      expect(new Set(buttons.map((o) => o.visibleKey))).toEqual(
+        new Set(["breakpoint:show/min 1400", "breakpoint:show/base"])
+      );
+      expect(varOf(merge.layers, "breakpoint:show/base")).toMatchObject({
+        type: "BOOLEAN",
+        values: [true, false],
+      });
+      expect(made?.plan.ops.some((o) => o.nodeKey !== undefined)).toBe(false);
+      // Its layers are the devices' own again: counted there, not twice.
+      expect(merge.plans[0]?.report.raw).toBeDefined();
+      expect(made?.plan.report.raw).toBeUndefined();
+      expect(made?.checks.map((c) => c.mode)).toEqual(["min 1400", "base"]);
+      expect(merge.report).toContain(
+        "Responsive frame: 1 of 5 layers shared across 2 breakpoints."
+      );
+      expectResolves(merge.layers, merge.plans);
+    });
+
+    test("the device frames are the same with it and without", () => {
+      const withFrame = mergeDevices(both(), { responsive: true });
+      const without = mergeDevices(both());
+      expect(without.responsive).toBeUndefined();
+      expect(withFrame.plans.map((p) => p.ops)).toEqual(without.plans.map((p) => p.ops));
+      expect(withFrame.plans.map((p) => p.report)).toEqual(without.plans.map((p) => p.report));
+      expect(withFrame.components).toEqual(without.components);
+      expect(without.report.some((line) => line.includes("Responsive"))).toBe(false);
+    });
+
+    /** An extra capture for `lg`, keyed in the same document. */
+    const extraOf = (children: CaptureNode[]) => {
+      const lg = on("Laptop", children);
+      lg.capture.version = extra("lg");
+      lg.capture.source.viewport.w = 1024;
+      return withKeys(lg);
+    };
+    const svg = (size: number) =>
+      `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M1 1"/></svg>`;
+    const iconButtons = (prefix: string, size: number) =>
+      ["a", "b"].map((n) =>
+        btn(
+          `${prefix}${n}`,
+          { variant: "outline", size: "icon" },
+          {
+            pad: 4,
+            icon: { markup: svg(size), size },
+          }
+        )
+      );
+
+    test("an extra capture changes nothing the device frames have: no variable, no line, no main", () => {
+      const devices = () => [
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 32))),
+      ];
+      const off = mergeDevices([...devices(), extraOf(iconButtons("x", 24))]);
+      const onIt = mergeDevices([...devices(), extraOf(iconButtons("x", 24))], {
+        responsive: true,
+      });
+      expect(onIt.responsive).toBeDefined();
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const own = /^(Responsive frame|Kept per breakpoint|\d+ (text|image)s? differ)/;
+      const lines = (m: typeof off) => m.report.filter((l) => !own.test(l));
+      expect(lines(onIt)).toEqual(lines(off));
+      const added = onIt.layers.variables.filter(
+        (v) => !off.layers.variables.some((o) => o.key === v.key)
+      );
+      expect(added.every((v) => v.name === "breakpoint/width" || v.name.startsWith("show/"))).toBe(
+        true
+      );
+    });
+
+    test("a mode whose buttons did not join is not left out: its keys are counted before components", () => {
+      // In lg each button has one more child, so none joins the shared Button and its page holds
+      // many layers the widest page shows as four instances.
+      const wide = (prefix: string) =>
+        pair(prefix).map((b) => ({
+          ...b,
+          children: [...b.children, { ...(b.children[0] as CaptureNode), id: `${b.id}-x` }],
+        }));
+      const merge = mergeDevices(
+        [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p"))), extraOf(wide("x"))],
+        { responsive: true }
+      );
+      expect(merge.report.some((line) => line.includes("differs too much"))).toBe(false);
+      expect(merge.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
+    });
+
+    test("captures without keys make none, and the report says to capture again", () => {
+      const merge = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))], {
+        responsive: true,
+      });
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report).toContain(
+        "This file was captured before responsive frames existed, so none was made. Capture the page again to get one."
+      );
+      expect(varOf(merge.layers, "breakpoint:breakpoint/width")).toBeUndefined();
+    });
+
+    test("captures of two documents make none: their keys are not one element's", () => {
+      const merge = mergeDevices(
+        [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p")), undefined, "doc2")],
+        { responsive: true }
+      );
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report.filter((line) => line.includes("captured before"))).toHaveLength(1);
+    });
+
+    test("one device alone makes none, and says nothing", () => {
+      const merge = mergeDevices([withKeys(on("Laptop", pair("l")))], { responsive: true });
+      expect(merge.responsive).toBeUndefined();
+      expect(merge.report.some((line) => /[Rr]esponsive/.test(line))).toBe(false);
+    });
+  });
+
   describe("sizes by breakpoint", () => {
     const svg = (d: string, size: number) =>
       `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${d}"/></svg>`;

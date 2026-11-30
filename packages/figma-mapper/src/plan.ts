@@ -326,6 +326,27 @@ export type PlanOp = (
    * of the frame it is in, which no override could give it.
    */
   sizeKeys?: { w?: string; h?: string };
+  /**
+   * The capture node's key, the same for one element at every width of a capture run. Only while
+   * plans are merged, where it pairs layers across widths; never in a finished plan. (An instance
+   * op's `key` is its component's.)
+   */
+  nodeKey?: string;
+  /**
+   * The Breakpoint boolean the layer's visibility binds to, by `PlanVariable.key`: in a responsive
+   * frame, a layer only some breakpoints show.
+   */
+  visibleKey?: string;
+  /**
+   * In a responsive frame, the Breakpoint mode the layer is built in: one of the modes it shows
+   * in, so that it is laid out and measured as on the page at that width.
+   */
+  buildMode?: string;
+  /**
+   * In a responsive frame, a layer that stands for several breakpoints: its auto layout is what
+   * re-lays it between them, so it is never put back to absolute positions.
+   */
+  keepLayout?: true;
 };
 
 export type ImportReport = {
@@ -395,7 +416,12 @@ export type PlanSpacing = {
 };
 
 /** A variable's value in one mode: a color in 0..1, a number, a string, or another variable's key. */
-export type PlanVarValue = (PlanRgb & { a: number }) | number | string | { alias: string };
+export type PlanVarValue =
+  | (PlanRgb & { a: number })
+  | number
+  | string
+  | boolean
+  | { alias: string };
 
 /**
  * The collections an import makes, in the order they are created. Device and Breakpoint come only
@@ -438,7 +464,7 @@ export type PlanVariable<K extends string = PlanCollectionKind> = {
   /** As `gray/200`, `radius/lg`, `spacing/4`, `text/sm` or `color/background`. */
   name: string;
   collection: K;
-  type: "COLOR" | "FLOAT" | "STRING";
+  type: "COLOR" | "FLOAT" | "STRING" | "BOOLEAN";
   /** One per mode of its collection, in that collection's mode order. */
   values: PlanVarValue[];
   /**
