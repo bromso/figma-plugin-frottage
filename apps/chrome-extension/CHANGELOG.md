@@ -1,5 +1,16 @@
 # @repo/chrome-extension
 
+## 0.9.1
+
+### Patch Changes
+
+- [#42](https://github.com/bromso/figma-plugin-frottage/pull/42) [`a399e7a`](https://github.com/bromso/figma-plugin-frottage/commit/a399e7aa12fb5f477c072936e332a0ab85a692ba) Thanks [@bromso](https://github.com/bromso)! - An element moved or turned by a CSS transform is now captured at its true size, to the fraction of a pixel, not rounded to whole pixels. A carousel's slides lost up to half a pixel each, so a row of them drifted a pixel or two from where the page had them.
+- Updated dependencies [[`a399e7a`](https://github.com/bromso/figma-plugin-frottage/commit/a399e7aa12fb5f477c072936e332a0ab85a692ba)]:
+  - @repo/capture-dom@0.9.1
+  - @repo/capture-schema@0.9.1
+  - @repo/component-probe@0.9.1
+  - @repo/ui@2.6.2
+
 ## 0.9.0
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @repo/ui
 
+## 2.6.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.9.1
+  - @repo/figma-mapper@0.9.1
+  - @repo/common@2.6.2
+
 ## 2.6.1
 
 ### Patch Changes
