@@ -810,6 +810,35 @@ describe("unifyPages", () => {
       expect(made.layout.map((v) => v.values)).toEqual([[412, 258]]);
     });
 
+    test("each shared text has a width variable of its own and its lines per breakpoint", () => {
+      const two = (w: number, lines: number) => [
+        frame("box", "root"),
+        words({
+          id: "a",
+          nodeKey: "a",
+          name: "a",
+          w,
+          lineCount: lines,
+          wrap: true,
+          childLayout: fixedW,
+        }),
+        words({
+          id: "b",
+          nodeKey: "b",
+          name: "b",
+          w,
+          lineCount: lines,
+          wrap: true,
+          childLayout: fixedW,
+        }),
+      ];
+      const made = unify(page("lg", 1200, two(412, 2)), page("base", 390, two(258, 3)));
+      const [a, b] = made.ops.filter((o) => o.op === "text") as TextOp[];
+      // The applier may widen each one alone, so they share no variable.
+      expect(a?.sizeKeys?.w).not.toBe(b?.sizeKeys?.w);
+      expect(a?.fitLines).toEqual({ lg: 2, base: 3 });
+    });
+
     test("a label on one line on wide and wrapped on narrow wraps, at each width", () => {
       const made = unify(
         page("lg", 1200, inBox(words({ w: 318 }))),

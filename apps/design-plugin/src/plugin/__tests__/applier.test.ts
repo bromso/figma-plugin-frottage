@@ -2739,6 +2739,18 @@ describe("a device set", () => {
           name: "layout/t/width",
           values: [200, 300, 600],
         },
+        {
+          ...width,
+          key: "breakpoint:layout/t2/width",
+          name: "layout/t2/width",
+          values: [40, 60, 80],
+        },
+        {
+          ...width,
+          key: "breakpoint:layout/t3/width",
+          name: "layout/t3/width",
+          values: [4, 4, 4],
+        },
       ],
     };
     /** A page whose navigation shows on lg and whose menu shows on base, around a shared main. */
@@ -2900,14 +2912,45 @@ describe("a device set", () => {
       expect(t.textAutoResize).toBe("HEIGHT");
     });
 
+    test("a text at its bound width is widened in each breakpoint until it has the page's lines", async () => {
+      // One line of these words is 85 px in the fake's font: at 80 it breaks, a few percent more fits.
+      const label = textOp("r0/t2", "r0/a", [{ ...run(0, 5, inter), lineHeight: 20 }], true, {
+        name: "t2",
+        text: "a few short words",
+        w: 80,
+        lineCount: 1,
+        buildMode: "lg",
+        sizeKeys: { w: "breakpoint:layout/t2/width" },
+        fitLines: { lg: 1, base: 3 },
+        childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" },
+      });
+      const { r, f, breakpoint } = await importResponsive(
+        page([label]).map((op) => (op.id === "r0/a" ? { ...op, childCount: 4 } : op)),
+        [
+          { mode: "lg", sections: [main(50)] },
+          { mode: "base", sections: [main(50)] },
+        ]
+      );
+      const variable = [...f.tokens.variables.values()].find(
+        (v: any) => v.name === "layout/t2/width"
+      );
+      const wide = variable?.valuesByMode[modeIn(breakpoint, "lg")];
+      // Widened in lg to one line, as the device frames widen; base already had its three lines.
+      expect(wide).toBeGreaterThanOrEqual(85);
+      expect(wide).toBeLessThan(80 * 1.09);
+      expect(variable?.valuesByMode[modeIn(breakpoint, "base")]).toBe(40);
+      expect(r.rewrappedTexts).toBe(0);
+    });
+
     test("a text at its bound width that breaks onto more lines than the page counts as rewrapped", async () => {
-      const narrow = textOp("r0/t", "r0/a", [run(0, 5, inter)], true, {
+      const narrow = textOp("r0/t", "r0/a", [{ ...run(0, 5, inter), lineHeight: 20 }], true, {
         name: "t",
         text: "a few short words",
         w: 4,
         lineCount: 1,
+        fitLines: { lg: 1 },
         buildMode: "lg",
-        sizeKeys: { w: "breakpoint:layout/t/width" },
+        sizeKeys: { w: "breakpoint:layout/t3/width" },
         childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" },
       });
       const { r } = await importResponsive(

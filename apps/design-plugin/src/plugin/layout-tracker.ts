@@ -55,7 +55,7 @@ type LaidFrame = {
 };
 
 const MIN_SIZE = 0.01;
-const MAX_WIDEN_STEPS = 8;
+export const MAX_WIDEN_STEPS = 8;
 /** Reads are quick, but a fallback writes, so the applier's time limit is not the only one. */
 const MAX_VERIFIES_PER_SLICE = 200;
 

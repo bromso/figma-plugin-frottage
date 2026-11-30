@@ -29,6 +29,7 @@ import {
   clampSize,
   createLayoutTracker,
   type LaidMains,
+  MAX_WIDEN_STEPS,
   type TextFit,
   turnAbout,
   widenToLines,
@@ -283,6 +284,8 @@ export function createApplier(api: PluginAPI) {
   let responsive: NonNullable<ImportMeta["responsive"]> | null = null;
   let builtMode: string | null = null;
   let unbuiltModes = new Set<string>();
+  /** Its texts whose width a variable holds, which `checkResponsive` widens to their lines. */
+  let fitTexts: { node: TextNode; op: TextOp }[] = [];
   let visibleFailures = 0;
   /** Definitions short of a child. Overrides go by index, so they would land on the wrong layer. */
   let broken = new Set<string>();
@@ -626,6 +629,7 @@ export function createApplier(api: PluginAPI) {
     responsive = set ? (meta.responsive ?? null) : null;
     builtMode = responsive ? (meta.device?.breakpoint ?? null) : null;
     unbuiltModes = new Set();
+    fitTexts = [];
     visibleFailures = 0;
     rootName = meta.version ? `${meta.name} — ${meta.version.label}` : meta.name;
     page = set?.page ?? api.currentPage;
@@ -1358,8 +1362,9 @@ export function createApplier(api: PluginAPI) {
     // A width a variable holds is each breakpoint's own, which widening here would only undo.
     if (op.sizeKeys?.w) {
       node.resize(clampSize(op.w), clampSize(node.height));
-      // Where Figma's font sets wider than the page's, it breaks onto more lines: counted.
-      if (node.height > fit.limit) tracker.noteRewrapped();
+      // Widened to its lines in each breakpoint once the frame is built: see `fitTextsIn`.
+      if (op.fitLines) fitTexts.push({ node, op });
+      else if (node.height > fit.limit) tracker.noteRewrapped();
       place(node, parent, op, op.x);
       return node;
     }
@@ -1838,6 +1843,39 @@ export function createApplier(api: PluginAPI) {
     return true;
   }
 
+  /**
+   * Widens each text whose width a variable holds until it has the lines the page gave it in this
+   * breakpoint, as a device frame's text is widened: Figma's font can set wider than the page's.
+   * The widened width is that breakpoint's value of the text's own variable. One that still has
+   * more lines after the most widening is counted.
+   */
+  function fitTextsIn(mode: string, frame: FrameNode) {
+    const target = tokens?.layerMode("breakpoint", mode);
+    if (!target) return;
+    for (const { node, op } of fitTexts) {
+      const lines = op.fitLines?.[mode];
+      if (lines === undefined || !showsIn(node, frame)) continue;
+      const variable = op.sizeKeys?.w ? bindable()?.spacing(op.sizeKeys.w) : undefined;
+      const base = variable?.valuesByMode[target.modeId];
+      if (!variable || typeof base !== "number") continue;
+      const height = node.lineHeight;
+      const size = typeof node.fontSize === "number" ? node.fontSize : 16;
+      const line =
+        typeof height === "object" && height.unit === "PIXELS"
+          ? height.value
+          : Math.max(...op.runs.map((r) => r.lineHeight ?? r.fontSize * 1.2), size * 1.2);
+      const limit = (lines + 0.5) * line;
+      try {
+        for (let step = 1; node.height > limit && step <= MAX_WIDEN_STEPS; step++) {
+          variable.setValueForMode(target.modeId, base * (1 + step / 100));
+        }
+      } catch {
+        tokens?.failed();
+      }
+      if (node.height > limit) tracker.noteRewrapped();
+    }
+  }
+
   /** How far a layer is from its frame's corner, through the layers between. */
   function placeIn(node: SceneNode, frame: FrameNode): { x: number; y: number } {
     let [x, y] = [0, 0];
@@ -1878,6 +1916,10 @@ export function createApplier(api: PluginAPI) {
       }
       // Measured in Figma: a hugging frame's size read in the same turn as a mode switch is the
       // one before; a turn later it is current.
+      await tick();
+      if (run !== generation) return null;
+      // Measured in Figma: a text follows its width variable's new value in the same turn.
+      fitTextsIn(mode, frame);
       await tick();
       if (run !== generation) return null;
       for (const section of sections) {

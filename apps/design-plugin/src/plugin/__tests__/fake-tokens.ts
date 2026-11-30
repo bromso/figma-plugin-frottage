@@ -68,6 +68,8 @@ export function tokenModel(
   loaded: Set<string>,
   findAll: (test: (n: FakeNode) => boolean) => FakeNode[]
 ) {
+  /** Set by the fake Figma, to lay out again what a changed value sizes. */
+  const hooks: { valueSet?: () => void } = {};
   const textStyles = new Map<string, Fake>();
   const paintStyles = new Map<string, Fake>();
   const effectStyles = new Map<string, Fake>();
@@ -372,6 +374,7 @@ export function tokenModel(
           if (typeof value !== "object") throw new Error("needs a color");
           valuesByMode[modeId] = stored(value);
         }
+        if (type === "FLOAT") hooks.valueSet?.();
       },
       setVariableCodeSyntax(platform: string, value: string) {
         called("setVariableCodeSyntax");
@@ -495,6 +498,7 @@ export function tokenModel(
 
   return {
     api,
+    hooks,
     log,
     writes,
     textStyles,

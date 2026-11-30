@@ -364,6 +364,7 @@ export function fakeFigma(opts: Options = {}) {
           throw new Error("mode refused");
         }
         node.explicitModes[collection.id] = modeId;
+        resolveWidths();
       },
       clearExplicitVariableModeForCollection(collection: FakeNode | string) {
         calls.push("clearExplicitMode");
@@ -1003,6 +1004,26 @@ export function fakeFigma(opts: Options = {}) {
     };
     return { width: read("width"), height: read("height") };
   }
+
+  /**
+   * As in Figma, a text's width bound to a variable is the variable's value in the text's mode, and
+   * its lines follow; other layers are read through `sizeIn`.
+   */
+  function resolveWidths() {
+    for (const t of created) {
+      if (t.type !== "TEXT" || t.removed) continue;
+      const bound = t.boundVariables?.width;
+      const variable = bound ? tokens.variables.get(bound.id) : undefined;
+      if (!variable) continue;
+      const collection = tokens.collections.get(variable.variableCollectionId);
+      const mode = modeOf(t, variable.variableCollectionId) ?? collection?.defaultModeId;
+      const value = variable.valuesByMode[mode];
+      if (typeof value !== "number" || value === t.width) continue;
+      t.width = value;
+      t.remeasure?.();
+    }
+  }
+  tokens.hooks.valueSet = resolveWidths;
 
   return {
     figma: figma as unknown as PluginAPI,
