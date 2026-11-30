@@ -824,7 +824,8 @@ function devicesSpec(
         components: components[i] ?? null,
       })
     ),
-    { leftOut, responsive: options.responsiveFrame }
+    // Its mode switches by variables: without them its breakpoints would all show at once.
+    { leftOut, responsive: options.responsiveFrame && options.tokens }
   );
   plans.length = 0;
   components.length = 0;
@@ -950,7 +951,8 @@ async function importSet(
     for (const [i, member] of members.entries()) {
       if (signal?.aborted) return await stop();
       const { version } = member;
-      const index = ctx.firstFile + i;
+      // The responsive frame is one more frame of the last file, not a file of its own.
+      const index = Math.min(ctx.firstFile + i, ctx.totalFiles);
       const file: FileInfo = { index, total: ctx.totalFiles, name: version.name, unit };
       onState({ step: "working", done, total, file });
       // A frame left without its modes loses its own tokens; the shared mains keep theirs.

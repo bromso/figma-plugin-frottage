@@ -422,7 +422,10 @@ export function mapCapture(
   /** Missing family to the available family the user chose for it. */
   fontOverrides: Readonly<Record<string, string>> = {}
 ): LayerPlan {
-  return mapCaptureParts(capture, available, options, fontOverrides).plan;
+  const { plan } = mapCaptureParts(capture, available, options, fontOverrides);
+  // Keys pair layers across the captures of a merge; a plan on its own is finished.
+  for (const op of plan.ops) delete op.nodeKey;
+  return plan;
 }
 
 /**

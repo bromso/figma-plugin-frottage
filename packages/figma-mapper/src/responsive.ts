@@ -40,6 +40,8 @@ export type ResponsiveFrame = {
   kept: string[];
   /** Texts whose words differ between modes: the widest's show. */
   textsDiffer: number;
+  /** Images that are another file in some mode: the widest's shows. */
+  imagesDiffer: number;
 };
 
 /** What `a` and `b` compare as: an op and the op above it. */
@@ -140,6 +142,7 @@ export function unifyPages(
   const names = pages.map((p) => p.mode);
   const placed = (n: Node): Placed => ({ op: n.op, parent: n.parent?.op ?? null });
   let textsDiffer = 0;
+  let imagesDiffer = 0;
   const kept: string[] = [];
 
   /** One key's layers in the modes that have it, as the copies it takes. */
@@ -180,6 +183,11 @@ export function unifyPages(
         const text = from.node.op.text;
         if (c.members.some((m) => m.node.op.op === "text" && m.node.op.text !== text))
           textsDiffer++;
+      }
+      if (from.node.op.op === "image") {
+        const { hash } = from.node.op;
+        if (c.members.some((m) => m.node.op.op === "image" && m.node.op.hash !== hash))
+          imagesDiffer++;
       }
       const kids = c.order.flatMap((key) => {
         const sub = c.members.flatMap((m) => {
@@ -283,5 +291,6 @@ export function unifyPages(
     total,
     kept,
     textsDiffer,
+    imagesDiffer,
   };
 }

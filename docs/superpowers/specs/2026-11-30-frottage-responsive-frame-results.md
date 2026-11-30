@@ -14,7 +14,7 @@ The shared components' section carries the widest frame's Device and Breakpoint 
 
 **What was built**
 
-- **Mapper.** Plan ops carry their node's key while plans merge (`nodeKey`). `responsive.ts` lays every Breakpoint mode's page over the widest by key into one plan: a layer the same in every mode is shared, one only some modes have gets `visibleKey`, and one that differs is kept once per group of modes that agree, with the same rules again inside each copy. Every op names the mode it is built in (`buildMode`), and a layer standing for several modes is marked `keepLayout`. The frame's root binds its width to `breakpoint/width`; each distinct set of modes is one `show/<modes>` boolean. Extra captures take part in component sharing as entries that do not decide, so their pages hold instances.
+- **Mapper.** Plan ops carry their node's key while plans merge (`nodeKey`). `responsive.ts` lays every Breakpoint mode's page over the widest by key into one plan: a layer the same in every mode is shared, one only some modes have gets `visibleKey`, and one that differs is kept once per group of modes that agree, with the same rules again inside each copy. Every op names the mode it is built in (`buildMode`), and a layer standing for several modes is marked `keepLayout`. The frame's root binds its width to `breakpoint/width`; each distinct set of modes is one `show/<modes>` boolean. A device's page has the instances the frames share. An extra capture makes no frame and takes no part in components, so in its modes the page's named components are plain layers.
 - **Plugin.** The frame is one more member of the device set, on the widest Breakpoint mode and no Device mode. Before a layer built in another mode, the applier verifies what is ready, switches the frame's mode and waits a turn. A layer hidden in its parent's mode is no part of what the parent lays out. A `keepLayout` layer that fails verification keeps its auto layout. At the end the frame is switched through every mode and its layers one and two levels below the root are compared with the page.
 - **UI.** Option **Responsive frame**, on by default. Report lines for what is shared, what is kept per breakpoint, and what the check found.
 
@@ -28,9 +28,9 @@ The shared components' section carries the widest frame's Device and Breakpoint 
 | | |
 |---|---|
 | Modes in the frame | 6 (min 1400, xl, lg, md, sm, base) |
-| Layers in the frame | 2,456 (the widest page: 383) |
+| Layers in the frame | 2,876 (the widest page: 383) |
 | Shared by every mode | 2 (the root and the page) |
-| Instances | 185 |
+| Instances | 88 (the three devices' modes; the extras' modes hold plain layers) |
 | Layers with a visibility variable | 31 |
 | Mode switches while building | 29 |
 | Variables | 250 (7 `show/…` and `breakpoint/width` are new) |
@@ -43,6 +43,24 @@ Almost nothing is shared, as this stage's rule gives: `Main` has a fixed size th
 
 - A real import in Figma. The checks the owner's import should show: a frame named `… — Responsive` after the devices; switching its Breakpoint mode changes its width and which `Main · <mode>` shows; component instances inside take the mode's sizes; the report's `Responsive frame:` lines.
 - A capture with the real extension, which is what gives the file its keys.
+
+## Found by an independent review and fixed
+
+- **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.
+- **Variables off gave a stacked frame**, every breakpoint showing at once. No responsive frame is made then, and the option is greyed out.
+- **A mode was wrongly left out as differing too much**, because keys were counted after components, where one instance stands for many layers. They are counted before.
+- **Images that are another file in some mode** are shared, showing the widest's; they are now counted in the report as texts are.
+- `mapCapture` no longer leaves keys on its ops, the progress no longer counts past the last file, and a frame that could not be put back on its widest mode is reported.
+
+## Known limits
+
+- In an extra capture's modes (`sm`, `lg`, `xl` on Mainline) the page's named components are plain layers, not instances.
+- Only the root's width is bound. A root that does not hug its content keeps the widest mode's height.
+- A layer standing for several modes with a hidden child is never truly verified while building; the frame's check at the end is what reports it.
+- A single-mode copy that fills its parent is verified before later siblings arrive, so it may fall back to absolute positions.
+- Mode switches while building grow with the number of sibling copies times modes; Mainline needs 29 because it splits near the top.
+- A node without a key is paired by its place under its parent, which can pair two different elements. The walker keys every node, so this needs a hand-made capture.
+- If the shared components' section refuses its modes, instances in the frame stay on the widest breakpoint.
 
 ## Rulings made while building
 

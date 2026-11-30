@@ -1763,6 +1763,15 @@ describe("a device set", () => {
     expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
   });
 
+  test("with styles and variables off there is no responsive frame: nothing could switch it", async () => {
+    const { port, last } = await runDevices([keyedFile()], fakePort(), (_, d) => ({
+      ...d,
+      options: { ...d.options, tokens: false },
+    }));
+    expect(port.begins.map((b) => b.version?.label)).toEqual(["Laptop", "Phone portrait"]);
+    expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
+  });
+
   test("a file captured without keys says to capture again", async () => {
     const { port, last } = await runDevices([devicesFile()]);
     expect(port.begins).toHaveLength(3);

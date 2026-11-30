@@ -1600,6 +1600,66 @@ describe("components across devices", () => {
       expect(without.report.some((line) => line.includes("Responsive"))).toBe(false);
     });
 
+    /** An extra capture for `lg`, keyed in the same document. */
+    const extraOf = (children: CaptureNode[]) => {
+      const lg = on("Laptop", children);
+      lg.capture.version = extra("lg");
+      lg.capture.source.viewport.w = 1024;
+      return withKeys(lg);
+    };
+    const svg = (size: number) =>
+      `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M1 1"/></svg>`;
+    const iconButtons = (prefix: string, size: number) =>
+      ["a", "b"].map((n) =>
+        btn(
+          `${prefix}${n}`,
+          { variant: "outline", size: "icon" },
+          {
+            pad: 4,
+            icon: { markup: svg(size), size },
+          }
+        )
+      );
+
+    test("an extra capture changes nothing the device frames have: no variable, no line, no main", () => {
+      const devices = () => [
+        withKeys(on("Laptop", iconButtons("l", 32))),
+        withKeys(on("Phone", iconButtons("p", 32))),
+      ];
+      const off = mergeDevices([...devices(), extraOf(iconButtons("x", 24))]);
+      const onIt = mergeDevices([...devices(), extraOf(iconButtons("x", 24))], {
+        responsive: true,
+      });
+      expect(onIt.responsive).toBeDefined();
+      expect(onIt.components).toEqual(off.components);
+      expect(onIt.plans.map((p) => p.ops)).toEqual(off.plans.map((p) => p.ops));
+      const own = /^(Responsive frame|Kept per breakpoint|\d+ (text|image)s? differ)/;
+      const lines = (m: typeof off) => m.report.filter((l) => !own.test(l));
+      expect(lines(onIt)).toEqual(lines(off));
+      const added = onIt.layers.variables.filter(
+        (v) => !off.layers.variables.some((o) => o.key === v.key)
+      );
+      expect(added.every((v) => v.name === "breakpoint/width" || v.name.startsWith("show/"))).toBe(
+        true
+      );
+    });
+
+    test("a mode whose buttons did not join is not left out: its keys are counted before components", () => {
+      // In lg each button has one more child, so none joins the shared Button and its page holds
+      // many layers the widest page shows as four instances.
+      const wide = (prefix: string) =>
+        pair(prefix).map((b) => ({
+          ...b,
+          children: [...b.children, { ...(b.children[0] as CaptureNode), id: `${b.id}-x` }],
+        }));
+      const merge = mergeDevices(
+        [withKeys(on("Laptop", pair("l"))), withKeys(on("Phone", pair("p"))), extraOf(wide("x"))],
+        { responsive: true }
+      );
+      expect(merge.report.some((line) => line.includes("differs too much"))).toBe(false);
+      expect(merge.responsive?.checks.map((c) => c.mode)).toEqual(["min 1400", "lg", "base"]);
+    });
+
     test("captures without keys make none, and the report says to capture again", () => {
       const merge = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))], {
         responsive: true,

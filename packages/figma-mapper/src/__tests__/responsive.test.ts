@@ -198,6 +198,30 @@ describe("unifyPages", () => {
     expect((made.ops[1] as Extract<PlanOp, { op: "text" }>).text).toBe("Wide words");
   });
 
+  test("an image that is another file in one mode is shared and counted", () => {
+    const image = (hash: string): PlanOp =>
+      ({
+        op: "image",
+        id: "pic",
+        parent: "root",
+        name: "pic",
+        x: 0,
+        y: 0,
+        w: 100,
+        h: 60,
+        hash,
+        fit: "FILL",
+        radius: [0, 0, 0, 0],
+        strokes: null,
+        opacity: 1,
+        nodeKey: "pic",
+        childLayout: { positioning: "AUTO", sizingH: "FILL", sizingV: "FILL" },
+      }) as PlanOp;
+    const made = unify(page("lg", 1200, [image("wide")]), page("base", 390, [image("narrow")]));
+    expect(named(made.ops)).toEqual(["root", "pic"]);
+    expect(made.imagesDiffer).toBe(1);
+  });
+
   test("the checks hold each mode's own boxes for the page's top layers", () => {
     const body = (h: number) => [
       frame("main", "root", { y: 10, h }),

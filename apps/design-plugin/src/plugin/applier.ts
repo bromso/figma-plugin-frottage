@@ -1860,7 +1860,11 @@ export function createApplier(api: PluginAPI) {
         }
       }
     }
-    if (home !== null && setFrameMode(home)) builtMode = home;
+    // Left on another mode than the one it opens on is said, not passed over.
+    if (home !== null) {
+      if (setFrameMode(home)) builtMode = home;
+      else if (!unchecked.includes(home)) unchecked.push(home);
+    }
     return { off, unchecked, bindFailures: visibleFailures };
   }
 
