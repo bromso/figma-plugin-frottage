@@ -1519,6 +1519,48 @@ describe("components across devices", () => {
     ]);
   });
 
+  /** The entry with a key on every node, as a capture run gives them, in document `doc`. */
+  const withKeys = (
+    entry: DeviceEntry,
+    keyOf: (id: string) => string = (id) => id.slice(1),
+    doc = "doc1"
+  ): DeviceEntry => {
+    const stamp = (node: CaptureNode) => {
+      node.key = keyOf(node.id);
+      if ("children" in node) for (const child of node.children) stamp(child);
+    };
+    stamp(entry.capture.root);
+    entry.capture.keys = { document: doc };
+    return { ...entry, ...mapCaptureParts(entry.capture, inter, ON) };
+  };
+
+  describe("keys while plans merge", () => {
+    test("a capture's keys are on its plan's layers and its component input's", () => {
+      const entry = withKeys(on("Laptop", pair("l")));
+      const byId = new Map(entry.plan.ops.map((o) => [o.id, o.nodeKey]));
+      // In the plan the button is an instance, which keeps its occurrence's key.
+      expect(byId.get("la")).toBe("a");
+      const input = new Map(entry.components?.ops.map((o) => [o.id, o.nodeKey]));
+      expect(input.get("lb")).toBe("b");
+      expect(input.get("la-t")).toBe("a-t");
+    });
+
+    test("layers with different keys still join one component, and a merge's plans carry none", () => {
+      const plain = mergeDevices([on("Laptop", pair("l")), on("Phone", pair("p"))]);
+      const keyed = mergeDevices([
+        withKeys(on("Laptop", pair("l"))),
+        withKeys(on("Phone", pair("p"))),
+      ]);
+      expect(keyed.plans.map((p) => instancesOf(p).length)).toEqual(
+        plain.plans.map((p) => instancesOf(p).length)
+      );
+      expect(keyed.report).toEqual(plain.report);
+      const all = [...keyed.plans.flatMap((p) => p.ops), ...keyed.components];
+      expect(all.some((o) => o.nodeKey !== undefined)).toBe(false);
+      expect(keyed.plans).toEqual(plain.plans);
+    });
+  });
+
   describe("sizes by breakpoint", () => {
     const svg = (d: string, size: number) =>
       `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${d}"/></svg>`;

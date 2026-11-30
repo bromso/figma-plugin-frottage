@@ -326,6 +326,12 @@ export type PlanOp = (
    * of the frame it is in, which no override could give it.
    */
   sizeKeys?: { w?: string; h?: string };
+  /**
+   * The capture node's key, the same for one element at every width of a capture run. Only while
+   * plans are merged, where it pairs layers across widths; never in a finished plan. (An instance
+   * op's `key` is its component's.)
+   */
+  nodeKey?: string;
 };
 
 export type ImportReport = {

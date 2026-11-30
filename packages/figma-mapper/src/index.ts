@@ -6,6 +6,7 @@ export {
   type DeviceFrame,
   type DeviceMerge,
   deviceWidth,
+  dropKeys,
   dropSources,
   type MergeOptions,
   mergeDevices,

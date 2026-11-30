@@ -1166,6 +1166,11 @@ function textAt(key: string, path: number[], ops: PlanOp[]): TextOp | undefined 
   return at?.op === "text" ? at : undefined;
 }
 
+/** A capture's keys pair layers across widths while plans merge; a finished plan has none. */
+export function dropKeys(ops: PlanOp[]): void {
+  for (const op of ops) delete op.nodeKey;
+}
+
 /**
  * The captured text ids are only for binding; a finished plan doesn't carry them. A plan that no
  * device merge takes drops them so too.
@@ -1208,6 +1213,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
       { rangeAt, modes, sizeRoom, bindSize }
     );
     dropSources([...shared.plans, { ops: shared.components }]);
+    for (const { ops } of [...shared.plans, { ops: shared.components }]) dropKeys(ops);
     const report = [...merge.report, ...shared.lines];
     if (tagged.length > 0) {
       report.push("No capture in the page's own language, so languages were left out.");
@@ -1379,6 +1385,7 @@ export function mergeDevices(entries: DeviceEntry[], options: MergeOptions = {})
     }
   }
   dropSources([...plans, { ops: components }]);
+  for (const { ops } of [...plans, { ops: components }]) dropKeys(ops);
 
   for (const [l, count] of counts.entries()) {
     const name = names[l];

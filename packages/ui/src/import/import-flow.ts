@@ -7,6 +7,7 @@ import {
   captureWidth,
   DEFAULT_IMPORT_OPTIONS,
   type DeviceEntry,
+  dropKeys,
   dropSources,
   type FontRef,
   type ImportOptions,
@@ -1277,7 +1278,10 @@ export async function runImports(
       const plans = made.map((m) => m.plan);
       const components = made.map((m) => m.components);
       // Only a device merge binds texts by their captured ids.
-      if (!devices) dropSources(plans);
+      if (!devices) {
+        dropSources(plans);
+        for (const plan of plans) dropKeys(plan.ops);
+      }
 
       if (set.versions.length > 1 || devices) {
         onState(working(firstFile, set.versions[0]?.name ?? ""));

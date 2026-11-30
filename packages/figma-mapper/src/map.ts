@@ -902,6 +902,19 @@ export function mapCaptureParts(
     assetHashes: [...hashes],
     report,
   };
+  // Each op takes its node's key, for a device merge to pair layers across widths by.
+  const keys = new Map<string, string>();
+  const pending: CaptureNode[] = [capture.root];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if (node.key !== undefined) keys.set(node.id, node.key);
+    if ("children" in node) pending.push(...node.children);
+  }
+  if (keys.size > 0) {
+    for (const op of [...plan.ops, ...(input?.ops ?? [])]) {
+      const key = keys.get(op.id);
+      if (key !== undefined) op.nodeKey = key;
+    }
+  }
   return { plan, components: input };
 }
 
