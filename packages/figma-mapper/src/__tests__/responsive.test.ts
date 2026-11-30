@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { PlanOp } from "../plan";
 import { type ModePage, modesLabel, unifyPages } from "../responsive";
-import { layerSame } from "../variants";
+import { layerJoiner } from "../variants";
 
 type FrameOp = Extract<PlanOp, { op: "frame" }>;
 const ALL = ["base", "md", "lg"];
@@ -65,7 +65,7 @@ const page = (mode: string, width: number, ops: PlanOp[]): ModePage => ({
   width,
   ops: [frame("root", null, { w: width, childCount: 1 }), ...ops],
 });
-const same = layerSame(() => false);
+const same = layerJoiner(() => false);
 const unify = (...pages: ModePage[]) => {
   const made = unifyPages(pages, same, ALL);
   if (!made) throw new Error("no frame");
@@ -125,7 +125,8 @@ describe("unifyPages", () => {
       ]),
       page("base", 390, [
         frame("hero", "root"),
-        frame("card", "hero", { childLayout: fixed, w: 200 }),
+        // Clipping is no variable's to hold.
+        frame("card", "hero", { childLayout: fixed, w: 300, clips: true }),
       ])
     );
     expect(named(made.ops)).toEqual(["root", "hero", "card · md–lg", "card · base"]);
@@ -137,15 +138,16 @@ describe("unifyPages", () => {
   });
 
   test("inside a copy, its own modes share what they agree on", () => {
-    const hero = (w: number, inner: number) => [
-      frame("hero", "root", { childLayout: fixed, w }),
-      frame("box", "hero", { childLayout: fixed, w: inner }),
+    // What differs is whether a layer clips, which no variable holds.
+    const hero = (outer: boolean, inner: boolean) => [
+      frame("hero", "root", { childLayout: fixed, clips: outer }),
+      frame("box", "hero", { childLayout: fixed, clips: inner }),
       text("label", "box"),
     ];
     const made = unify(
-      page("lg", 1200, hero(900, 50)),
-      page("md", 800, hero(900, 60)),
-      page("base", 390, hero(300, 60))
+      page("lg", 1200, hero(false, false)),
+      page("md", 800, hero(false, true)),
+      page("base", 390, hero(true, true))
     );
     expect(named(made.ops)).toEqual([
       "root",
@@ -244,6 +246,249 @@ describe("unifyPages", () => {
         ],
       },
     ]);
+  });
+
+  describe("sharing what a variable can hold", () => {
+    const row = { ...column, mode: "HORIZONTAL" } as FrameOp["layout"];
+    /** A frame of its own fixed size, not its content's. */
+    const box = { ...column, sizingH: "FIXED", sizingV: "FIXED" } as FrameOp["layout"];
+    const flowOf = (op: PlanOp | undefined) =>
+      (op as FrameOp).layout as Extract<FrameOp["layout"], { mode: "HORIZONTAL" | "VERTICAL" }>;
+    const find = (ops: PlanOp[], name: string) => ops.find((o) => o.name === name);
+
+    test("a child whose fixed height differs is one layer with its height bound", () => {
+      const body = (h: number) => [
+        frame("section", "root"),
+        frame("art", "section", { childLayout: fixed, h, layout: box }),
+      ];
+      const made = unify(page("lg", 1200, body(300)), page("base", 390, body(180)));
+      expect(named(made.ops)).toEqual(["root", "section", "art"]);
+      expect(find(made.ops, "art")?.sizeKeys).toEqual({
+        h: "breakpoint:layout/art/height",
+      });
+      expect(made.layout).toEqual([
+        {
+          key: "breakpoint:layout/art/height",
+          name: "layout/art/height",
+          field: "h",
+          values: [300, 180],
+        },
+      ]);
+      expect(made.shared).toBe(3);
+    });
+
+    test("a child that fills on wide and is fixed on narrow is fixed, its width bound", () => {
+      const made = unify(
+        page("lg", 1200, [frame("card", "root", { w: 1200 })]),
+        page("base", 390, [frame("card", "root", { w: 320, childLayout: fixed })])
+      );
+      const card = find(made.ops, "card");
+      expect(card?.childLayout?.sizingH).toBe("FIXED");
+      expect(card?.sizeKeys?.w).toBe("breakpoint:layout/card/width");
+      expect(made.layout.find((v) => v.field === "w")?.values).toEqual([1200, 320]);
+    });
+
+    test("a layer that hugs or fills in every mode binds nothing, whatever it measures", () => {
+      const made = unify(
+        page("lg", 1200, [frame("card", "root", { w: 1200, h: 80 })]),
+        page("base", 390, [frame("card", "root", { w: 390, h: 140 })])
+      );
+      expect(find(made.ops, "card")?.sizeKeys).toBeUndefined();
+      expect(made.layout).toEqual([]);
+    });
+
+    test("centred on wide and left-aligned on narrow is one layer where the child fills", () => {
+      const holder = (counterAlign: string, childW: number) => [
+        frame("holder", "root", {
+          w: 400,
+          layout: { ...column, counterAlign } as FrameOp["layout"],
+        }),
+        frame("child", "holder", { childLayout: fixed, w: childW }),
+      ];
+      const made = unify(
+        page("lg", 1200, holder("CENTER", 200)),
+        page("base", 390, holder("MIN", 400))
+      );
+      expect(named(made.ops)).toEqual(["root", "holder", "child"]);
+      expect(flowOf(find(made.ops, "holder")).counterAlign).toBe("CENTER");
+    });
+
+    test("the same where the child does not fill on narrow is kept per layout", () => {
+      const holder = (counterAlign: string, childW: number) => [
+        frame("holder", "root", {
+          w: 400,
+          layout: { ...column, counterAlign } as FrameOp["layout"],
+        }),
+        frame("child", "holder", { childLayout: fixed, w: childW }),
+      ];
+      const made = unify(
+        page("lg", 1200, holder("CENTER", 200)),
+        page("base", 390, holder("MIN", 200))
+      );
+      expect(named(made.ops)).toEqual(["root", "holder · lg", "child", "holder · base", "child"]);
+    });
+
+    test("a gap that differs binds, and one a switching token holds does not", () => {
+      const stack = (gap: number, key?: string) => [
+        frame("stack", "root", {
+          layout: {
+            ...column,
+            itemSpacing: gap,
+            ...(key ? { spacingKeys: { itemSpacing: key } } : {}),
+          } as FrameOp["layout"],
+        }),
+        frame("a", "stack"),
+        frame("b", "stack"),
+      ];
+      const made = unify(page("lg", 1200, stack(32)), page("base", 390, stack(16)));
+      expect(flowOf(find(made.ops, "stack")).spacingKeys?.itemSpacing).toBe(
+        "breakpoint:layout/stack/gap"
+      );
+      expect(made.layout.map((v) => v.values)).toEqual([[32, 16]]);
+      const switching = layerJoiner((key) => key === "theme:spacing/gap");
+      const held = unifyPages(
+        [
+          page("lg", 1200, stack(32, "theme:spacing/gap")),
+          page("base", 390, stack(16, "theme:spacing/gap")),
+        ],
+        switching,
+        ALL
+      );
+      expect(held?.layout).toEqual([]);
+      expect(flowOf(find(held?.ops ?? [], "stack")).spacingKeys?.itemSpacing).toBe(
+        "theme:spacing/gap"
+      );
+    });
+
+    test("a row on wide that is a column on narrow is one wrapping row, its children's widths bound", () => {
+      const made = unify(
+        page("lg", 1200, [
+          frame("cards", "root", {
+            w: 1200,
+            layout: { ...row, itemSpacing: 24 } as FrameOp["layout"],
+          }),
+          frame("a", "cards", { childLayout: fixed, w: 588 }),
+          frame("b", "cards", { childLayout: fixed, w: 588 }),
+        ]),
+        page("base", 390, [
+          frame("cards", "root", {
+            w: 390,
+            layout: { ...column, itemSpacing: 16 } as FrameOp["layout"],
+          }),
+          frame("a", "cards", { w: 390 }),
+          frame("b", "cards", { w: 390 }),
+        ])
+      );
+      expect(named(made.ops)).toEqual(["root", "cards", "a", "b"]);
+      const cards = flowOf(find(made.ops, "cards"));
+      expect([cards.mode, cards.wrap, cards.itemSpacing, cards.counterSpacing]).toEqual([
+        "HORIZONTAL",
+        true,
+        24,
+        16,
+      ]);
+      // Each child is fixed at what it measures in each mode, which is what wraps the row.
+      expect(find(made.ops, "a")?.childLayout?.sizingH).toBe("FIXED");
+      expect(made.layout.find((v) => v.name === "layout/a/width")?.values).toEqual([588, 390]);
+      // Both children hold the same widths, so they share the variable.
+      expect(find(made.ops, "b")?.sizeKeys?.w).toBe(find(made.ops, "a")?.sizeKeys?.w);
+    });
+
+    test("a row whose children would fit side by side on narrow is not a wrapping row", () => {
+      const cards = (layout: FrameOp["layout"], w: number, child: number) => [
+        frame("cards", "root", { w, layout }),
+        frame("a", "cards", { childLayout: fixed, w: child }),
+        frame("b", "cards", { childLayout: fixed, w: child }),
+      ];
+      const made = unify(
+        page("lg", 1200, cards(row, 1200, 500)),
+        page("base", 390, cards(column, 390, 100))
+      );
+      expect(named(made.ops).filter((n) => n.startsWith("cards"))).toEqual([
+        "cards · lg",
+        "cards · base",
+      ]);
+    });
+
+    test("a direction that differs with one child is one layer", () => {
+      const made = unify(
+        page("lg", 1200, [frame("wrap", "root", { layout: row }), frame("only", "wrap")]),
+        page("base", 390, [frame("wrap", "root"), frame("only", "wrap")])
+      );
+      expect(named(made.ops)).toEqual(["root", "wrap", "only"]);
+    });
+
+    test("a layer placed by its own x and y that moves gets a frame whose padding places it", () => {
+      const free = { mode: "NONE" } as FrameOp["layout"];
+      const made = unify(
+        page("lg", 1200, [
+          frame("stage", "root", { layout: free }),
+          frame("badge", "stage", { x: 300, y: 40, childLayout: undefined }),
+        ]),
+        page("base", 390, [
+          frame("stage", "root", { layout: free }),
+          frame("badge", "stage", { x: 20, y: 90, childLayout: undefined }),
+        ])
+      );
+      expect(named(made.ops)).toEqual(["root", "stage", "badge · position", "badge"]);
+      const holder = find(made.ops, "badge · position") as FrameOp;
+      expect([holder.x, holder.y]).toEqual([0, 0]);
+      expect(flowOf(holder).padding).toEqual([40, 0, 0, 300]);
+      expect(flowOf(holder).spacingKeys?.padding).toEqual([
+        "breakpoint:layout/badge/top",
+        undefined,
+        undefined,
+        "breakpoint:layout/badge/left",
+      ]);
+      expect(find(made.ops, "badge")?.parent).toBe(holder.id);
+      expect((find(made.ops, "stage") as FrameOp).childCount).toBe(1);
+      expect(made.layout.map((v) => v.values)).toEqual([
+        [300, 20],
+        [40, 90],
+      ]);
+    });
+
+    test("a layer that moves to a negative place is kept per layout: padding cannot be negative", () => {
+      const free = { mode: "NONE" } as FrameOp["layout"];
+      const made = unify(
+        page("lg", 1200, [
+          frame("stage", "root", { layout: free }),
+          frame("badge", "stage", { x: 300, childLayout: undefined }),
+        ]),
+        page("base", 390, [
+          frame("stage", "root", { layout: free }),
+          frame("badge", "stage", { x: -20, childLayout: undefined }),
+        ])
+      );
+      expect(named(made.ops)).toEqual(["root", "stage", "badge · lg", "badge · base"]);
+    });
+
+    test("a text whose look differs is two texts under one shared parent", () => {
+      const body = (wrap: boolean) => [
+        frame("section", "root"),
+        {
+          ...text("title", "section"),
+          wrap,
+          lineCount: wrap ? 2 : 1,
+          childLayout: fixed,
+        } as PlanOp,
+      ];
+      const made = unify(page("lg", 1200, body(false)), page("base", 390, body(true)));
+      expect(named(made.ops)).toEqual(["root", "section", "title · lg", "title · base"]);
+    });
+
+    test("without room for variables the layer is not bound, and that is counted", () => {
+      const body = (h: number) => [frame("art", "root", { childLayout: fixed, h, layout: box })];
+      const made = unifyPages(
+        [page("lg", 1200, body(300)), page("base", 390, body(180))],
+        same,
+        ALL,
+        0
+      );
+      expect(made?.layout).toEqual([]);
+      expect(made?.unbound).toBe(1);
+      expect(made?.ops.find((o) => o.name === "art")?.sizeKeys).toBeUndefined();
+    });
   });
 
   test("one mode alone makes no frame", () => {

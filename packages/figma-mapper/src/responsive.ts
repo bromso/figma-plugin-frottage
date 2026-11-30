@@ -1,3 +1,4 @@
+import { isSectionName } from "./names";
 import type { PlanOp } from "./plan";
 
 /**
@@ -42,10 +43,39 @@ export type ResponsiveFrame = {
   textsDiffer: number;
   /** Images that are another file in some mode: the widest's shows. */
   imagesDiffer: number;
+  /** The sizes and spacings that follow the breakpoint. */
+  layout: LayoutVariable[];
+  /** Values that differ and found no room for a variable: they keep the widest's. */
+  unbound: number;
 };
 
-/** What `a` and `b` compare as: an op and the op above it. */
-export type Placed = { op: PlanOp; parent: PlanOp | null };
+/** A layer as a joiner sees it: its op, the op above it and the ops below it. */
+export type Placed = { op: PlanOp; parent: PlanOp | null; kids: PlanOp[] };
+
+export type LayoutField =
+  | "x"
+  | "y"
+  | "w"
+  | "h"
+  | "itemSpacing"
+  | "counterSpacing"
+  | "paddingTop"
+  | "paddingRight"
+  | "paddingBottom"
+  | "paddingLeft";
+/** A value of a merged layer that differs by mode: one per layer merged, in their order. */
+export type LayoutValue = { field: LayoutField; values: number[] };
+
+/** Says when layers of one element in several modes can be one layer, and makes that layer. */
+export type Joiner = {
+  /** What must be equal for two layers to be one. */
+  shape: (layer: Placed) => string;
+  /** The one op for layers of one shape, widest first, and what differs; null when they cannot be one. */
+  merge: (layers: Placed[]) => { op: PlanOp; values: LayoutValue[] } | null;
+};
+
+/** A Breakpoint variable a merged layer binds to: one value per page, widest first. */
+export type LayoutVariable = { key: string; name: string; field: LayoutField; values: number[] };
 
 type Node = {
   op: PlanOp;
@@ -62,17 +92,85 @@ type Unified = {
   modes: number[];
   from: Member;
   members: Member[];
+  /** The one op that stands for the members, and what differs between them. */
+  op: PlanOp;
+  values: LayoutValue[];
   kids: Unified[];
   /** Whether its key came out as several copies under its parent. */
   copy: boolean;
 };
 
 const SLOT = /#slot(\d+)$/;
+const PADDING = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] as const;
+const FIELD_NAMES: Record<LayoutField, string> = {
+  x: "left",
+  y: "top",
+  w: "width",
+  h: "height",
+  itemSpacing: "gap",
+  counterSpacing: "counter-gap",
+  paddingTop: "padding-top",
+  paddingRight: "padding-right",
+  paddingBottom: "padding-bottom",
+  paddingLeft: "padding-left",
+};
+
+/** A name's part in a variable's: lower case, dashes for what is neither a letter nor a digit. */
+export const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+    .replaceAll(/^-+|-+$/g, "") || "layer";
 export const WIDTH_KEY = "breakpoint:breakpoint/width";
 const LEVELS_CHECKED = 2;
 
+/**
+ * A grid of one row as a row, and of one column as a column, its children at the sizes they have:
+ * what such a grid lays out, in the layout that can wrap between modes. Other grids stay grids.
+ */
+function flowed(ops: PlanOp[]): PlanOp[] {
+  const turned = new Set<string>();
+  const out = ops.map((op): PlanOp => {
+    if (op.op !== "frame" || op.layout.mode !== "GRID") return op;
+    const { rows, columns, rowGap, columnGap, padding, spacingKeys, strokesIncluded } = op.layout;
+    if (rows.length !== 1 && columns.length !== 1) return op;
+    const row = columns.length > 1;
+    turned.add(op.id);
+    const gapKey = row ? spacingKeys?.columnGap : spacingKeys?.rowGap;
+    return {
+      ...op,
+      layout: {
+        mode: row ? "HORIZONTAL" : "VERTICAL",
+        wrap: false,
+        itemSpacing: row ? columnGap : rowGap,
+        counterSpacing: null,
+        padding,
+        primaryAlign: "MIN",
+        counterAlign: "MIN",
+        sizingH: "FIXED",
+        sizingV: "FIXED",
+        ...(gapKey || spacingKeys?.padding
+          ? {
+              spacingKeys: {
+                ...(gapKey ? { itemSpacing: gapKey } : {}),
+                ...(spacingKeys?.padding ? { padding: spacingKeys.padding } : {}),
+              },
+            }
+          : {}),
+        ...(strokesIncluded ? { strokesIncluded } : {}),
+      },
+    };
+  });
+  return out.map((op): PlanOp => {
+    if (op.parent === null || !turned.has(op.parent) || !op.childLayout) return op;
+    if (op.childLayout.positioning === "ABSOLUTE") return op;
+    return { ...op, childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "FIXED" } };
+  });
+}
+
 /** The page's tree, slots' content under their instance; a node without a key takes its place. */
-function treeOf(ops: PlanOp[]): Node | null {
+function treeOf(pageOps: PlanOp[]): Node | null {
+  const ops = flowed(pageOps);
   const byId = new Map<string, Node>();
   let root: Node | null = null;
   for (const op of ops) {
@@ -129,31 +227,38 @@ export function modesLabel(modes: string[], all: string[], join = "+"): string {
 }
 
 /**
- * Lays `pages`, widest first, into one plan. `same` says whether two layers with one key compare
- * alike where they sit; `allModes` is the Breakpoint collection's order, for names.
+ * Lays `pages`, widest first, into one plan. `joiner` says which layers with one key can be one
+ * layer; `allModes` is the Breakpoint collection's order, for names; `room` is how many layout
+ * variables may be made.
  */
 export function unifyPages(
   pages: ModePage[],
-  same: (a: Placed, b: Placed) => boolean,
-  allModes: string[]
+  joiner: Joiner,
+  allModes: string[],
+  room = Number.POSITIVE_INFINITY
 ): ResponsiveFrame | null {
   const roots = pages.map((p) => treeOf(p.ops));
   if (roots.some((r) => r === null) || pages.length < 2) return null;
   const names = pages.map((p) => p.mode);
-  const placed = (n: Node): Placed => ({ op: n.op, parent: n.parent?.op ?? null });
+  const placed = (n: Node): Placed => ({
+    op: n.op,
+    parent: n.parent?.op ?? null,
+    kids: n.kids.map((k) => k.op),
+  });
+  const mergeOf = (members: Member[]) => joiner.merge(members.map((m) => placed(m.node)));
   let textsDiffer = 0;
   let imagesDiffer = 0;
   const kept: string[] = [];
 
   /** One key's layers in the modes that have it, as the copies it takes. */
   const unify = (group: Member[], forced: boolean): Unified[] => {
-    const classes: { members: Member[]; order: string[]; slots: Set<string> }[] = [];
+    const classes: { members: Member[]; order: string[]; slots: Set<string>; shape: string }[] = [];
     for (const member of group) {
       const keys = member.node.kids.map((k) => k.key);
+      const shape = forced ? "" : joiner.shape(placed(member.node));
       let joined = false;
       for (const c of classes) {
-        const rep = (c.members[0] as Member).node;
-        if (!forced && !same(placed(rep), placed(member.node))) continue;
+        if (!forced && (c.shape !== shape || !mergeOf([...c.members, member]))) continue;
         const order = mergeOrder(c.order, keys);
         // A child in another slot of its instance is another place.
         const slots = slotsOf(member.node);
@@ -174,8 +279,10 @@ export function unifyPages(
         joined = true;
         break;
       }
-      if (!joined)
-        classes.push({ members: [member], order: keys, slots: new Set(slotsOf(member.node)) });
+      if (!joined) {
+        const slots = new Set(slotsOf(member.node));
+        classes.push({ members: [member], order: keys, slots, shape });
+      }
     }
     return classes.map((c) => {
       const from = c.members[0] as Member;
@@ -198,7 +305,16 @@ export function unifyPages(
       });
       const copy = classes.length > 1;
       if (copy && !kept.includes(from.node.op.name)) kept.push(from.node.op.name);
-      return { modes: c.members.map((m) => m.mode), from, members: c.members, kids, copy };
+      // The root is one layer whatever: where its modes cannot merge, it is the widest's.
+      const merged = mergeOf(c.members) ?? { op: from.node.op, values: [] };
+      return {
+        modes: c.members.map((m) => m.mode),
+        from,
+        members: c.members,
+        ...merged,
+        kids,
+        copy,
+      };
     });
   };
 
@@ -239,8 +355,149 @@ export function unifyPages(
     return key;
   };
 
-  const emit = (u: Unified, parent: Unified | null, built: number, depth: number) => {
-    const { op } = u.from.node;
+  // ---------- Layout variables: one per kind and values, named after the first layer to use it.
+
+  const layout: LayoutVariable[] = [];
+  const byValues = new Map<string, string>();
+  const taken = new Set<string>();
+  let unbound = 0;
+  /** The key of the variable holding `values`, one per mode of `modes`; null without room. */
+  const variableFor = (
+    field: LayoutField,
+    values: number[],
+    modes: number[],
+    path: string
+  ): string | null => {
+    // A page the layer is not in reads its nearest page's value: nothing shows it there.
+    const perPage = pages.map((_, page) => {
+      const nearest = modes.reduce((best, m) =>
+        Math.abs(m - page) < Math.abs(best - page) ? m : best
+      );
+      return values[modes.indexOf(nearest)] as number;
+    });
+    const kind = field === "w" || field === "h" ? "size" : "space";
+    const id = `${kind}|${perPage.join(",")}`;
+    const known = byValues.get(id);
+    if (known) return known;
+    if (layout.length >= room) {
+      unbound++;
+      return null;
+    }
+    let name = `layout/${path}/${FIELD_NAMES[field]}`;
+    for (let n = 2; taken.has(name); n++) name = `layout/${path}/${FIELD_NAMES[field]}-${n}`;
+    taken.add(name);
+    const key = `breakpoint:${name}`;
+    byValues.set(id, key);
+    layout.push({ key, name, field, values: perPage });
+    return key;
+  };
+
+  /** The merged op with each value that differs bound to its variable. */
+  const boundOp = (u: Unified, path: string): PlanOp => {
+    const op = { ...u.op } as PlanOp;
+    if (u.values.length === 0) return op;
+    const sizeKeys = { ...op.sizeKeys };
+    const flow = op.op === "frame" && op.layout.mode !== "NONE" ? { ...op.layout } : null;
+    const keys = { ...flow?.spacingKeys };
+    const padding = [...(keys.padding ?? [])] as NonNullable<typeof keys.padding>;
+    for (const { field, values } of u.values) {
+      // Its place is its wrapper's padding, and the page's width is the frame's own variable.
+      if (field === "x" || field === "y") continue;
+      if (field === "w" && u.from.node.parent === null) continue;
+      const key = variableFor(field, values, u.modes, path);
+      if (!key) continue;
+      if (field === "w" || field === "h") sizeKeys[field] = key;
+      else if (field === "itemSpacing" || field === "counterSpacing") keys[field] = key;
+      else padding[PADDING.indexOf(field as (typeof PADDING)[number])] = key;
+    }
+    if (sizeKeys.w || sizeKeys.h) op.sizeKeys = sizeKeys;
+    if (flow && op.op === "frame") {
+      if (padding.some((k) => k !== undefined)) keys.padding = padding;
+      op.layout = { ...flow, spacingKeys: keys };
+    }
+    return op;
+  };
+
+  /**
+   * A layer whose own x and y place it, and differ by mode, inside a frame that holds them as
+   * padding: Figma binds no layer's x or y to a variable, and it does bind padding. The frame sits
+   * at its parent's corner in every mode, hugs the layer, and takes over where and when it shows.
+   */
+  const positioned = (
+    layer: PlanOp,
+    moves: LayoutValue[],
+    modes: number[],
+    path: string
+  ): PlanOp[] => {
+    const keyOf = (field: "x" | "y") => {
+      const move = moves.find((m) => m.field === field);
+      return move ? (variableFor(field, move.values, modes, path) ?? undefined) : undefined;
+    };
+    const [left, top] = [keyOf("x"), keyOf("y")];
+    const { visibleKey, childLayout, ...inner } = layer;
+    const flow = layer.op === "frame" && layer.layout.mode !== "NONE" ? layer.layout : null;
+    const hugs = (axis: "sizingH" | "sizingV") =>
+      flow && "sizingH" in flow && flow[axis] === "HUG" ? ("HUG" as const) : ("FIXED" as const);
+    const id = `${layer.id}~at`;
+    const wrapper: PlanOp = {
+      op: "frame",
+      id,
+      parent: layer.parent,
+      name: `${layer.name} · position`,
+      x: 0,
+      y: 0,
+      w: layer.x + layer.w,
+      h: layer.y + layer.h,
+      fills: [],
+      strokes: null,
+      radius: [0, 0, 0, 0],
+      opacity: 1,
+      effects: [],
+      clips: false,
+      layout: {
+        mode: "HORIZONTAL",
+        wrap: false,
+        itemSpacing: 0,
+        counterSpacing: null,
+        padding: [layer.y, 0, 0, layer.x],
+        primaryAlign: "MIN",
+        counterAlign: "MIN",
+        sizingH: "HUG",
+        sizingV: "HUG",
+        spacingKeys: { padding: [top, undefined, undefined, left] },
+      },
+      childCount: 1,
+      ...(layer.buildMode ? { buildMode: layer.buildMode } : {}),
+      ...(layer.keepLayout ? { keepLayout: true as const } : {}),
+      ...(visibleKey ? { visibleKey } : {}),
+      // In a parent that lays its children out, it stays out of the flow as the layer did.
+      ...(childLayout?.positioning === "ABSOLUTE"
+        ? { childLayout: { positioning: "ABSOLUTE" as const, sizingH: "HUG", sizingV: "HUG" } }
+        : {}),
+    };
+    const held = {
+      ...inner,
+      parent: id,
+      childLayout: {
+        positioning: "AUTO" as const,
+        sizingH: hugs("sizingH"),
+        sizingV: hugs("sizingV"),
+      },
+    } as PlanOp;
+    return [wrapper, held];
+  };
+
+  const emit = (
+    u: Unified,
+    parent: Unified | null,
+    built: number,
+    depth: number,
+    section: string
+  ) => {
+    const here = isSectionName(u.from.node.op.name) ? slug(u.from.node.op.name) : section;
+    const own = slug(u.from.node.op.name);
+    const path = here === own || here === "" ? own : `${here}/${own}`;
+    const op = boundOp(u, path);
     const mode = u.modes.includes(built) ? built : (u.modes[0] as number);
     const id = idOf(u);
     const within = parent ? parent.modes.length : pages.length;
@@ -262,6 +519,7 @@ export function unifyPages(
       buildMode: names[mode] as string,
       ...(u.modes.length > 1 ? { keepLayout: true as const } : {}),
       ...(parent && u.modes.length < within ? { visibleKey: showKey(u.modes) } : {}),
+      // The page's width is the frame's own variable, whatever its sizes came to.
       ...(parent === null ? { sizeKeys: { ...op.sizeKeys, w: WIDTH_KEY } } : {}),
     } as PlanOp;
     if (next.op === "frame")
@@ -269,7 +527,12 @@ export function unifyPages(
     if (next.op === "instance" && next.slots) {
       next.slots = next.slots.map((s, n) => ({ path: s.path, id: `${id}#slot${n}` }));
     }
-    ops.push(next);
+    const moves = u.values.filter((v) => v.field === "x" || v.field === "y");
+    if (moves.length > 0 && parentId !== null) {
+      ops.push(...positioned(next, moves, u.modes, path));
+    } else {
+      ops.push(next);
+    }
     if (depth > 0 && depth <= LEVELS_CHECKED) {
       for (const m of u.members) {
         const at = places[m.mode]?.get(m.node);
@@ -278,9 +541,9 @@ export function unifyPages(
         sections[m.mode]?.push({ id, name, x: at.x, y: at.y, w, h });
       }
     }
-    for (const kid of u.kids) emit(kid, u, mode, depth + 1);
+    for (const kid of u.kids) emit(kid, u, mode, depth + 1, here);
   };
-  emit(root, null, 0, 0);
+  emit(root, null, 0, 0, "");
 
   const total = pages[0]?.ops.filter((op) => !(op.op === "frame" && op.component)).length ?? 0;
   return {
@@ -292,5 +555,7 @@ export function unifyPages(
     kept,
     textsDiffer,
     imagesDiffer,
+    layout,
+    unbound,
   };
 }

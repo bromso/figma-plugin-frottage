@@ -17,6 +17,7 @@ import {
 } from "./components";
 import type { HoverPatch } from "./hover";
 import type { PlanComponentProperty, PlanOp, PlanPaint, PlanPropertyValues } from "./plan";
+import type { Joiner, LayoutValue, Placed } from "./responsive";
 
 /** A component the page's code or a shadcn marker named, as the capture holds it. */
 export type FoundComponent = CaptureComponent;
@@ -920,15 +921,127 @@ function instanceSame(op: Extract<PlanOp, { op: "instance" }>): string {
   ]);
 }
 
+type FlowLayout = Extract<FrameOp["layout"], { mode: "HORIZONTAL" | "VERTICAL" }>;
+type Axis = "H" | "V";
+const SIZE_TOLERANCE = 0.5;
+const FILLS_TOLERANCE = 1;
+const PADDING_FIELDS = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] as const;
+
+const flowOf = (op: PlanOp): FlowLayout | null =>
+  op.op === "frame" && (op.layout.mode === "HORIZONTAL" || op.layout.mode === "VERTICAL")
+    ? op.layout
+    : null;
+const inFlow = (kids: PlanOp[]) => kids.filter((k) => k.childLayout?.positioning !== "ABSOLUTE");
+const sizeOn = (op: PlanOp, axis: Axis) => (axis === "H" ? op.w : op.h);
+const sizingOn = (op: PlanOp, axis: Axis) =>
+  axis === "H" ? op.childLayout?.sizingH : op.childLayout?.sizingV;
+
+/** How a layer gets its size along an axis: from its parent, from its content, or its own. */
+function sizedBy(op: PlanOp, axis: Axis): "FILL" | "HUG" | "FIXED" {
+  const inParent = sizingOn(op, axis);
+  if (inParent === "FILL") return "FILL";
+  const flow = flowOf(op);
+  const own = flow ? (axis === "H" ? flow.sizingH : flow.sizingV) : undefined;
+  return inParent === "HUG" || own === "HUG" ? "HUG" : "FIXED";
+}
+
 /**
- * Whether two layers of one element, each with the layer above it, are the same layer in a
- * responsive frame: the same place in the parent and the same look, as an occurrence compares
- * with its main across devices. A value a token switches by Breakpoint is the same, and so is a
- * size the layer hugs or fills; a text's words do not count.
+ * Whether a frame's alignment along an axis changes nothing: its children take up all the room
+ * there, so start, centre and end put them in the same place.
  */
-export function layerSame(
-  switches: (key: string) => boolean
-): (a: { op: PlanOp; parent: PlanOp | null }, b: { op: PlanOp; parent: PlanOp | null }) => boolean {
+function alignFree(op: PlanOp, kids: PlanOp[], axis: Axis): boolean {
+  const layout = flowOf(op);
+  if (!layout) return false;
+  const flow = inFlow(kids);
+  if (flow.length === 0) return true;
+  const [top, right, bottom, left] = layout.padding;
+  const inner = axis === "H" ? op.w - left - right : op.h - top - bottom;
+  const along = (layout.mode === "HORIZONTAL") === (axis === "H");
+  if (along) {
+    if (flow.some((k) => sizingOn(k, axis) === "FILL")) return true;
+    const used =
+      flow.reduce((sum, k) => sum + sizeOn(k, axis), 0) + layout.itemSpacing * (flow.length - 1);
+    return used >= inner - FILLS_TOLERANCE;
+  }
+  return flow.every(
+    (k) => sizingOn(k, axis) === "FILL" || sizeOn(k, axis) >= inner - FILLS_TOLERANCE
+  );
+}
+
+type Align = { primary: FlowLayout["primaryAlign"]; counter: FlowLayout["counterAlign"] };
+
+type Wrapped = {
+  primary: FlowLayout["primaryAlign"] | undefined;
+  counter: FlowLayout["counterAlign"] | undefined;
+  /** Per layer, the gap between items on a line and between lines. */
+  gaps: number[];
+  lines: number[];
+};
+
+/**
+ * A frame that is a row in some modes and a column in others as one wrapping row: where it is a
+ * row its children fit on one line, and where it is a column no two fit on a line, so each is on
+ * its own. Null when a mode fits neither, already wraps, or needs another alignment.
+ */
+function wrapRow(layers: Placed[], flows: FlowLayout[], counts: number[]): Wrapped | null {
+  if (flows.some((f) => f.wrap)) return null;
+  const rows = flows.filter((f, i) => f.mode === "HORIZONTAL" && (counts[i] as number) > 1);
+  const columns = flows.filter((f, i) => f.mode === "VERTICAL" && (counts[i] as number) > 1);
+  const gap = (rows[0] as FlowLayout).itemSpacing;
+  const line = (columns[0] as FlowLayout).itemSpacing;
+  const across = new Set<FlowLayout["primaryAlign"]>();
+  const down = new Set<FlowLayout["counterAlign"]>();
+  for (const [i, layer] of layers.entries()) {
+    const flow = flows[i] as FlowLayout;
+    const kids = inFlow(layer.kids);
+    const [, right, , left] = flow.padding;
+    const inner = layer.op.w - left - right;
+    const freeH = alignFree(layer.op, layer.kids, "H");
+    if (flow.mode === "HORIZONTAL") {
+      const used = kids.reduce((sum, k) => sum + k.w, 0) + flow.itemSpacing * (kids.length - 1);
+      if (used > inner + FILLS_TOLERANCE) return null;
+      if (!freeH) across.add(flow.primaryAlign);
+      if (!alignFree(layer.op, layer.kids, "V")) down.add(flow.counterAlign);
+    } else {
+      const pairs = kids.slice(1).map((k, at) => (kids[at] as PlanOp).w + k.w + gap);
+      if (pairs.some((w) => w <= inner + FILLS_TOLERANCE)) return null;
+      // Lines stack from the top; a column that spreads its children would not.
+      if (flow.primaryAlign !== "MIN" && !alignFree(layer.op, layer.kids, "V")) return null;
+      if (!freeH) across.add(flow.counterAlign === "BASELINE" ? "MIN" : flow.counterAlign);
+    }
+  }
+  if (across.size > 1 || down.size > 1) return null;
+  return {
+    primary: [...across][0],
+    counter: [...down][0],
+    gaps: flows.map((f, i) =>
+      f.mode === "HORIZONTAL" && (counts[i] as number) > 1 ? f.itemSpacing : gap
+    ),
+    lines: flows.map((f, i) =>
+      f.mode === "VERTICAL" && (counts[i] as number) > 1 ? f.itemSpacing : line
+    ),
+  };
+}
+
+/** A one-child frame's alignment as it reads in the other direction. */
+function turned({ primary, counter }: Align): Align {
+  const along: FlowLayout["primaryAlign"] = counter === "BASELINE" ? "MIN" : counter;
+  const across: FlowLayout["counterAlign"] =
+    primary === "MIN" || primary === "SPACE_BETWEEN" ? "MIN" : primary === "MAX" ? "MAX" : "CENTER";
+  return { primary: along, counter: across };
+}
+
+/**
+ * Says when a responsive frame's layers of one element can be one layer, and makes that layer.
+ *
+ * A text or a component instance must look the same in every mode, as in the first version: its
+ * words, or what it sets, are the layer. A frame, picture or vector may differ in what a variable
+ * can hold or a layout guess left free: its size, how it is sized, its padding and gaps, an
+ * alignment where its children fill the axis, and its direction where it has one child. Its
+ * *shape* is the rest; layers of one shape merge unless two modes need another alignment or
+ * direction.
+ */
+export function layerJoiner(switches: (key: string) => boolean): Joiner {
   const looks = newLooks((op) => bound(op, switches));
   const bare = (op: PlanOp, parent: Tree | null): Tree => ({
     op,
@@ -938,14 +1051,213 @@ export function layerSame(
     rotated: false,
     signature: 0,
   });
-  const look = ({ op, parent }: { op: PlanOp; parent: PlanOp | null }): string => {
-    const above = parent ? bare(parent, null) : null;
-    const node = bare(op, above);
-    const where = above ? placed(node, above) : "";
-    const own = op.op === "instance" ? instanceSame(op) : innerOwn(node, looks);
-    return `${op.op}|${where}|${own}`;
+  /** A text's look is its own in every part; anything else may differ in size and place. */
+  const flexible = (op: PlanOp) => op.op !== "text";
+  const ANY = "*" as never;
+  /** The op with what may differ between modes taken out. */
+  const loose = (op: PlanOp): PlanOp => {
+    if (!flexible(op)) return op;
+    const out = { ...op, w: 0, h: 0 } as PlanOp;
+    if (op.childLayout) out.childLayout = { ...op.childLayout, sizingH: ANY, sizingV: ANY };
+    // Whether an instance is set to its own size goes with the size.
+    if (out.op === "instance") out.resize = false;
+    // The svg root's own size is the layer's, which a variable can hold.
+    if (out.op === "svg") out.markup = iconMarkup(out.markup);
+    const flow = flowOf(op);
+    if (flow && out.op === "frame") {
+      const { spacingKeys: _keys, ...rest } = flow;
+      out.layout = {
+        ...rest,
+        mode: ANY,
+        sizingH: ANY,
+        sizingV: ANY,
+        padding: [0, 0, 0, 0],
+        itemSpacing: 0,
+        counterSpacing: null,
+        primaryAlign: ANY,
+        counterAlign: ANY,
+      };
+    }
+    return out;
   };
-  return (a, b) => look(a) === look(b);
+  /** Whether a layer's own x and y place it: its parent lays nothing out, or leaves it out. */
+  const placedFreely = (op: PlanOp, parent: PlanOp | null): boolean =>
+    (parent?.op === "frame" && parent.layout.mode === "NONE") ||
+    op.childLayout?.positioning === "ABSOLUTE";
+  /** Numbers as a look compares them: a gradient's transform differs in its last digits by width. */
+  const rounded = (look: string) =>
+    look.replace(/-?\d+\.\d{4,}(e-?\d+)?|-?\d+(\.\d+)?e-?\d+/g, (n) =>
+      String(Math.round(Number(n) * 1000) / 1000 || 0)
+    );
+  const shape = ({ op, parent }: Placed): string => {
+    const above = parent ? bare(loose(parent), null) : null;
+    const node = bare(loose(op), above);
+    // A flexible layer's place is a variable's to hold; a text's or an instance's is its own.
+    const where = !above
+      ? ""
+      : flexible(op)
+        ? `${placedFreely(op, parent) ? "free" : "flow"}:${JSON.stringify(node.op.childLayout ?? null)}`
+        : placed(node, above);
+    const own = node.op.op === "instance" ? instanceSame(node.op) : innerOwn(node, looks);
+    return rounded(`${op.op}|${where}|${own}`);
+  };
+
+  /** A spacing all modes agree on, or that one token switches for them all, needs no variable. */
+  const settled = (values: number[], keys: (string | undefined)[]): boolean => {
+    if (values.every((v) => Math.abs(v - (values[0] as number)) <= SIZE_TOLERANCE)) return true;
+    const [key] = keys;
+    return key !== undefined && switches(key) && keys.every((k) => k === key);
+  };
+
+  const merge = (layers: Placed[]): { op: PlanOp; values: LayoutValue[] } | null => {
+    const first = (layers[0] as Placed).op;
+    if (!flexible(first)) return { op: first, values: [] };
+    const values: LayoutValue[] = [];
+    const out = { ...first } as PlanOp;
+    if (first.childLayout) out.childLayout = { ...first.childLayout };
+
+    // ---------- Place: where its own x and y set it and they differ, padding around it holds
+    // them, which cannot be negative, and a turned layer's corner is not its place.
+    if (placedFreely(first, (layers[0] as Placed).parent)) {
+      for (const field of ["x", "y"] as const) {
+        const at = layers.map((l) => l.op[field]);
+        if (at.every((v) => Math.abs(v - (at[0] as number)) <= SIZE_TOLERANCE)) continue;
+        const turns = layers.some((l) => "rotation" in l.op && Boolean(l.op.rotation));
+        if (turns || at.some((v) => v < 0)) return null;
+        values.push({ field, values: at });
+      }
+    }
+
+    // ---------- Direction and alignment, where the modes that need one agree.
+    const flows = layers.map((l) => flowOf(l.op));
+    const lead = flows[0];
+    let layout: FlowLayout | null = lead ? { ...lead } : null;
+    if (layout && flows.every((f) => f !== null)) {
+      const all = flows as FlowLayout[];
+      const counts = layers.map((l) => inFlow(l.kids).length);
+      const needed = new Set(all.filter((_, i) => (counts[i] as number) > 1).map((f) => f.mode));
+      // A row in some modes and a column in others: one wrapping row, where each fits.
+      const wrapped = needed.size > 1 ? wrapRow(layers, all, counts) : undefined;
+      if (wrapped === null) return null;
+      const mode = wrapped ? "HORIZONTAL" : ([...needed][0] ?? layout.mode);
+      const primaryAxis: Axis = mode === "HORIZONTAL" ? "H" : "V";
+      const counterAxis: Axis = mode === "HORIZONTAL" ? "V" : "H";
+      const aligns = all.map((f) => {
+        const own = { primary: f.primaryAlign, counter: f.counterAlign };
+        return f.mode === mode ? own : turned(own);
+      });
+      const pick = <T>(of: (a: Align) => T, axis: Axis): T | null | undefined => {
+        const held = new Set(
+          aligns.flatMap((a, i) => {
+            const layer = layers[i] as Placed;
+            return alignFree(layer.op, layer.kids, axis) ? [] : [of(a)];
+          })
+        );
+        if (held.size > 1) return null;
+        return held.size === 1 ? [...held][0] : undefined;
+      };
+      const primary = wrapped ? wrapped.primary : pick((a) => a.primary, primaryAxis);
+      const counter = wrapped ? wrapped.counter : pick((a) => a.counter, counterAxis);
+      if (primary === null || counter === null) return null;
+      const from = aligns[0] as Align;
+      layout = {
+        ...layout,
+        mode,
+        primaryAlign: primary ?? from.primary,
+        counterAlign: counter ?? from.counter,
+      };
+      if (wrapped) {
+        layout.wrap = true;
+        layout.itemSpacing = wrapped.gaps[0] as number;
+        layout.counterSpacing = wrapped.lines[0] as number;
+        const keys = { ...layout.spacingKeys };
+        delete keys.itemSpacing;
+        delete keys.counterSpacing;
+        layout.spacingKeys = keys;
+        const differs = (list: number[]) =>
+          list.some((v) => Math.abs(v - (list[0] as number)) > SIZE_TOLERANCE);
+        if (differs(wrapped.gaps)) values.push({ field: "itemSpacing", values: wrapped.gaps });
+        if (differs(wrapped.lines)) values.push({ field: "counterSpacing", values: wrapped.lines });
+      }
+
+      // ---------- Gaps and padding: a variable where the modes differ.
+      const keys = { ...layout.spacingKeys };
+      const several = all.flatMap((f, i) => ((counts[i] as number) > 1 ? [f] : []));
+      const gapOf = (f: FlowLayout) => f.itemSpacing;
+      if (several.length > 0 && !wrapped) {
+        const gap = gapOf(several[0] as FlowLayout);
+        const gaps = all.map((f, i) => ((counts[i] as number) > 1 ? gapOf(f) : gap));
+        layout.itemSpacing = gaps[0] as number;
+        if (
+          !settled(
+            gaps,
+            all.map((f) => f.spacingKeys?.itemSpacing)
+          )
+        ) {
+          values.push({ field: "itemSpacing", values: gaps });
+          delete keys.itemSpacing;
+        }
+      }
+      if (layout.wrap && !wrapped) {
+        const lines = all.map((f) => f.counterSpacing ?? f.itemSpacing);
+        if (
+          !settled(
+            lines,
+            all.map((f) => f.spacingKeys?.counterSpacing)
+          )
+        ) {
+          layout.counterSpacing = lines[0] as number;
+          values.push({ field: "counterSpacing", values: lines });
+          delete keys.counterSpacing;
+        }
+      }
+      const padding = [...(keys.padding ?? [])] as NonNullable<typeof keys.padding>;
+      for (const [side, field] of PADDING_FIELDS.entries()) {
+        const sides = all.map((f) => f.padding[side] as number);
+        if (
+          settled(
+            sides,
+            all.map((f) => f.spacingKeys?.padding?.[side])
+          )
+        )
+          continue;
+        values.push({ field, values: sides });
+        padding[side] = undefined;
+      }
+      if (keys.padding) keys.padding = padding;
+      layout.spacingKeys = keys;
+    }
+
+    // ---------- Size: a variable where it is fixed and differs, or fixed in only some modes.
+    for (const [axis, field] of [
+      ["H", "w"],
+      ["V", "h"],
+    ] as const) {
+      const how = layers.map((l) => sizedBy(l.op, axis));
+      const sizes = layers.map((l) => sizeOn(l.op, axis));
+      // Under a row in some modes and a column in others, its width is what wraps it.
+      const turns =
+        axis === "H" &&
+        new Set(layers.map((l) => (l.parent ? flowOf(l.parent)?.mode : 0))).size > 1;
+      const mixed = turns || how.some((h) => h !== how[0]);
+      if (!mixed && how[0] !== "FIXED") continue;
+      if (mixed) {
+        // Fixed with each mode's own size is what each of them comes to.
+        const key = axis === "H" ? "sizingH" : "sizingV";
+        if (out.childLayout) out.childLayout[key] = "FIXED";
+        if (layout) layout[key] = "FIXED";
+      }
+      if (sizes.some((v) => Math.abs(v - (sizes[0] as number)) > SIZE_TOLERANCE)) {
+        values.push({ field, values: sizes });
+      }
+    }
+    if (layout && out.op === "frame") out.layout = layout;
+    if (out.op === "instance") {
+      out.resize = layers.some((l) => l.op.op === "instance" && l.op.resize);
+    }
+    return { op: out, values };
+  };
+  return { shape, merge };
 }
 
 /** One capture's ops before components, and what names them, as `shareVariantSets` takes it. */
