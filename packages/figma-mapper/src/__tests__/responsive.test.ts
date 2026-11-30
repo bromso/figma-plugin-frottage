@@ -857,17 +857,36 @@ describe("unifyPages", () => {
       expect(made.layout.map((v) => v.values)).toEqual([[318, 232]]);
     });
 
-    test("a text that fills its parent everywhere fills it in the frame, with no width bound", () => {
+    test("a text that fills its parent is a width of its own: the room its parent gives it, there", () => {
+      // Its lines are narrower than the room; the room is what it wraps in.
+      const boxed = (w: number, lines: number, room: number) => [
+        frame("box", "root", { w: room }),
+        words({ w, h: 24 * lines, wrap: true, lineCount: lines, childLayout: fillW }),
+      ];
       const made = unify(
-        page("lg", 1200, inBox(words({ w: 636, wrap: true, childLayout: fillW }))),
-        page(
-          "base",
-          390,
-          inBox(words({ w: 318, h: 48, wrap: true, lineCount: 2, childLayout: fillW }))
-        )
+        page("lg", 1200, boxed(560, 1, 600)),
+        page("base", 390, boxed(217, 2, 322))
       );
       const t = textOf(made.ops);
-      expect([t.childLayout?.sizingH, t.sizeKeys]).toEqual(["FILL", undefined]);
+      // Fixed, so the import can widen it in each breakpoint as it widens a device frame's text.
+      expect([t.childLayout?.sizingH, t.wrap]).toEqual(["FIXED", true]);
+      expect(made.layout.find((v) => v.key === t.sizeKeys?.w)?.values).toEqual([600, 322]);
+      expect(t.fitLines).toEqual({ lg: 1, base: 2 });
+    });
+
+    test("a text that fills its parent in one breakpoint takes the room there, its own width elsewhere", () => {
+      const made = unify(
+        page("lg", 1200, [
+          frame("box", "root", { w: 600 }),
+          words({ w: 521, h: 48, wrap: true, lineCount: 2, childLayout: fixedW }),
+        ]),
+        page("base", 390, [
+          frame("box", "root", { w: 322 }),
+          words({ w: 217, h: 72, wrap: true, lineCount: 2, childLayout: fillW }),
+        ])
+      );
+      const t = textOf(made.ops);
+      expect(made.layout.find((v) => v.key === t.sizeKeys?.w)?.values).toEqual([521, 322]);
     });
 
     test("another font, colour or line height that is auto in one breakpoint keeps the text per layout", () => {
