@@ -1052,13 +1052,35 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     return semantic;
   }
 
+  /**
+   * An element's border box before any transform, to the fraction of a pixel. `offsetWidth` is a
+   * whole number: a carousel's slides, each a third of their track and moved by a transform, would
+   * each lose up to half a pixel, and a row of them no longer adds up to where they sit. The used
+   * width and height are exact; where they are not lengths, or disagree with the offset size by a
+   * pixel or more, the offset size stands.
+   */
+  function ownSize(el: HTMLElement, s: CSSStyleDeclaration): { w: number; h: number } {
+    const px = (value: string) => Number.parseFloat(value);
+    const edges = (a: string, b: string, c: string, d: string) =>
+      s.boxSizing === "border-box" ? 0 : px(a) + px(b) + px(c) + px(d);
+    const w =
+      px(s.width) + edges(s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth);
+    const h =
+      px(s.height) + edges(s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth);
+    const close = (exact: number, whole: number) =>
+      Number.isFinite(exact) && Math.abs(exact - whole) < 1;
+    return {
+      w: close(w, el.offsetWidth) ? round2(w) : el.offsetWidth,
+      h: close(h, el.offsetHeight) ? round2(h) : el.offsetHeight,
+    };
+  }
+
   function boxOf(el: Element, s: CSSStyleDeclaration): Box {
     const r = el.getBoundingClientRect();
     // A transformed element's rect is the bounding box of the transformed shape,
     // so use its untransformed offset size, centred on the same point.
     if (s.transform !== "none" && el instanceof win.HTMLElement && el.offsetWidth > 0) {
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
+      const { w, h } = ownSize(el, s);
       return {
         x: round2(r.left + r.width / 2 - w / 2 + scrollX),
         y: round2(r.top + r.height / 2 - h / 2 + scrollY),

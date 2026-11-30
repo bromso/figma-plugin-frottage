@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Transformed</title>
+    <style>
+      body { margin: 0; }
+      /* A carousel's track: three slides to a row, each a third of 1000 px, moved by a transform. */
+      .track { display: flex; width: 1000px; }
+      .slide { flex: 0 0 33.3333%; height: 80px; transform: translate3d(0, 0, 0); background: #ddd; }
+      .turned { width: 200.5px; height: 80px; transform: rotate(10deg); background: #ccc; margin: 60px; }
+    </style>
+  </head>
+  <body>
+    <div class="track">
+      <div class="slide" id="a"></div>
+      <div class="slide" id="b"></div>
+      <div class="slide" id="c"></div>
+    </div>
+    <div class="turned" id="turned"></div>
+  </body>
+</html>
