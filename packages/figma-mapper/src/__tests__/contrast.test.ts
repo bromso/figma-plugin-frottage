@@ -171,4 +171,58 @@ describe("rateContrast", () => {
     expect(at?.[0]?.path).toEqual([0]);
     expect(at?.[0]?.notes[0]?.label).toBe("Contrast: Light 2:1, fails AA in Light (needs 4.5:1)");
   });
+
+  test("an image painted behind a text as a sibling, not a parent, is found", () => {
+    const ops = [
+      frame("root", null, [solid("#ffffff")]),
+      {
+        op: "image",
+        id: "photo",
+        parent: "root",
+        name: "photo",
+        x: 0,
+        y: 0,
+        w: 100,
+        h: 100,
+        hash: "h",
+      } as unknown as PlanOp,
+      { ...text("t", "root", "#f0e4c7"), x: 10, y: 10, w: 50, h: 20 } as unknown as PlanOp,
+    ];
+    rateContrast(ops, [], undefined);
+    expect(notes(ops[2])).toEqual(["Contrast: over an image, check by hand"]);
+  });
+
+  test("a sibling that doesn't reach under the text doesn't count", () => {
+    const ops = [
+      frame("root", null, [solid("#ffffff")], { w: 400, h: 100 }),
+      frame("dark", "root", [solid("#000000")], { x: 200, y: 0, w: 100, h: 100 }),
+      { ...text("t", "root", "#000000"), x: 10, y: 10, w: 50, h: 20 } as unknown as PlanOp,
+    ];
+    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 1 });
+  });
+
+  test("a gradient is rated against every stop: all pass, all fail, or left to a person", () => {
+    const gradient = (a: string, b: string) => ({
+      type: "GRADIENT_LINEAR",
+      transform: [
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+      stops: [
+        { position: 0, color: { ...rgb(a), a: 1 } },
+        { position: 1, color: { ...rgb(b), a: 1 } },
+      ],
+    });
+    const on = (a: string, b: string, fg: string) => {
+      const ops = [frame("root", null, [gradient(a, b)]), text("t", "root", fg)];
+      return { passes: rateContrast(ops, [], undefined).passes, notes: notes(ops[1]) };
+    };
+    expect(on("#ffffff", "#eeeeee", "#000000")).toEqual({ passes: 1, notes: [] });
+    expect(on("#ffffff", "#eeeeee", "#dddddd").notes[0]).toMatch(
+      /^Contrast: Light 1\.\d:1, fails AA/
+    );
+    expect(on("#ffffff", "#000000", "#777777").notes).toEqual([
+      "Contrast: over a gradient, check by hand",
+    ]);
+  });
 });

@@ -22,6 +22,7 @@ import {
   type PlanTokens,
   type PlanVersionTokens,
   type ResponsiveCheck,
+  rateContrast,
   stripTokens,
 } from "@repo/figma-mapper";
 import { resolveLinks, type SitePage } from "./links";
@@ -846,6 +847,20 @@ export function linkLines(
 }
 
 export const RESPONSIVE_LABEL = "Responsive";
+
+/** Takes a plan's accessibility notes off: mains and responsive frames carry none. */
+function dropA11y(ops: PlanOp[]): void {
+  for (const op of ops) {
+    delete op.a11y;
+    if (op.op === "instance") delete op.a11yAt;
+  }
+}
+
+/** A page imported on its own, its texts rated for contrast as a device frame's are. */
+function annotated(plan: Plan): Plan {
+  rateContrast(plan.ops, [], plan.tokens.layers);
+  return plan;
+}
 const MAX_RESPONSIVE_LINES = 10;
 
 /** In words, the largest way a layer differs from the page. */
@@ -1006,6 +1021,13 @@ function devicesSpec(
       // The responsive frame repeats its page's links; they are counted on the device frames.
       if (!member.responsive) elsewhere += counted.elsewhere;
     }
+  }
+  // Every device frame is annotated with its own notes and contrast; the shared mains and the
+  // responsive frame carry none.
+  dropA11y(ops);
+  for (const member of members) {
+    if (member.responsive) dropA11y(member.plan.ops);
+    else rateContrast(member.plan.ops, ops, member.plan.tokens.layers);
   }
   return {
     members,
@@ -1388,7 +1410,8 @@ export async function runImports(
     let firstPlan: ReturnType<typeof mapCaptureParts> | undefined;
     // A page imported on its own, or on devices, gets the layered collections; a set of themes or
     // languages keeps one.
-    const alone = (o: ImportOptions) => ({ ...o, layers: true });
+    // Its layers carry their accessibility notes, which device frames and pages are annotated with.
+    const alone = (o: ImportOptions) => ({ ...o, layers: true, a11y: true });
     // A site's pages are device sets, even one captured at a single size.
     const layered = new Set(sets.filter((s) => site || isDeviceSet(s)).flatMap((s) => s.versions));
     /** The review shows the first device set's contents, from these plans: a site's first page's. */
@@ -1635,7 +1658,7 @@ export async function runImports(
       try {
         const report = await importVersion(
           {
-            plan: plans[0] as Plan,
+            plan: annotated(plans[0] as Plan),
             assets: await assetsOf(version),
             rootName: importName(version.capture.source),
             version: { name: version.name, label: version.capture.version?.label ?? "" },

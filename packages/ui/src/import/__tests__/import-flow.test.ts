@@ -1540,6 +1540,41 @@ describe("a device set", () => {
     return { port, states, review, last: states.at(-1) as ImportState };
   }
 
+  describe("accessibility notes", () => {
+    test("each device frame's layers carry notes; the Responsive frame's none", async () => {
+      const stamp = (node: { id: string; key?: string; children?: unknown[] }) => {
+        node.key = node.id;
+        for (const child of (node.children ?? []) as (typeof node)[]) stamp(child);
+      };
+      const file = siteFile([{ path: "/", title: "Home" }], (capture) => {
+        stamp(capture.root as unknown as Parameters<typeof stamp>[0]);
+        capture.keys = { document: "doc" };
+        capture.site = undefined;
+      });
+      const { port } = await runDevices([file]);
+      const frames = port.begins.map((b) => b.version?.label);
+      expect(frames).toEqual(["Laptop", "Phone", "Responsive"]);
+      // The batches go frame by frame: each frame's root op opens its own batch run.
+      const roots = port.batches
+        .flat()
+        .filter((op) => op.parent === null && !(op.op === "frame" && op.component));
+      expect(roots).toHaveLength(3);
+      // A page with no main landmark says so on each device frame, and not on the Responsive one.
+      const issues = roots.map((op) => (op.a11y ?? []).map((n) => n.issue));
+      expect(issues[0]).toContain("no-main");
+      expect(issues[1]).toContain("no-main");
+      expect(issues[2]).toEqual([]);
+    });
+
+    test("a page imported on its own carries notes too", async () => {
+      const states: ImportState[] = [];
+      const port = fakePort();
+      await runImports([versionFile({ name: "one", width: 1280 })], port, (s) => states.push(s));
+      const root = port.batches.flat().find((op) => op.parent === null);
+      expect(root?.a11y?.some((n) => n.issue === "no-main")).toBe(true);
+    });
+  });
+
   describe("a site", () => {
     const PAGES = [
       { path: "/", title: "Home" },

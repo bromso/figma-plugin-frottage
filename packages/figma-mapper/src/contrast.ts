@@ -2,12 +2,13 @@ import type { A11yNote, PlanLayers, PlanOp, PlanPaint, PlanRgb, PlanRun } from "
 
 type Rgba = PlanRgb & { a: number };
 type InstanceOp = Extract<PlanOp, { op: "instance" }>;
-type TextOp = Extract<PlanOp, { op: "text" }>;
 
 const WHITE: PlanRgb = { r: 1, g: 1, b: 1 };
 /** WCAG AA for normal text, and for large text: 24 px, or 18.66 px at weight 700. */
 const AA = 4.5;
 const AA_LARGE = 3;
+/** The most backgrounds one text is rated against, as gradients multiply them. */
+const MAX_BACKGROUNDS = 32;
 
 const channel = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = ({ r, g, b }: PlanRgb) =>
@@ -31,12 +32,23 @@ const shown = (ratio: number) => {
   return Number.isInteger(down) ? String(down) : down.toFixed(1);
 };
 
+/** A layer as it is painted: what it fills with, and where it sits on the frame. */
+type Painted = { op: PlanOp; x: number; y: number; w: number; h: number; inside: Painted[] };
+
+const boxOf = (op: PlanOp) => {
+  const o = op as unknown as { x?: number; y?: number; w?: number; h?: number };
+  return { x: o.x ?? 0, y: o.y ?? 0, w: o.w ?? 0, h: o.h ?? 0 };
+};
+
 /**
- * Rates each text of a device frame against what is below it, in every Color Mode of its layers:
- * a colour bound to a variable takes each mode's value through its aliases; a colour set directly
- * is the same in every mode. A text that fails in some mode gets a Contrast note and an issue; one
- * over an image or a gradient is left to a person. A text inside an instance is rated through its
- * main and noted on the instance by path. Gives how many texts pass in every mode.
+ * Rates each text of a device frame against everything painted behind it, in every Color Mode of
+ * its layers: a colour bound to a variable takes each mode's value through its aliases; a colour
+ * set directly is the same in every mode. Behind a text are its parents and whatever was painted
+ * before it under them at its middle, siblings included. A gradient is rated stop by stop: a text
+ * passes or fails when it does against every stop, and is left to a person otherwise, as it is over
+ * an image. A text that fails in some mode gets a Contrast note and an issue. A text inside an
+ * instance is rated through its main and noted on the instance by path. Gives how many texts pass
+ * in every mode.
  */
 export function rateContrast(
   ops: PlanOp[],
@@ -68,73 +80,132 @@ export function rateContrast(
     return { ...raw, a: opacity };
   };
 
-  const byId = new Map([...ops, ...mains].map((op) => [op.id, op]));
+  const all = [...ops, ...mains];
   const kids = new Map<string, PlanOp[]>();
-  for (const op of [...ops, ...mains]) {
+  for (const op of all) {
     if (op.parent === null) continue;
     const list = kids.get(op.parent) ?? [];
     list.push(op);
     kids.set(op.parent, list);
   }
   const mainOf = new Map(
-    mains
-      .concat(ops)
-      .flatMap((op): [string, PlanOp][] =>
-        op.op === "frame" && op.component && op.parent === null ? [[op.component.key, op]] : []
-      )
+    all.flatMap((op): [string, PlanOp][] =>
+      op.op === "frame" && op.component && op.parent === null ? [[op.component.key, op]] : []
+    )
   );
 
-  /** The fills a layer paints, bottom first; null when one is an image or a gradient. */
-  const fillsOf = (op: PlanOp): PlanPaint[] | null => {
-    const fills = "fills" in op ? ((op.fills as PlanPaint[] | undefined) ?? []) : [];
-    if (op.op === "image") return null;
-    return fills.some((f) => f.type !== "SOLID") ? null : fills;
+  /**
+   * The painted tree of a layer at (x, y), an instance standing for its main's layers. Each text
+   * is noted with how it is reached: its op, and for one inside an instance the instance and path.
+   */
+  const paint = (op: PlanOp, x: number, y: number, depth = 0): Painted => {
+    const box = boxOf(op);
+    const at = { x: x + box.x, y: y + box.y };
+    const main = op.op === "instance" ? mainOf.get(op.key) : undefined;
+    const source = main && depth < 16 ? main : op;
+    const inside = (kids.get(source.id) ?? []).map((child) => paint(child, at.x, at.y, depth + 1));
+    return {
+      op: main && depth < 16 ? { ...main, ...pick(op) } : op,
+      ...at,
+      w: box.w,
+      h: box.h,
+      inside,
+    };
+  };
+  /** An instance painted as its main: the main's fills, the instance's place and size. */
+  const pick = (op: PlanOp) => {
+    const box = boxOf(op);
+    return { id: op.id, x: box.x, y: box.y, w: box.w, h: box.h };
   };
 
-  /** What is behind a text in a mode, from the outermost layer in; null over an image. */
-  const background = (chain: PlanOp[], mode: string): PlanRgb | null => {
-    let bg = WHITE;
-    for (const layer of chain) {
-      const fills = fillsOf(layer);
-      if (fills === null) return null;
-      for (const fill of fills) {
-        if (fill.type !== "SOLID") continue;
-        bg = over(colorIn(fill.color, fill.opacity, fill.colorKey, mode), bg);
+  const covers = (p: Painted, x: number, y: number) =>
+    x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
+
+  /**
+   * What is painted behind the point, bottom first, given the layers above it down to the text:
+   * each ancestor's fills, then what it paints before the next one down that reaches the point.
+   * Null when an image is among them.
+   */
+  const behind = (path: Painted[], x: number, y: number): PlanPaint[][] | null => {
+    const out: PlanPaint[][] = [];
+    const add = (p: Painted): boolean => {
+      if (p.op.op === "image" || p.op.op === "svg" || p.op.op === "placeholder") return false;
+      if (p.op.op === "text") return true;
+      const fills = "fills" in p.op ? ((p.op.fills as PlanPaint[] | undefined) ?? []) : [];
+      if (fills.some((f) => f.type === "IMAGE")) return false;
+      out.push(fills);
+      return true;
+    };
+    const deep = (p: Painted): boolean => {
+      if (!add(p)) return false;
+      for (const child of p.inside) if (covers(child, x, y) && !deep(child)) return false;
+      return true;
+    };
+    for (let i = 0; i < path.length - 1; i++) {
+      const layer = path[i] as Painted;
+      const next = path[i + 1] as Painted;
+      if (!add(layer)) return null;
+      for (const sibling of layer.inside) {
+        if (sibling === next) break;
+        if (covers(sibling, x, y) && !deep(sibling)) return null;
       }
     }
-    return bg;
+    return out;
   };
 
-  /** Bold is weight 700 or more: Bold, Extra Bold, Black; Semi Bold is 600. */
+  /** Every colour the background can be at the point, in a mode; a gradient gives one per stop. */
+  const backgrounds = (fills: PlanPaint[][], mode: string): PlanRgb[] => {
+    let colors = [WHITE];
+    for (const layer of fills) {
+      for (const fill of layer) {
+        if (fill.type === "SOLID") {
+          const top = colorIn(fill.color, fill.opacity, fill.colorKey, mode);
+          colors = colors.map((c) => over(top, c));
+        } else if (fill.type !== "IMAGE") {
+          const stops = fill.stops.map((s) => colorIn(s.color, s.color.a, s.colorKey, mode));
+          colors = colors.flatMap((c) => stops.map((s) => over(s, c))).slice(0, MAX_BACKGROUNDS);
+        }
+      }
+    }
+    return colors;
+  };
+
   const bold = (run: PlanRun) =>
     /bold|black|heavy/i.test(run.fontName.style) && !/semi|demi/i.test(run.fontName.style);
   const large = (run: PlanRun) => run.fontSize >= 24 || (run.fontSize >= 18.66 && bold(run));
 
   let passes = 0;
-  /** Rates one text; gives its notes, or none when it passes. */
-  const rate = (runs: PlanRun[], chain: PlanOp[], label: string): A11yNote[] => {
-    if (runs.length === 0) return [];
-    const ratios: number[] = [];
-    let needs = AA_LARGE;
-    for (const mode of modes) {
-      const bg = background(chain, mode);
-      if (bg === null) {
-        return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
-      }
-      let worst = Number.POSITIVE_INFINITY;
-      for (const run of runs) {
-        const fg = over(colorIn(run.color, run.opacity, run.colorKey, mode), bg);
-        worst = Math.min(worst, contrastRatio(fg, bg));
-        if (!large(run)) needs = AA;
-      }
-      ratios.push(worst);
+  /** Rates one text against what is behind it; gives its notes, or none when it passes. */
+  const rate = (runs: PlanRun[], fills: PlanPaint[][] | null, text: string): A11yNote[] => {
+    if (runs.length === 0 || text.trim() === "") return [];
+    if (fills === null) {
+      return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
     }
-    const failing = modes.filter((_, i) => (ratios[i] ?? 0) < needs);
+    const needs = runs.every(large) ? AA_LARGE : AA;
+    const worst: number[] = [];
+    let mixed = false;
+    for (const mode of modes) {
+      let low = Number.POSITIVE_INFINITY;
+      let high = 0;
+      for (const bg of backgrounds(fills, mode)) {
+        let ratio = Number.POSITIVE_INFINITY;
+        for (const run of runs) {
+          const fg = over(colorIn(run.color, run.opacity, run.colorKey, mode), bg);
+          ratio = Math.min(ratio, contrastRatio(fg, bg));
+        }
+        low = Math.min(low, ratio);
+        high = Math.max(high, ratio);
+      }
+      if (low < needs && high >= needs) mixed = true;
+      worst.push(low);
+    }
+    if (mixed) return [{ category: "contrast", label: "Contrast: over a gradient, check by hand" }];
+    const failing = modes.filter((_, i) => (worst[i] ?? 0) < needs);
     if (failing.length === 0) {
       passes++;
       return [];
     }
-    const values = modes.map((m, i) => `${m} ${shown(ratios[i] ?? 0)}:1`).join(" · ");
+    const values = modes.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
     const where = failing.join(" and ");
     return [
       {
@@ -145,73 +216,57 @@ export function rateContrast(
         category: "issue",
         label: `Text contrast fails AA in ${where}. Darken or lighten the text or its background.`,
         issue: "contrast",
-        element: `contrast:${label}`,
+        element: `contrast:${text}`,
       },
     ];
   };
 
-  const ancestors = (op: PlanOp): PlanOp[] => {
-    const chain: PlanOp[] = [];
-    for (let at = op.parent === null ? undefined : byId.get(op.parent); at; ) {
-      chain.unshift(at);
-      at = at.parent === null ? undefined : byId.get(at.parent);
-    }
-    return chain;
-  };
-
-  /** Rates the texts inside an instance's main, noting them on the instance by path. */
-  const rateInstance = (
-    instance: InstanceOp,
-    outer: PlanOp[],
-    prefix: number[],
-    holder: InstanceOp,
-    depth = 0
-  ) => {
-    const main = mainOf.get(instance.key);
-    if (!main || depth > 16) return;
-    const runsAt = new Map(
-      instance.overrides.flatMap((o): [string, PlanRun[]][] =>
-        o.kind === "text" ? [[o.path.join("/"), o.runs]] : []
-      )
-    );
-    const walk = (op: PlanOp, chain: PlanOp[], path: number[]) => {
-      if (op.op === "text") {
-        const runs = runsAt.get(path.slice(prefix.length).join("/")) ?? op.runs;
-        const found = rate(runs, chain, (op as TextOp).text);
-        if (found.length > 0) {
+  const pageOps = new Map(ops.map((op) => [op.id, op]));
+  const roots = ops.filter((op) => op.parent === null && !(op.op === "frame" && op.component));
+  for (const root of roots) {
+    const tree = paint(root, -boxOf(root).x, -boxOf(root).y);
+    /** Walks the painted tree; `holder` and `path` say where a text inside an instance is noted. */
+    const walk = (
+      p: Painted,
+      path: Painted[],
+      holder: InstanceOp | null,
+      at: number[],
+      instanceOps: Set<string>
+    ) => {
+      const here = [...path, p];
+      const original = pageOps.get(p.op.id);
+      const isInstance = original?.op === "instance" && !instanceOps.has(p.op.id);
+      const nextHolder = isInstance ? (original as InstanceOp) : holder;
+      if (p.op.op === "text") {
+        const x = p.x + p.w / 2;
+        const y = p.y + p.h / 2;
+        const textOp = p.op;
+        const runs =
+          holder && at.length > 0
+            ? ((
+                holder.overrides.find(
+                  (o) => o.kind === "text" && o.path.join("/") === at.join("/")
+                ) as { runs: PlanRun[] } | undefined
+              )?.runs ?? textOp.runs)
+            : textOp.runs;
+        const found = rate(runs, behind(here, x, y), textOp.text);
+        if (found.length === 0) return;
+        if (holder) {
           const list = holder.a11yAt ?? [];
-          const entry = list.find((e) => e.path.join("/") === path.join("/"));
+          const entry = list.find((e) => e.path.join("/") === at.join("/"));
           if (entry) entry.notes = [...entry.notes, ...found];
-          else list.push({ path, notes: found });
+          else list.push({ path: at, notes: found });
           holder.a11yAt = list;
+        } else {
+          textOp.a11y = [...(textOp.a11y ?? []), ...found];
         }
         return;
       }
-      if (op.op === "instance" && op !== instance) {
-        rateInstance(op, chain, path, holder, depth + 1);
-        return;
-      }
-      const inner = [...chain, op];
-      (kids.get(op.id) ?? []).forEach((child, i) => {
-        walk(child, inner, [...path, i]);
+      p.inside.forEach((child, i) => {
+        walk(child, here, nextHolder, isInstance ? [i] : holder ? [...at, i] : [], instanceOps);
       });
     };
-    const inner = [...outer, main];
-    (kids.get(main.id) ?? []).forEach((child, i) => {
-      walk(child, inner, [...prefix, i]);
-    });
-  };
-
-  const inMain = (op: PlanOp) => ancestors(op).some((a) => a.op === "frame" && a.component);
-  for (const op of ops) {
-    if (op.op === "frame" && op.component) continue;
-    if (inMain(op)) continue;
-    if (op.op === "text") {
-      const found = rate(op.runs, ancestors(op), op.text);
-      if (found.length > 0) op.a11y = [...(op.a11y ?? []), ...found];
-    } else if (op.op === "instance") {
-      rateInstance(op, ancestors(op), [], op);
-    }
+    walk(tree, [], null, [], new Set());
   }
   return { passes };
 }
