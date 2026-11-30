@@ -2721,6 +2721,24 @@ describe("a device set", () => {
         width,
         show("lg", [false, false, true]),
         show("base", [true, false, false]),
+        {
+          ...width,
+          key: "breakpoint:layout/t/font-size",
+          name: "layout/t/font-size",
+          values: [16, 20, 30],
+        },
+        {
+          ...width,
+          key: "breakpoint:layout/t/line-height",
+          name: "layout/t/line-height",
+          values: [24, 28, 36],
+        },
+        {
+          ...width,
+          key: "breakpoint:layout/t/width",
+          name: "layout/t/width",
+          values: [200, 300, 600],
+        },
       ],
     };
     /** A page whose navigation shows on lg and whose menu shows on base, around a shared main. */
@@ -2836,6 +2854,67 @@ describe("a device set", () => {
       expect(r.responsive?.off).toEqual([
         { mode: "base", name: "badge", dx: 0, dy: 0, dw: 0, dh: 0, hidden: true },
       ]);
+    });
+
+    test("a text binds its size and line height by breakpoint, and keeps the width its variable gives", async () => {
+      const shared = textOp(
+        "r0/t",
+        "r0/a",
+        [
+          {
+            ...run(0, 5, inter),
+            fontSize: 30,
+            lineHeight: 36,
+            fontSizeKey: "breakpoint:layout/t/font-size",
+            lineHeightKey: "breakpoint:layout/t/line-height",
+          },
+        ],
+        true,
+        {
+          name: "t",
+          w: 600,
+          lineCount: 1,
+          buildMode: "lg",
+          sizeKeys: { w: "breakpoint:layout/t/width" },
+          childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" },
+        }
+      );
+      const { r, frameNode, f } = await importResponsive(
+        page([shared]).map((op) => (op.id === "r0/a" ? { ...op, childCount: 4 } : op)),
+        [{ mode: "lg", sections: [main(50)] }]
+      );
+      expect(r.failedOps).toBe(0);
+      const t = frameNode.children.find((n: FakeNode) => n.name === "t") as FakeNode;
+      const bound = (t.ranges as { m: string; v: { field: string; id: string } }[])
+        .filter((x) => x.m === "setRangeBoundVariable")
+        .map((x) => [x.v.field, x.v.id]);
+      const id = (name: string) =>
+        [...f.tokens.variables.values()].find((v: any) => v.name === name)?.id;
+      expect(bound).toEqual([
+        ["fontSize", id("layout/t/font-size")],
+        ["lineHeight", id("layout/t/line-height")],
+      ]);
+      // The width is the variable's in each mode: no widening to the captured lines first.
+      expect(t.boundVariables?.width?.id).toBe(id("layout/t/width"));
+      expect(t.width).toBe(600);
+      expect(t.textAutoResize).toBe("HEIGHT");
+    });
+
+    test("a text at its bound width that breaks onto more lines than the page counts as rewrapped", async () => {
+      const narrow = textOp("r0/t", "r0/a", [run(0, 5, inter)], true, {
+        name: "t",
+        text: "a few short words",
+        w: 4,
+        lineCount: 1,
+        buildMode: "lg",
+        sizeKeys: { w: "breakpoint:layout/t/width" },
+        childLayout: { positioning: "AUTO", sizingH: "FIXED", sizingV: "HUG" },
+      });
+      const { r } = await importResponsive(
+        page([narrow]).map((op) => (op.id === "r0/a" ? { ...op, childCount: 4 } : op)),
+        [{ mode: "lg", sections: [main(50)] }]
+      );
+      expect(r.rewrappedTexts).toBe(1);
     });
 
     test("a mode the file has not is reported unchecked, and its layers are still built", async () => {

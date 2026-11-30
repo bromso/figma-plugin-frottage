@@ -133,6 +133,32 @@ In the owner's import with the extras' changes, carousel pictures 2 to 8 sat 1 t
 
 Fixed in the walker: a transformed element's own size comes from its used width and height, to the fraction, checked against the offset size. On a new capture of Mainline the slides are 324.47 px wide and 324.47 px apart at 1512, and likewise at the other five widths; the report lines and the sharing are unchanged. It needs a new capture to take effect.
 
+## Texts (2026-11-30)
+
+**Measured first.** On Mainline 25 of the 64 layers still kept per breakpoint at the top were texts, in seven groups: four differing only in width, line count and wrapping, three also in font size and line height (a heading at 60, 48, 36 and 30 px), where the wide breakpoints linked a text style and the narrow ones did not. In Figma (Desktop Bridge): a range's `fontSize` and `lineHeight` bind to a number variable and follow the frame's mode, a text's width binds and its height reflows, and binding a range's size on a styled text unlinks the style.
+
+**What was built**
+
+- A text's shape no longer holds its size, line height, tracking, width, line count or wrapping, nor its text style. Its font, colour, decoration, case, alignment and where its runs break still must match.
+- Per run, a size, line height or tracking that differs binds to a `layout/…/font-size`, `…/line-height` or `…/letter-spacing` Breakpoint variable (scoped to that use). A run whose style every mode links and that switches by breakpoint binds nothing. Where a size differs, a style only some modes link is left off and counted: `Responsive frame: n texts set at another size by breakpoint have no text style there.`
+- Width: a text that hugs its words everywhere binds nothing; one that fills everywhere fills; otherwise it is a fixed width bound per breakpoint and wraps at it. The plugin does not widen such a text to its captured line count, since the variable sets the width.
+- A layer placed by x and y sits in a `· position` frame at its furthest-up-left place in any mode, its padding the difference: a slightly negative place, which a text's leading gives, no longer keeps it apart.
+
+**Mainline (the six captures of the drift fix)**
+
+| | Before | After |
+|---|---|---|
+| Layers in the Responsive frame | 743 | 686 |
+| Shared by every breakpoint | 242 of 383 (63%) | 262 of 383 (68%) |
+| Texts kept per breakpoint | 25 | 0 at the top (centred texts that move stay per breakpoint) |
+| Texts left without their text style | — | 1 |
+
+**Known limit, measured:** a shared text's width is each breakpoint's captured width. Inter, which Figma uses for the page's dmSans, sets wider. On Mainline's 45 wrapped texts in the device frames, set at their captured width in Figma, 11 break onto one more line than the page had, 33 keep their line count and one needs fewer. The device frames widen such texts; the Responsive frame does not, by the owner's call. The plugin counts each such text in "Text blocks that changed size", and the per-mode check names a top section that grows by more than 2 px. A later fix could widen in the build mode and write the widened widths back as the variable's values.
+
+**Found by an independent review and fixed:** a style that switches by breakpoint but only some modes link was kept, which in the other modes would hold its own size (a regression); words of another length split a single-run text per mode instead of being shared and counted; a centred or right-set text that moves would grow from its left in its position frame and now stays per mode; texts are counted once in the style line, not once per run. Not changed: two runs that share a variable name it after the first (cosmetic).
+
+**Not run:** a real import in Figma.
+
 ## Found by an independent review and fixed
 
 - **Extras changed the device frames.** They first took part in component sharing, which could add size variables, a report line and `sizeKeys` to the shared mains. They no longer take part: an extra's page is plain layers, and a test holds the device frames, components, report and variables equal with the option on and off.

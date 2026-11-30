@@ -45,12 +45,17 @@ export type ResponsiveFrame = {
   imagesDiffer: number;
   /** The sizes and spacings that follow the breakpoint. */
   layout: LayoutVariable[];
+  /** Text runs whose size differs by breakpoint and whose text style was left off. */
+  restyled: number;
 };
 
 /** A layer as a joiner sees it: its op, the op above it and the ops below it. */
 export type Placed = { op: PlanOp; parent: PlanOp | null; kids: PlanOp[] };
 
 export type LayoutField =
+  | "fontSize"
+  | "lineHeight"
+  | "letterSpacing"
   | "x"
   | "y"
   | "w"
@@ -61,15 +66,21 @@ export type LayoutField =
   | "paddingRight"
   | "paddingBottom"
   | "paddingLeft";
-/** A value of a merged layer that differs by mode: one per layer merged, in their order. */
-export type LayoutValue = { field: LayoutField; values: number[] };
+/**
+ * A value of a merged layer that differs by mode: one per layer merged, in their order. A text's
+ * type values name the run they are of.
+ */
+export type LayoutValue = { field: LayoutField; values: number[]; run?: number };
 
 /** Says when layers of one element in several modes can be one layer, and makes that layer. */
 export type Joiner = {
   /** What must be equal for two layers to be one. */
   shape: (layer: Placed) => string;
-  /** The one op for layers of one shape, widest first, and what differs; null when they cannot be one. */
-  merge: (layers: Placed[]) => { op: PlanOp; values: LayoutValue[] } | null;
+  /**
+   * The one op for layers of one shape, widest first, and what differs; null when they cannot be
+   * one. `restyled` counts text runs whose text style was left off, as it cannot switch.
+   */
+  merge: (layers: Placed[]) => { op: PlanOp; values: LayoutValue[]; restyled?: number } | null;
 };
 
 /** A Breakpoint variable a merged layer binds to: one value per page, widest first. */
@@ -93,6 +104,7 @@ type Unified = {
   /** The one op that stands for the members, and what differs between them. */
   op: PlanOp;
   values: LayoutValue[];
+  restyled?: number;
   kids: Unified[];
   /** Whether its key came out as several copies under its parent. */
   copy: boolean;
@@ -102,6 +114,9 @@ const SLOT = /#slot(\d+)$/;
 const GRID_TOLERANCE = 1;
 const PADDING = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] as const;
 const FIELD_NAMES: Record<LayoutField, string> = {
+  fontSize: "font-size",
+  lineHeight: "line-height",
+  letterSpacing: "letter-spacing",
   x: "left",
   y: "top",
   w: "width",
@@ -415,7 +430,8 @@ export function unifyPages(
     field: LayoutField,
     values: number[],
     modes: number[],
-    path: string
+    path: string,
+    suffix = ""
   ): string | null => {
     // A page the layer is not in reads its nearest page's value: nothing shows it there.
     const perPage = pages.map((_, page) => {
@@ -424,12 +440,18 @@ export function unifyPages(
       );
       return values[modes.indexOf(nearest)] as number;
     });
-    const kind = field === "w" || field === "h" ? "size" : "space";
+    const kind =
+      field === "w" || field === "h"
+        ? "size"
+        : field === "fontSize" || field === "lineHeight" || field === "letterSpacing"
+          ? field
+          : "space";
     const id = `${kind}|${perPage.join(",")}`;
     const known = byValues.get(id);
     if (known) return known;
-    let name = `layout/${path}/${FIELD_NAMES[field]}`;
-    for (let n = 2; taken.has(name); n++) name = `layout/${path}/${FIELD_NAMES[field]}-${n}`;
+    const base = `layout/${path}/${FIELD_NAMES[field]}${suffix}`;
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
     taken.add(name);
     const key = `breakpoint:${name}`;
     byValues.set(id, key);
@@ -445,17 +467,25 @@ export function unifyPages(
     const flow = op.op === "frame" && op.layout.mode !== "NONE" ? { ...op.layout } : null;
     const keys = { ...flow?.spacingKeys };
     const padding = [...(keys.padding ?? [])] as NonNullable<typeof keys.padding>;
-    for (const { field, values } of u.values) {
+    const runs = op.op === "text" ? op.runs.map((r) => ({ ...r })) : [];
+    for (const { field, values, run } of u.values) {
       // Its place is its wrapper's padding, and the page's width is the frame's own variable.
       if (field === "x" || field === "y") continue;
       if (field === "w" && u.from.node.parent === null) continue;
-      const key = variableFor(field, values, u.modes, path);
+      const suffix = run !== undefined && runs.length > 1 ? `-${run + 1}` : "";
+      const key = variableFor(field, values, u.modes, path, suffix);
       if (!key) continue;
+      if (field === "fontSize" || field === "lineHeight" || field === "letterSpacing") {
+        const target = runs[run ?? 0];
+        if (target) target[`${field}Key`] = key;
+        continue;
+      }
       if (field === "w" || field === "h") sizeKeys[field] = key;
       else if (field === "itemSpacing" || field === "counterSpacing") keys[field] = key;
       else padding[PADDING.indexOf(field as (typeof PADDING)[number])] = key;
     }
     if (sizeKeys.w || sizeKeys.h) op.sizeKeys = sizeKeys;
+    if (op.op === "text") op.runs = runs;
     if (flow && op.op === "frame") {
       if (padding.some((k) => k !== undefined)) keys.padding = padding;
       op.layout = { ...flow, spacingKeys: keys };
@@ -474,25 +504,45 @@ export function unifyPages(
     modes: number[],
     path: string
   ): PlanOp[] => {
-    const keyOf = (field: "x" | "y") => {
+    // The frame sits where the layer is furthest up or left in any mode, which may be above or
+    // left of its parent's corner, and its padding holds how much further it is in each: padding
+    // cannot be negative.
+    const at = (field: "x" | "y") => {
       const move = moves.find((m) => m.field === field);
-      return move ? (variableFor(field, move.values, modes, path) ?? undefined) : undefined;
+      const corner = move ? Math.min(...move.values) : layer[field];
+      const key = move
+        ? (variableFor(
+            field,
+            move.values.map((v) => v - corner),
+            modes,
+            path
+          ) ?? undefined)
+        : undefined;
+      return { corner, key, pad: layer[field] - corner };
     };
-    const [left, top] = [keyOf("x"), keyOf("y")];
+    const [across, down] = [at("x"), at("y")];
+    const [left, top] = [across.key, down.key];
     const { visibleKey, childLayout, ...inner } = layer;
     const flow = layer.op === "frame" && layer.layout.mode !== "NONE" ? layer.layout : null;
+    // A text hugs its lines down, and across unless it wraps at a width of its own.
     const hugs = (axis: "sizingH" | "sizingV") =>
-      flow && "sizingH" in flow && flow[axis] === "HUG" ? ("HUG" as const) : ("FIXED" as const);
+      layer.op === "text"
+        ? axis === "sizingV" || !layer.wrap
+          ? ("HUG" as const)
+          : ("FIXED" as const)
+        : flow && "sizingH" in flow && flow[axis] === "HUG"
+          ? ("HUG" as const)
+          : ("FIXED" as const);
     const id = `${layer.id}~at`;
     const wrapper: PlanOp = {
       op: "frame",
       id,
       parent: layer.parent,
       name: `${layer.name} · position`,
-      x: 0,
-      y: 0,
-      w: layer.x + layer.w,
-      h: layer.y + layer.h,
+      x: across.corner,
+      y: down.corner,
+      w: across.pad + layer.w,
+      h: down.pad + layer.h,
       fills: [],
       strokes: null,
       radius: [0, 0, 0, 0],
@@ -504,7 +554,7 @@ export function unifyPages(
         wrap: false,
         itemSpacing: 0,
         counterSpacing: null,
-        padding: [layer.y, 0, 0, layer.x],
+        padding: [down.pad, 0, 0, across.pad],
         primaryAlign: "MIN",
         counterAlign: "MIN",
         sizingH: "HUG",
@@ -532,6 +582,7 @@ export function unifyPages(
     return [wrapper, held];
   };
 
+  let restyled = 0;
   const emit = (
     u: Unified,
     parent: Unified | null,
@@ -543,6 +594,7 @@ export function unifyPages(
     const own = slug(u.from.node.op.name);
     const path = here === own || here === "" ? own : `${here}/${own}`;
     const op = boundOp(u, path);
+    restyled += u.restyled ?? 0;
     const mode = u.modes.includes(built) ? built : (u.modes[0] as number);
     const id = idOf(u);
     const within = parent ? parent.modes.length : pages.length;
@@ -601,5 +653,6 @@ export function unifyPages(
     textsDiffer,
     imagesDiffer,
     layout,
+    restyled,
   };
 }

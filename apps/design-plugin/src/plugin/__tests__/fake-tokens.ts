@@ -598,6 +598,18 @@ export function tokenModel(
         t.decorations.push({ s, e, v: style.textDecoration });
         layout();
       };
+      // As in Figma: a run's size, line height or tracking binds to a number variable.
+      t.setRangeBoundVariable = (s: number, e: number, field: string, variable: Fake) => {
+        called("setRangeBoundVariable");
+        range(s, e);
+        if (!["fontSize", "lineHeight", "letterSpacing"].includes(field)) {
+          throw new Error(`can't bind ${field} on a range`);
+        }
+        if (!variables.has(variable?.id) || variable.resolvedType !== "FLOAT") {
+          throw new Error("needs a number variable");
+        }
+        t.ranges.push({ m: "setRangeBoundVariable", s, e, v: { field, id: variable.id } });
+      };
       t.setRangeFillStyleIdAsync = async (s: number, e: number, id: string) => {
         called("setRangeFillStyleIdAsync");
         await hop();

@@ -1063,8 +1063,8 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     rotated: false,
     signature: 0,
   });
-  /** A text's look is its own in every part; anything else may differ in size and place. */
-  const flexible = (op: PlanOp) => op.op !== "text";
+  /** Every layer may differ in size and place; a text in its type sizes and wrapping too. */
+  const flexible = (_op: PlanOp) => true;
   const ANY = "*" as never;
   /** The op with what may differ between modes taken out. */
   const loose = (op: PlanOp): PlanOp => {
@@ -1075,6 +1075,18 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     if (out.op === "instance") out.resize = false;
     // The svg root's own size is the layer's, which a variable can hold.
     if (out.op === "svg") out.markup = iconMarkup(out.markup);
+    // A text's size, line height, tracking and wrapping are a variable's to hold, and a text
+    // style may differ where they do. Its font, colour and the rest stay its own.
+    if (out.op === "text") {
+      out.wrap = ANY;
+      out.lineCount = 0;
+      out.runs = out.runs.map(({ styleKey: _style, ...r }) => ({
+        ...r,
+        fontSize: 0,
+        lineHeight: r.lineHeight === null ? null : 0,
+        letterSpacing: 0,
+      }));
+    }
     const flow = flowOf(op);
     if (flow && out.op === "frame") {
       const { spacingKeys: _keys, ...rest } = flow;
@@ -1127,6 +1139,42 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     const values: LayoutValue[] = [];
     const out = { ...first } as PlanOp;
     if (first.childLayout) out.childLayout = { ...first.childLayout };
+    let restyled = 0;
+
+    // ---------- A text's type: per run, a variable where its size, line height or tracking
+    // differs, and no text style then, as one cannot switch by breakpoint.
+    if (first.op === "text" && out.op === "text") {
+      const texts = layers.map((l) => l.op as typeof first);
+      const breaks = (t: typeof first) => t.runs.map((r) => `${r.start}-${r.end}`).join(",");
+      // Runs must break in the same places; words that differ, in one run, show the widest's.
+      const sameWords = texts.every((t) => t.text === first.text);
+      const oneRun = texts.every((t) => t.runs.length <= 1);
+      if (sameWords ? texts.some((t) => breaks(t) !== breaks(first)) : !oneRun) return null;
+      out.runs = first.runs.map((r) => ({ ...r }));
+      for (const [i, run] of out.runs.entries()) {
+        const ofRun = texts.map((t) => t.runs[i] as typeof run);
+        const lines = ofRun.map((r) => r.lineHeight);
+        if (lines.some((l) => (l === null) !== (lines[0] === null))) return null;
+        const style = ofRun.map((r) => r.styleKey);
+        const same = style.every((k) => k === style[0]);
+        // A style every mode links, and that switches by breakpoint, holds them already. One that
+        // switches but only some modes link would hold its own size in the others.
+        const held = style[0] !== undefined && switches(style[0]) && same;
+        let differs = !same && style.some((k) => k !== undefined && switches(k));
+        for (const field of ["fontSize", "lineHeight", "letterSpacing"] as const) {
+          const list = ofRun.map((r) => r[field] ?? 0);
+          if (held || list.every((v) => Math.abs(v - (list[0] as number)) <= SIZE_TOLERANCE)) {
+            continue;
+          }
+          differs = true;
+          values.push({ field, values: list, run: i });
+        }
+        if (differs && run.styleKey !== undefined) {
+          delete run.styleKey;
+          restyled = 1;
+        }
+      }
+    }
 
     // ---------- Place: where its own x and y set it and they differ, padding around it holds
     // them, which cannot be negative, and a turned layer's corner is not its place.
@@ -1136,10 +1184,11 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
         if (at.every((v) => Math.abs(v - (at[0] as number)) <= SIZE_TOLERANCE)) continue;
         values.push({ field, values: at });
       }
-      // The frame that then holds it pads both sides, the one that stays as well.
+      // A turned layer's corner is not its place, and a text centred or set right on its place
+      // would grow from its left in the frame that holds it.
       const turns = layers.some((l) => "rotation" in l.op && Boolean(l.op.rotation));
-      const outside = layers.some((l) => l.op.x < 0 || l.op.y < 0);
-      if (values.length > 0 && (turns || outside)) return null;
+      const set = first.op === "text" && first.align !== "LEFT";
+      if (values.length > 0 && (turns || set)) return null;
     }
 
     // ---------- A vector bound to another proportion would stretch its drawing, where the page
@@ -1257,7 +1306,15 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
       ["H", "w"],
       ["V", "h"],
     ] as const) {
-      const how = layers.map((l) => sizedBy(l.op, axis));
+      // A text's height is its lines'.
+      if (first.op === "text" && axis === "V") continue;
+      const how = layers.map((l) =>
+        l.op.op === "text" && !l.op.childLayout
+          ? l.op.wrap
+            ? "FIXED"
+            : "HUG"
+          : sizedBy(l.op, axis)
+      );
       const sizes = layers.map((l) => sizeOn(l.op, axis));
       // Under a row in some modes and a column in others, its width is what wraps it.
       const turns =
@@ -1279,7 +1336,13 @@ export function layerJoiner(switches: (key: string) => boolean): Joiner {
     if (out.op === "instance") {
       out.resize = layers.some((l) => l.op.op === "instance" && l.op.resize);
     }
-    return { op: out, values };
+    if (out.op === "text") {
+      // A text of a width of its own wraps at it, however many lines it came to.
+      const own = out.childLayout ? out.childLayout.sizingH === "FIXED" : true;
+      const anyWraps = layers.some((l) => l.op.op === "text" && l.op.wrap);
+      out.wrap = anyWraps || (own && values.some((v) => v.field === "w"));
+    }
+    return { op: out, values, ...(restyled > 0 ? { restyled } : {}) };
   };
   return { shape, merge };
 }
