@@ -351,7 +351,7 @@ describe("DEFAULT_IMPORT_OPTIONS", () => {
       autoLayout: true,
       htmlNames: false,
       components: true,
-      hoverComponents: false,
+      hoverComponents: true,
     });
   });
 });
@@ -550,6 +550,11 @@ describe("sanitizeOptions", () => {
     expect(DEFAULT_IMPORT_OPTIONS.a11yAnnotations).toBe(true);
     expect(sanitizeOptions({ autoLayout: false }).a11yAnnotations).toBe(true);
     expect(sanitizeOptions({ a11yAnnotations: false }).a11yAnnotations).toBe(false);
+  });
+
+  test("component states keep the stored hover choice, and are on without one", () => {
+    expect(sanitizeOptions({}).hoverComponents).toBe(true);
+    expect(sanitizeOptions({ hoverComponents: false }).hoverComponents).toBe(false);
   });
 });
 
@@ -1948,8 +1953,8 @@ describe("a device set", () => {
     expect(last.sets[0]?.notes).toEqual(
       expect.arrayContaining([
         "Button's variants couldn't be combined, so they stay separate components.",
-        "Hover variants: 2.",
-        "1 component could not get a Hover variant and stays as imported.",
+        "State variants: 2.",
+        "1 component could not get a state variant and stays as imported.",
       ])
     );
     for (const v of last.versions) {

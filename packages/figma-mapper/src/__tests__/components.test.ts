@@ -893,8 +893,8 @@ describe("options", () => {
     expect(instances(p)).toHaveLength(2);
   });
 
-  test("hover components start off", () => {
-    expect(DEFAULT_IMPORT_OPTIONS.hoverComponents).toBe(false);
+  test("component states start on", () => {
+    expect(DEFAULT_IMPORT_OPTIONS.hoverComponents).toBe(true);
   });
 });
 
@@ -915,7 +915,10 @@ describe("hover patches", () => {
   };
 
   test("hoverComponents off emits no patch", () => {
-    const p = plan([button("a", { backgroundColor: blue }), button("b")], on);
+    const p = plan([button("a", { backgroundColor: blue }), button("b")], {
+      ...on,
+      hoverComponents: false,
+    });
     expect(definitions(p)).toHaveLength(1);
     expect(hoverOf(p)).toBeUndefined();
   });

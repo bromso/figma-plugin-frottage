@@ -19,7 +19,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { key: "useLocalStyles", label: "Use existing local styles" },
       { key: "hyperlinks", label: "Hyperlinks" },
       { key: "components", label: "Components" },
-      { key: "hoverComponents", label: "Hover components (slower)" },
+      { key: "hoverComponents", label: "Component states" },
       { key: "responsiveFrame", label: "Responsive frame" },
       { key: "a11yAnnotations", label: "Accessibility annotations" },
     ],

@@ -52,7 +52,7 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
   hyperlinks: true,
   htmlNames: false,
   components: true,
-  hoverComponents: false,
+  hoverComponents: true,
   responsiveFrame: true,
   a11yAnnotations: true,
 };

@@ -303,7 +303,7 @@ type SetResult = {
   modesDropped: number;
   /** The layered collections' modes, for a set with layers. */
   layers?: { modesDropped: string[]; modes: SettledModes[] };
-  /** A device set's shared definitions: what Figma made of their sets and Hover variants. */
+  /** A device set's shared definitions: what Figma made of their sets and state variants. */
   components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
   /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
   links?: { made: number; failed: number };
@@ -822,12 +822,12 @@ function sharedLines(made: SetResult["components"]): string[] {
   if (!made) return [];
   const lines = [...made.notes];
   const { hoverVariants: n, hoverFailures: failed } = made;
-  if (n > 0) lines.push(`Hover variants: ${n}.`);
+  if (n > 0) lines.push(`State variants: ${n}.`);
   if (failed > 0) {
     lines.push(
       failed === 1
-        ? "1 component could not get a Hover variant and stays as imported."
-        : `${failed} components could not get a Hover variant and stay as imported.`
+        ? "1 component could not get a state variant and stays as imported."
+        : `${failed} components could not get a state variant and stay as imported.`
     );
   }
   return lines;

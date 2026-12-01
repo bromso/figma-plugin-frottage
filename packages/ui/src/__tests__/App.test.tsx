@@ -175,7 +175,7 @@ describe("App (options and font table)", () => {
     expect(await screen.findByText("Import complete")).toBeInTheDocument();
   });
 
-  it("opens the options for the next file, grouped, with Components and Hover components", async () => {
+  it("opens the options for the next file, grouped, with Components and Component states", async () => {
     const user = userEvent.setup();
     const port = fakePort(fonts);
     render(<App port={port} />);
@@ -190,7 +190,7 @@ describe("App (options and font table)", () => {
       "Use existing local styles",
       "Hyperlinks",
       "Components",
-      "Hover components (slower)",
+      "Component states",
     ]) {
       expect(screen.getByRole("switch", { name })).toBeInTheDocument();
     }
@@ -216,13 +216,13 @@ describe("App (options and font table)", () => {
     expect(local).toBeDisabled();
   });
 
-  it("Hover components (slower) is off by default, and disabled with Components off", async () => {
+  it("Component states is on by default, and disabled with Components off", async () => {
     const user = userEvent.setup();
     render(<App port={fakePort(fonts)} />);
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.upload(screen.getByLabelText("Choose .frottage files"), frottageFile(1));
-    const hover = await screen.findByRole("switch", { name: "Hover components (slower)" });
-    expect(hover).not.toBeChecked();
+    const hover = await screen.findByRole("switch", { name: "Component states" });
+    expect(hover).toBeChecked();
     expect(hover).toBeEnabled();
     await user.click(screen.getByRole("switch", { name: "Components" }));
     expect(hover).toBeDisabled();
@@ -394,8 +394,8 @@ describe("App (options and font table)", () => {
     render(<App port={port} />);
     await user.upload(screen.getByLabelText("Choose .frottage files"), repeatedFile(3));
     await screen.findByText("Import complete");
-    expect(screen.getByText("Hover variants").nextSibling).toHaveTextContent("4");
-    expect(screen.getByText(/2 components could not get a Hover variant/)).toBeInTheDocument();
+    expect(screen.getByText("State variants").nextSibling).toHaveTextContent("4");
+    expect(screen.getByText(/2 components could not get a state variant/)).toBeInTheDocument();
   });
 
   it("says how many layers lost a paint Figma refused", async () => {
@@ -427,8 +427,8 @@ describe("App (options and font table)", () => {
     expect(screen.queryByText("Instances")).toBeNull();
     expect(screen.queryByText(/could not be changed/)).toBeNull();
     expect(screen.queryByText(/could not be arranged/)).toBeNull();
-    expect(screen.queryByText("Hover variants")).toBeNull();
-    expect(screen.queryByText(/Hover variant\b/)).toBeNull();
+    expect(screen.queryByText("State variants")).toBeNull();
+    expect(screen.queryByText(/state variant\b/)).toBeNull();
   });
 
   it("leaves token rows out when nothing happened", async () => {
