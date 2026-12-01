@@ -1,5 +1,22 @@
 # @repo/figma-mapper
 
+## 0.21.0
+
+### Minor Changes
+
+- [#81](https://github.com/bromso/figma-plugin-frottage/pull/81) [`c880e06`](https://github.com/bromso/figma-plugin-frottage/commit/c880e06c92e7703a86891eb5faba8ea6bb933fff) Thanks [@bromso](https://github.com/bromso)! - Far fewer accessibility annotations, each saying something new:
+  - only each page's widest frame is annotated;
+  - names only where they differ from the visible words or are missing;
+  - focus order only where it jumps;
+  - headings only for the H1 and outline problems;
+  - a contrast failure once, as its issue;
+  - texts over a gradient or an image counted once on the layer that paints it.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes
