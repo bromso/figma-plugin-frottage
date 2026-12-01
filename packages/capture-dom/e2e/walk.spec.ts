@@ -1954,7 +1954,7 @@ function elements(c: Capture, pick: (n: El) => boolean): El[] {
 }
 const withClass = (c: Capture, tag: string, cls: string) =>
   elements(c, (n) => n.semantic.tag === tag && n.semantic.className === cls);
-const hoverOf = (c: Capture, tag: string, cls: string) => withClass(c, tag, cls)[0]?.hover;
+const hoverOf = (c: Capture, tag: string, cls: string) => withClass(c, tag, cls)[0]?.states?.hover;
 const rgb = (r: number, g: number, b: number, a = 1) => ({ r, g, b, a });
 const near = (value: number | undefined, to: number) => expect(value).toBeCloseTo(to, 2);
 
@@ -2010,7 +2010,7 @@ test(".card:hover .title reaches the descendant", async ({ page }) => {
   const c = await capture(page, "hover.html");
   const titles = withClass(c, "h3", "title");
   expect(titles).toHaveLength(2);
-  for (const t of titles) expect(t.hover?.color).toEqual(rgb(0, 0, 1));
+  for (const t of titles) expect(t.states?.hover?.color).toEqual(rgb(0, 0, 1));
   expect(withClass(c, "div", "card").every((n) => n.hover === undefined)).toBe(true);
 });
 
@@ -2018,32 +2018,36 @@ test("rules inside shadow roots and adoptedStyleSheets count", async ({ page }) 
   const c = await capture(page, "hover.html");
   const buttons = elements(c, (n) => n.semantic.tag === "button");
   expect(buttons.length).toBe(2);
-  for (const b of buttons) expect(b.hover?.backgroundColor).toEqual(rgb(1, 0, 1));
+  for (const b of buttons) expect(b.states?.hover?.backgroundColor).toEqual(rgb(1, 0, 1));
   const inner = withClass(c, "p", "inner");
   expect(inner.length).toBe(2);
-  for (const p of inner) expect(p.hover?.opacity).toBe(0.5);
+  for (const p of inner) expect(p.states?.hover?.opacity).toBe(0.5);
 });
 
 test(":host(:hover) reaches the host, in open and closed roots", async ({ page }) => {
   const c = await capture(page, "hover.html", { closedShadow: true });
   const open = elements(c, (n) => n.semantic.tag === "x-shadow");
   expect(open).toHaveLength(2);
-  for (const h of open) expect(h.hover?.boxShadows).toHaveLength(1);
+  for (const h of open) expect(h.states?.hover?.boxShadows).toHaveLength(1);
   const closed = elements(c, (n) => n.semantic.tag === "x-closed");
   expect(closed).toHaveLength(2);
-  for (const h of closed) expect(h.hover?.opacity).toBe(0.4);
+  for (const h of closed) expect(h.states?.hover?.opacity).toBe(0.4);
   const spans = elements(c, (n) => n.semantic.tag === "span");
-  expect(spans.some((s) => s.hover?.color?.g === 1 && s.hover.color.b === 1)).toBe(true);
+  expect(spans.some((s) => s.states?.hover?.color?.g === 1 && s.states?.hover.color.b === 1)).toBe(
+    true
+  );
 });
 
 test("a closed root is not read when the environment cannot reach it", async ({ page }) => {
   const c = await capture(page, "hover.html");
-  expect(elements(c, (n) => n.semantic.tag === "x-closed").every((n) => !n.hover)).toBe(true);
+  expect(elements(c, (n) => n.semantic.tag === "x-closed").every((n) => !n.states?.hover)).toBe(
+    true
+  );
 });
 
 test("an element whose tag appears once stores nothing", async ({ page }) => {
   const c = await capture(page, "hover.html");
-  expect(elements(c, (n) => n.semantic.tag === "x-once")[0]?.hover).toBeUndefined();
+  expect(elements(c, (n) => n.semantic.tag === "x-once")[0]?.states?.hover).toBeUndefined();
 });
 
 test("a cross-origin sheet is skipped and counted", async ({ page }) => {
@@ -2079,21 +2083,22 @@ test("a nested parent list keeps its resting branch resting", async ({ page }) =
   const xs = elements(c, (n) => n.semantic.className === "nl-x");
   expect(xs).toHaveLength(4);
   const [a1, b1, a2, b2] = xs;
-  expect(a1?.hover).toBeUndefined();
-  expect(a2?.hover).toBeUndefined();
-  expect(b1?.hover?.color?.g).toBeCloseTo(0.667, 2);
-  expect(b2?.hover?.color?.g).toBeCloseTo(0.667, 2);
+  expect(a1?.states?.hover).toBeUndefined();
+  expect(a2?.states?.hover).toBeUndefined();
+  expect(b1?.states?.hover?.color?.g).toBeCloseTo(0.667, 2);
+  expect(b2?.states?.hover?.color?.g).toBeCloseTo(0.667, 2);
 });
 
 test("unreadable shapes count once each, and a shared sheet counts once", async ({ page }) => {
   const c = await capture(page, "hover-limits.html");
-  // @container, a custom-property-only rule, the shared sheet's transform, a bare :host rule
+  // @container, the shared sheet's transform, a bare :host rule. A rule that only sets custom
+  // properties is read now: a state's values resolve through them.
   const partial = c.warnings.find((x) => x.code === "hover-partial");
-  expect(partial?.detail).toMatch(/\(4 times\)$/);
+  expect(partial?.detail).toMatch(/\(3 times\)$/);
   // the shared sheet still matches in each root
   const ys = elements(c, (n) => n.semantic.className === "y");
   expect(ys).toHaveLength(2);
-  for (const y of ys) expect(y.hover?.color?.r).toBe(1);
+  for (const y of ys) expect(y.states?.hover?.color?.r).toBe(1);
   expect(hoverOf(c, "x-lim", "good")?.color?.g).toBe(1);
   expect(hoverOf(c, "x-lim", "custom")).toBeUndefined();
 });
@@ -2121,8 +2126,8 @@ test("editable elements store nothing, nor does anything in them", async ({ page
   const c = await capture(page, "hover.html");
   const edits = elements(c, (n) => n.semantic.tag === "x-edit");
   expect(edits).toHaveLength(2);
-  expect(edits.every((n) => !n.hover)).toBe(true);
-  expect(elements(c, (n) => n.semantic.tag === "b").every((n) => !n.hover)).toBe(true);
+  expect(edits.every((n) => !n.states?.hover)).toBe(true);
+  expect(elements(c, (n) => n.semantic.tag === "b").every((n) => !n.states?.hover)).toBe(true);
 });
 
 test("the DOM is unchanged after capture", async ({ page }) => {
@@ -2154,7 +2159,7 @@ test("a capture with hover still parses", async ({ page }) => {
   const c = await capture(page, "hover.html", { closedShadow: true });
   const parsed = parseCapture(c);
   expect(parsed.ok).toBe(true);
-  expect(elements(c, (n) => n.hover !== undefined).length).toBeGreaterThan(5);
+  expect(elements(c, (n) => n.states?.hover !== undefined).length).toBeGreaterThan(5);
 });
 
 const has = (c: Capture, cls: string) =>
@@ -2257,8 +2262,8 @@ test.describe("hover on what merges into text", () => {
        <x-btn><a href="https://e.test/2">Two</a></x-btn>`
     );
     const [first] = elements(c, "x-btn");
-    expect(first?.hover?.color).toEqual(redHover);
-    expect(first?.hover?.restingColor).toEqual({ r: 0, g: 0, b: 1, a: 1 });
+    expect(first?.states?.hover?.color).toEqual(redHover);
+    expect(first?.states?.hover?.restingColor).toEqual({ r: 0, g: 0, b: 1, a: 1 });
     expect(c.warnings.some((w) => w.code === "hover-partial")).toBe(false);
     expect(parseCapture(c).ok).toBe(true);
     const options = { ...DEFAULT_IMPORT_OPTIONS, components: true, hoverComponents: true };
@@ -2275,7 +2280,7 @@ test.describe("hover on what merges into text", () => {
        <x-btn><a href="https://e.test/1"><b>One</b></a></x-btn><x-btn><a><b>Two</b></a></x-btn>`
     );
     const [first] = elements(c, "x-btn");
-    expect(first?.hover).toMatchObject({ color: redHover, decoration: "underline" });
+    expect(first?.states?.hover).toMatchObject({ color: redHover, decoration: "underline" });
   });
 
   test("an anchor in a shadow root lifts its hover to the host", async ({ page }) => {
@@ -2287,8 +2292,8 @@ test.describe("hover on what merges into text", () => {
       }
     });
     const [first] = elements(c, "x-btn");
-    expect(first?.hover?.color).toEqual(redHover);
-    expect(first?.hover?.restingColor).toBeDefined();
+    expect(first?.states?.hover?.color).toEqual(redHover);
+    expect(first?.states?.hover?.restingColor).toBeDefined();
   });
 
   test("an anchor beside an icon is still all of the text", async ({ page }) => {
@@ -2298,7 +2303,7 @@ test.describe("hover on what merges into text", () => {
        i { display: inline-block; width: 8px; height: 8px; background: #000 }</style>
        <x-btn><i></i><a href="https://e.test/1">One</a></x-btn><x-btn><i></i><a>Two</a></x-btn>`
     );
-    expect(elements(c, "x-btn")[0]?.hover?.color).toEqual(redHover);
+    expect(elements(c, "x-btn")[0]?.states?.hover?.color).toEqual(redHover);
   });
 
   test("text in a block beside the anchor keeps the hover off the parent", async ({ page }) => {
@@ -2308,7 +2313,7 @@ test.describe("hover on what merges into text", () => {
        <x-card><a href="https://e.test/1">Title</a><p>Description</p></x-card>
        <x-card><a href="https://e.test/2">Other</a><p>More text</p></x-card>`
     );
-    expect(elements(c, "x-card")[0]?.hover).toBeUndefined();
+    expect(elements(c, "x-card")[0]?.states?.hover).toBeUndefined();
     expect(c.warnings.find((w) => w.code === "hover-partial")?.detail).toContain("(2 times)");
   });
 
@@ -2319,11 +2324,11 @@ test.describe("hover on what merges into text", () => {
        <x-nav><ul><li><a href="https://e.test/1">Top</a><ul><li><a href="https://e.test/2">Sub</a></li></ul></li></ul></x-nav>
        <x-nav><ul><li><a href="https://e.test/3">Top</a><ul><li><a href="https://e.test/4">Sub</a></li></ul></li></ul></x-nav>`
     );
-    const held = elements(c, "li").filter((li) => li.hover);
+    const held = elements(c, "li").filter((li) => li.states?.hover);
     // Only the inner item has its link as all it holds.
-    expect(held.map((li) => li.hover?.color)).toEqual([redHover, redHover]);
-    expect(elements(c, "x-nav").every((n) => !n.hover)).toBe(true);
-    expect(elements(c, "ul").every((n) => !n.hover)).toBe(true);
+    expect(held.map((li) => li.states?.hover?.color)).toEqual([redHover, redHover]);
+    expect(elements(c, "x-nav").every((n) => !n.states?.hover)).toBe(true);
+    expect(elements(c, "ul").every((n) => !n.states?.hover)).toBe(true);
   });
 
   test("only color and decoration lift; box changes are counted", async ({ page }) => {
@@ -2333,7 +2338,7 @@ test.describe("hover on what merges into text", () => {
        x-btn a:hover { opacity: .5; background: #ff0; text-decoration: underline; color: red }</style>
        <x-btn><a href="https://e.test/1">One</a></x-btn><x-btn><a href="https://e.test/2">Two</a></x-btn>`
     );
-    const hover = elements(c, "x-btn")[0]?.hover;
+    const hover = elements(c, "x-btn")[0]?.states?.hover;
     expect(hover).toMatchObject({ color: redHover, decoration: "underline" });
     expect(hover?.opacity).toBeUndefined();
     expect(hover?.backgroundColor).toBeUndefined();
@@ -2346,7 +2351,7 @@ test.describe("hover on what merges into text", () => {
       `<style>x-btn { display: block } x-btn a:hover { opacity: .5 }</style>
        <x-btn><a href="https://e.test/1">One</a></x-btn><x-btn><a href="https://e.test/2">Two</a></x-btn>`
     );
-    expect(elements(c, "x-btn")[0]?.hover).toBeUndefined();
+    expect(elements(c, "x-btn")[0]?.states?.hover).toBeUndefined();
     expect(c.warnings.find((w) => w.code === "hover-partial")?.detail).toContain("(2 times)");
     expect(parseCapture(c).ok).toBe(true);
   });
@@ -2358,7 +2363,7 @@ test.describe("hover on what merges into text", () => {
        <x-btn>See <a href="https://e.test/1">this</a> now</x-btn>
        <x-btn>See <a href="https://e.test/2">that</a> now</x-btn>`
     );
-    expect(elements(c, "x-btn")[0]?.hover).toBeUndefined();
+    expect(elements(c, "x-btn")[0]?.states?.hover).toBeUndefined();
     const partial = c.warnings.find((w) => w.code === "hover-partial");
     expect(partial?.detail).toContain("(2 times)");
   });

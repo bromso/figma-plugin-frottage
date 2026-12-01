@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>States</title>
+    <style>
+      /* Compiled the way Tailwind 4 compiles shadcn's Button, as Mainline ships it. */
+      @property --tw-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}
+      @property --tw-inset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}
+      @property --tw-ring-color{syntax:"*";inherits:false}
+      @property --tw-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}
+      @property --tw-inset-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}
+      @property --tw-ring-inset{syntax:"*";inherits:false}
+      @property --tw-ring-offset-width{syntax:"<length>";inherits:false;initial-value:0}
+      @property --tw-ring-offset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}
+      :root{--primary:oklch(20.5% 0 0);--primary-foreground:oklch(98.5% 0 0);--ring:oklch(70.8% 0 0);--accent:oklch(97% 0 0);--shadow-xs:0 1px 2px 0 #0000000d}
+      body{font-family:sans-serif;margin:20px}
+      /* A site-wide ring for links: it belongs on each component's focus target only. */
+      a:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+      .card .title{display:block}
+      /* The card itself never takes focus, so this reaches nothing. */
+      .card:focus-visible .title{color:#dc2626}
+      .card a{display:block}
+      .border{border-style:solid;border-width:1px;border-color:#e5e5e5}
+      .bg-primary{background-color:var(--primary)}
+      .text-primary-foreground{color:var(--primary-foreground)}
+      .bg-background{background-color:#fff}
+      .px-4{padding-inline:16px}.h-9{height:36px}
+      .outline-none{outline-style:none}
+      .shadow-xs{box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}
+      .shadow-xs{--tw-shadow:var(--shadow-xs)}
+      .hover\:bg-primary\/90:hover{background-color:var(--primary)}
+      @supports (color:color-mix(in lab,red,red)){.hover\:bg-primary\/90:hover{background-color:color-mix(in oklab,var(--primary)90%,transparent)}}
+      .hover\:bg-accent:hover{background-color:var(--accent)}
+      .focus-visible\:border-ring:focus-visible{border-color:var(--ring)}
+      .focus-visible\:ring-ring\/50:focus-visible{--tw-ring-color:var(--ring)}
+      @supports (color:color-mix(in lab,red,red)){.focus-visible\:ring-ring\/50:focus-visible{--tw-ring-color:color-mix(in oklab,var(--ring)50%,transparent)}}
+      .focus-visible\:ring-\[3px\]:focus-visible{--tw-ring-shadow:var(--tw-ring-inset,)0 0 0 calc(3px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}
+      .disabled\:opacity-50:disabled{opacity:.5}
+      .card:hover{background-color:#fafafa}
+    </style>
+  </head>
+  <body>
+    <button data-slot="button" class="primary bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-4 outline-none border focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50">Get started</button>
+    <button data-slot="button" class="outline bg-background border shadow-xs hover:bg-accent h-9 px-4 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50">Learn more</button>
+    <button data-slot="button" disabled class="off bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-4 outline-none border focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50">Soon</button>
+    <div data-slot="card" class="card"><span class="title">Card title</span> <a class="cta" href="/x">Read</a></div>
+    <p class="loose"><a class="plain" href="/y">Not a component</a></p>
+  </body>
+</html>
