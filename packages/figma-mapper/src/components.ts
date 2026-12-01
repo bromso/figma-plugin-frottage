@@ -601,12 +601,19 @@ function hoverOf(
       if (out.patches.length >= MAX_HOVER_PATCHES) return { ...out, capped: true };
       out.patches.push(patch);
     }
-    // Another occurrence's slot holds its own layers; the main's are below its slot layer.
+    // Another occurrence's slot holds its own layers; the main's are below its slot layer. So
+    // does a nested component's occurrence other than its first, whose main the walk now reads.
     if (node.slotted && top !== first) continue;
+    if (node.slotted && node.component?.named && node !== base) continue;
     const into = node.slotted ? [...path, 0] : path;
     const pairs = besides(base, node);
     for (let i = pairs.length - 1; i >= 0; i--) {
       const pair = pairs[i] as (typeof pairs)[number];
+      // A layer the main lacks has no place for a patch: its hover can't be shown.
+      if (!pair.base) {
+        out.swapped += hoversBelow(pair.node, hovers, state);
+        continue;
+      }
       stack.push({ node: pair.node, base: pair.base, path: [...into, pair.at] });
     }
   }
