@@ -403,6 +403,8 @@ export type PlanOp = (
    * frame, a layer only some breakpoints show.
    */
   visibleKey?: string;
+  /** The Theme token the layer's opacity binds to, by `PlanVariable.key`: one that differs in Dark. */
+  opacityKey?: string;
   /**
    * In a responsive frame, the Breakpoint mode the layer is built in: one of the modes it shows
    * in, so that it is laid out and measured as on the page at that width.

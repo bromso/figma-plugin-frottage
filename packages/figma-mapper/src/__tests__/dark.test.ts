@@ -1,0 +1,165 @@
+import { describe, expect, test } from "bun:test";
+import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
+import { mapCapture } from "../map";
+import { DEFAULT_IMPORT_OPTIONS } from "../options";
+import type { LayerPlan, PlanOp } from "../plan";
+import { cap, el, inter, run, textNode } from "./fixtures";
+
+const white = { r: 1, g: 1, b: 1, a: 1 };
+const black = { r: 0, g: 0, b: 0, a: 1 };
+const grey = { r: 0x37 / 255, g: 0x41 / 255, b: 0x51 / 255, a: 1 };
+const light = { r: 0xd1 / 255, g: 0xd5 / 255, b: 0xdb / 255, a: 1 };
+
+type Look = { bg?: typeof white; ink?: typeof white; opacity?: number };
+
+/** A page of keyed cards, each a box with a paragraph, in Light or Dark. */
+function page(
+  cards: { key: string; text: string; look: Look }[],
+  extra: CaptureNode[] = []
+): Capture {
+  const children = cards.map(({ key, text, look }): CaptureNode => {
+    const base = el(key, [0, 0], [], {}, [200, 40]);
+    const para = textNode(`${key}-t`, {
+      key: `${key}-t`,
+      text,
+      runs: [run({ end: text.length, color: look.ink ?? black })],
+    });
+    return {
+      ...base,
+      key,
+      opacity: look.opacity ?? 1,
+      style: { ...base.style, backgroundColor: look.bg ?? white },
+      children: [para],
+    } as ElementNode;
+  });
+  const root = el("root", [0, 0], [...children, ...extra], {}, [800, 600]);
+  return cap({ ...root, key: "root" } as ElementNode);
+}
+
+const options = (dark?: Capture) => ({
+  ...DEFAULT_IMPORT_OPTIONS,
+  layers: true,
+  ...(dark ? { darkPair: dark } : {}),
+});
+const plan = (lightPage: Capture, darkPage?: Capture): LayerPlan =>
+  mapCapture(lightPage, inter, options(darkPage));
+const textOf = (p: LayerPlan, start: string) =>
+  p.ops.find(
+    (o): o is Extract<PlanOp, { op: "text" }> => o.op === "text" && o.text.startsWith(start)
+  );
+const frameOf = (p: LayerPlan, id: string) =>
+  p.ops.find((o): o is Extract<PlanOp, { op: "frame" }> => o.op === "frame" && o.id === id);
+const variable = (p: LayerPlan, key: string | undefined) =>
+  p.tokens.layers?.variables.find((v) => v.key === key);
+/** The Color Mode variable a Theme token aliases. */
+const aliased = (p: LayerPlan, key: string | undefined) => {
+  const first = variable(p, key)?.values[0];
+  return variable(
+    p,
+    first && typeof first === "object" && "alias" in first ? first.alias : undefined
+  );
+};
+
+describe("pairing a capture with its dark twin", () => {
+  test("texts that turn the same light grey in Dark share one new token, Light kept", () => {
+    const cards = (ink: typeof white) => [
+      { key: "a", text: "First paragraph", look: { ink } },
+      { key: "b", text: "Second paragraph", look: { ink } },
+    ];
+    const p = plan(page(cards(grey)), page(cards(light)));
+    const [a, b] = [textOf(p, "First"), textOf(p, "Second")];
+    const key = a?.runs[0]?.colorKey;
+    expect(key).toMatch(/^theme:color\//);
+    expect(b?.runs[0]?.colorKey).toBe(key);
+    const pair = aliased(p, key);
+    const modes = p.tokens.layers?.collections.find((c) => c.kind === "colorMode")?.modes ?? [];
+    const at = (mode: string): { r: number } => {
+      let value = pair?.values[modes.indexOf(mode)] as { r: number } | { alias: string };
+      // A Palette colour of that exact value is aliased, not repeated.
+      while (value && "alias" in value) value = variable(p, value.alias)?.values[0] as typeof value;
+      return value as { r: number };
+    };
+    expect(at("Light").r).toBeCloseTo(grey.r, 3);
+    expect(at("Dark").r).toBeCloseTo(light.r, 3);
+    expect(p.report.warnings).toContain("Dark mode: 2 layers follow it, 1 on new variables.");
+  });
+
+  test("a site without a Color Mode gets one, with Light and Dark", () => {
+    const p = plan(
+      page([{ key: "a", text: "Hi", look: {} }]),
+      page([{ key: "a", text: "Hi", look: { bg: black } }])
+    );
+    const colorMode = p.tokens.layers?.collections.find((c) => c.kind === "colorMode");
+    expect(colorMode?.modes).toEqual(["Light", "Dark"]);
+    expect(p.tokens.layers?.modes).toEqual(["Light", "Dark"]);
+    expect(frameOf(p, "a")?.fills[0]?.type === "SOLID" && frameOf(p, "a")?.fills[0]).toMatchObject({
+      colorKey: expect.stringMatching(/^theme:color\/.+\/fill$/),
+    });
+  });
+
+  test("what doesn't differ in Dark keeps its own value, and without a twin nothing changes", () => {
+    const same = page([{ key: "a", text: "Hi", look: {} }]);
+    const paired = plan(same, page([{ key: "a", text: "Hi", look: {} }]));
+    const alone = plan(page([{ key: "a", text: "Hi", look: {} }]));
+    expect(paired.ops.map((o) => ("fills" in o ? o.fills : o.op))).toEqual(
+      alone.ops.map((o) => ("fills" in o ? o.fills : o.op))
+    );
+    expect(paired.report.warnings.some((w) => w.startsWith("Dark mode"))).toBe(false);
+  });
+
+  test("opacity and visibility follow the mode; a layer only in Dark is added, hidden in Light", () => {
+    const moon = { ...el("moon", [0, 0], [], {}, [16, 16]), key: "moon" } as ElementNode;
+    const lightPage = page([
+      { key: "a", text: "Faded", look: { opacity: 1 } },
+      { key: "sun", text: "Sun", look: {} },
+    ]);
+    const darkPage = page(
+      [{ key: "a", text: "Faded", look: { opacity: 0.5 } }],
+      [{ ...moon, style: { ...moon.style, backgroundColor: light } } as ElementNode]
+    );
+    const p = plan(lightPage, darkPage);
+    const faded = frameOf(p, "a");
+    expect(variable(p, faded?.opacityKey)?.type).toBe("FLOAT");
+    const sun = frameOf(p, "sun");
+    const show = aliased(p, sun?.visibleKey);
+    expect(show?.values).toEqual([true, false]);
+    const added = p.ops.find((o) => o.id === "moon~dark");
+    expect(added?.parent).toBe("root");
+    const hidden = aliased(p, added?.visibleKey);
+    expect(hidden?.values).toEqual([false, true]);
+    expect(frameOf(p, "root")?.childCount).toBe(3);
+    expect(p.report.warnings).toContain("1 layer only in Dark was added, hidden in Light.");
+  });
+
+  test("two cards that turn the same dark colour still join as one component", () => {
+    const tagged = (c: Capture) => {
+      for (const child of (c.root as ElementNode).children) {
+        (child as ElementNode).semantic = { tag: "x-card" };
+      }
+      return c;
+    };
+    const cards = (bg: typeof white) => [
+      { key: "a", text: "Same", look: { bg } },
+      { key: "b", text: "Same", look: { bg } },
+    ];
+    const p = mapCapture(tagged(page(cards(white))), inter, {
+      ...options(tagged(page(cards(black)))),
+      components: true,
+    });
+    expect(p.ops.filter((o) => o.op === "instance")).toHaveLength(2);
+  });
+
+  test("inverted images in Dark are named", () => {
+    const darkPage = page([{ key: "a", text: "Hi", look: {} }]);
+    darkPage.warnings = [
+      {
+        code: "filter-on-leaf",
+        detail: "A filter (invert) on an image, SVG or video was not imported (3 times)",
+      },
+    ];
+    const p = plan(page([{ key: "a", text: "Hi", look: {} }]), darkPage);
+    expect(p.report.warnings).toContain(
+      "3 images are inverted in dark mode, which Figma can't switch by mode; they keep their Light look."
+    );
+  });
+});

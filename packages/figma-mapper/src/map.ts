@@ -1,6 +1,7 @@
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { addA11y } from "./a11y";
 import { extractComponents, MAX_HOVER_PATCHES } from "./components";
+import { DARK_OPTIONS, pairTheme } from "./dark";
 import { mapFilters } from "./filters";
 import { matchFont } from "./fonts";
 import { statePatches } from "./hover";
@@ -879,6 +880,24 @@ export function mapCaptureParts(
   for (const op of ops) {
     delete op.refs;
     if (op.op === "text") for (const r of op.runs) delete r.refs;
+  }
+  // The page in its other theme: what differs there becomes Color Mode values, before components
+  // are found, so occurrences that differ alike still join.
+  if (options.darkPair && tokens.layers) {
+    const { added } = pairTheme(
+      ops,
+      capture,
+      options.darkPair,
+      tokens.layers,
+      // With their element keys, which a finished plan drops.
+      (dark) => mapCaptureParts(dark, available, DARK_OPTIONS(options)).plan,
+      warn
+    );
+    for (const op of added) {
+      if (op.op !== "text") continue;
+      for (const r of op.runs)
+        fonts.set(`${r.fontName.family}\u0000${r.fontName.style}`, r.fontName);
+    }
   }
   if (tokens.spacingOver) {
     report.warnings.push(
