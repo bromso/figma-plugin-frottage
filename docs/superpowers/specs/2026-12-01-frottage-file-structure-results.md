@@ -17,3 +17,11 @@ The owner imports a site into the template file `ruHISmg60DrvHxXJm266mO` (goals 
 - Shared mains still sit under the first frames' page.
 - `🧩 Components` and `⚛️ Icons` come in stage 2.
 - The element pages come in stage 3.
+
+## Stage 2: Components and Icons
+
+- **Which mains are icons:** `iconKeys` (mapper) decides. An icon is a swap property's default, an instance's swap or `Icon` value, or a main that is one vector. The UI passes the shared icons with the shared keys.
+- **Where mains go:** with File structure, shared mains are built on `🧩 Components` and icons on `⚛️ Icons`, in sections named `<site> components` and `<site> icons`, in a row below what the page held. A page that would hold nothing isn't made.
+- **Label pages:** creating an element page first makes `---` and `ELEMENTS`. An empty label page stays only while a page under it exists.
+- **A lone capture:** a capture with one device goes on that device's page, below what it held. A device with no page of its own uses the open page.
+- **Not done:** plain mains don't join an earlier import's copy, as on the other placements. Each import adds its own section.
