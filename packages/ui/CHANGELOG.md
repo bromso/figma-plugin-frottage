@@ -1,5 +1,18 @@
 # @repo/ui
 
+## 2.12.0
+
+### Minor Changes
+
+- [#69](https://github.com/bromso/figma-plugin-frottage/pull/69) [`180a0d8`](https://github.com/bromso/figma-plugin-frottage/commit/180a0d82e176d09f80357cd1609209efd396ec05) Thanks [@bromso](https://github.com/bromso)! - File structure placement, the default: each device's frames go on that device's page (found by name or created in the template's order), the Responsive frames on `↔️ Responsive`, with a prototype flow per page.
+
+### Patch Changes
+
+- Updated dependencies [[`180a0d8`](https://github.com/bromso/figma-plugin-frottage/commit/180a0d82e176d09f80357cd1609209efd396ec05)]:
+  - @repo/common@2.12.0
+  - @repo/capture-schema@0.17.0
+  - @repo/figma-mapper@0.17.0
+
 ## 2.11.2
 
 ### Patch Changes
