@@ -202,10 +202,14 @@ export type PlanHoverPatch = {
   path: number[];
   fills?: PlanPaint[];
   strokeColor?: PlanRgb & { a: number };
+  /** The token `strokeColor` binds to, where it follows Color Mode. */
+  strokeColorKey?: string;
   opacity?: number;
   effects?: PlanEffect[];
   /** Text layers: the color of the runs in `ranges`, or of the whole text without them. */
   textColor?: PlanRgb & { a: number };
+  /** The token `textColor` binds to, where it follows Color Mode. */
+  textColorKey?: string;
   /** [start, end) character ranges that take `textColor`; the runs with a color of their own stay. */
   ranges?: [number, number][];
   decoration?: PlanRun["decoration"];

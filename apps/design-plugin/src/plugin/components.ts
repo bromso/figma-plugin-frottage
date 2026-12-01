@@ -34,7 +34,8 @@ const FIELDS = { TEXT: "characters", BOOLEAN: "visible", INSTANCE_SWAP: "mainCom
 export type HoverPaint = {
   paints(list: PlanPaint[]): Paint[];
   effects(list: PlanEffect[]): Effect[];
-  solid(color: PlanRgb, opacity: number): SolidPaint;
+  /** With `colorKey`, bound to that token, as a layer's own fill is. */
+  solid(color: PlanRgb, opacity: number, colorKey?: string): SolidPaint;
   /** Puts a variant on the version's mode, as its main is. */
   mode(node: ComponentNode): void;
 };
@@ -190,6 +191,7 @@ function patchLayer(
   onOffset: () => void = () => {}
 ) {
   const { fills, strokeColor, opacity, effects, textColor, decoration, outline } = patch;
+  const { strokeColorKey, textColorKey } = patch;
   if (fills) {
     if (!("fills" in node)) throw new Error("layer takes no fills");
     node.fills = paint.paints(fills);
@@ -197,7 +199,7 @@ function patchLayer(
   if (strokeColor) {
     if (node.type === "GROUP" || node.type === "SLICE") throw new Error("layer takes no strokes");
     const { a, ...color } = strokeColor;
-    (node as GeometryMixin).strokes = [paint.solid(color, a)];
+    (node as GeometryMixin).strokes = [paint.solid(color, a, strokeColorKey)];
   }
   if (opacity !== undefined) {
     (node as BlendMixin).opacity = opacity;
@@ -215,7 +217,7 @@ function patchLayer(
       for (const [from, to] of patch.ranges ?? [[0, end]]) {
         const start = Math.max(0, from);
         const stop = Math.min(end, to);
-        if (start < stop) node.setRangeFills(start, stop, [paint.solid(color, a)]);
+        if (start < stop) node.setRangeFills(start, stop, [paint.solid(color, a, textColorKey)]);
       }
     }
     if (decoration) node.setRangeTextDecoration(0, end, decoration);
