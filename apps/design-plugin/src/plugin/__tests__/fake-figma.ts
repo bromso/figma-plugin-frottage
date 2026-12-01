@@ -774,6 +774,13 @@ export function fakeFigma(opts: Options = {}) {
       get children() {
         return [...pages];
       },
+      /** As in Figma: moves a page to `index` in the file's page list. */
+      insertChild(index: number, child: FakeNode) {
+        calls.push("root.insertChild");
+        const at = pages.indexOf(child);
+        if (at >= 0) pages.splice(at, 1);
+        pages.splice(Math.max(0, Math.min(index, pages.length)), 0, child);
+      },
       getPluginData: (key: string) => rootData.get(key) ?? "",
       setPluginData(key: string, value: string) {
         calls.push("root.setPluginData");
