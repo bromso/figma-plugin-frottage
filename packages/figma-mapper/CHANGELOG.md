@@ -1,5 +1,15 @@
 # @repo/figma-mapper
 
+## 0.16.1
+
+### Patch Changes
+
+- [#64](https://github.com/bromso/figma-plugin-frottage/pull/64) [`1350006`](https://github.com/bromso/figma-plugin-frottage/commit/1350006de6352d852b4783ce6bcab2f16e5f93c1) Thanks [@bromso](https://github.com/bromso)! - Dark pass: a gradient's stops take their Dark values, and the same Light/Dark pair from different pages or devices is one Color Mode variable instead of `-2` copies.
+
+- [#66](https://github.com/bromso/figma-plugin-frottage/pull/66) [`7a19620`](https://github.com/bromso/figma-plugin-frottage/commit/7a196207f10aa8a367b46a8b587abf0759a7915a) Thanks [@bromso](https://github.com/bromso)! - A component's Hover, Focus and Disabled colours follow Dark: a state's fill, border or text colour that differs on the site's dark page binds to a token with both values.
+- Updated dependencies []:
+  - @repo/capture-schema@0.16.1
+
 ## 0.16.0
 
 ### Minor Changes
