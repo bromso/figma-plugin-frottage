@@ -9,6 +9,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import tailwind from "bun-plugin-tailwind";
 import type manifestShape from "./chrome.manifest";
+import { ICON_SOURCE, renderIcons } from "./src/icons";
 
 type Manifest = typeof manifestShape;
 
@@ -20,6 +21,7 @@ const watched = [
   path.resolve(root, "../../packages/capture-dom/src"),
   path.resolve(root, "../../packages/capture-schema/src"),
   path.resolve(root, "../../packages/component-probe/src"),
+  path.resolve(root, "icons"),
 ];
 const manifestFile = path.resolve(root, "chrome.manifest.ts");
 const outdir = path.resolve(root, "dist");
@@ -138,11 +140,9 @@ async function writeManifest() {
   );
 }
 
-/** The manifest's icons, copied as they are: Chrome reads them by path. */
-async function copyIcons() {
-  for (const file of Object.values(loadManifest().icons)) {
-    await Bun.write(path.join(outdir, file), Bun.file(path.join(root, file)));
-  }
+/** The manifest's icon sizes, rendered from the one source icon to the paths Chrome reads. */
+async function writeIcons() {
+  await renderIcons(path.join(root, ICON_SOURCE), loadManifest().icons, outdir);
 }
 
 async function build() {
@@ -153,7 +153,7 @@ async function build() {
   await buildPageScript("breakpoints-entry", "breakpoints script");
   await buildCompletionScript("component-probe-entry", "component probe");
   await writeManifest();
-  await copyIcons();
+  await writeIcons();
   const ms = Math.round(performance.now() - started);
   console.log(`[build] ${isProd ? "production" : "development"} build done in ${ms}ms → ${outdir}`);
 }

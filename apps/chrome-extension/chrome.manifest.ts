@@ -1,8 +1,8 @@
 // https://developer.chrome.com/docs/extensions/reference/manifest
 import pkg from "./package.json";
 
-// Chrome's sizes: 16 and 32 for the toolbar, 48 for the extensions page, 128 for the store. Made
-// from `icons/tracer-icon.png`; `build.ts` copies them beside the manifest.
+// Chrome's sizes: 16 and 32 for the toolbar, 48 for the extensions page, 128 for the store. Paths
+// in the built extension: `build.ts` renders each size from `icons/tracer-icon.png`.
 const icons = {
   "16": "icons/icon-16.png",
   "32": "icons/icon-32.png",
