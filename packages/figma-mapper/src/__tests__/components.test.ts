@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { extractComponents } from "../components";
+import { statePatches } from "../hover";
 import { mapCapture } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { FontRef, LayerPlan, PlanOp, PlanOverride } from "../plan";
@@ -928,6 +929,34 @@ describe("hover patches", () => {
     expect(hoverOf(p)).toEqual([
       { path: [], fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 1 }, opacity: 1 }] },
     ]);
+  });
+
+  test("a state's background that is a colour token binds to it, with the state's alpha", () => {
+    const node = { ...painted(tagged("x-btn", "a", [label("ta", "Buy")]), red) };
+    const hovered = { ...node, states: { hover: { backgroundColor: { ...blue, a: 0.9 } } } };
+    const root = el("root", [0, 0], [hovered]);
+    const ops = mapCapture(cap(root), inter, off).ops;
+    const token = {
+      key: "theme:color/primary",
+      name: "color/primary",
+      rgba: { r: 0, g: 0, b: 1, a: 1 },
+      uses: 0,
+    };
+    const near = { ...token, key: "theme:color/near", rgba: { r: 0.5 / 255, g: 0, b: 1, a: 1 } };
+    const patches = statePatches(root, ops, () => {}, [token, near]);
+    expect(patches.get("a")?.hover?.fills?.[0]).toEqual({
+      type: "SOLID",
+      color: { r: 0, g: 0, b: 1 },
+      opacity: 0.9,
+      colorKey: "theme:color/primary",
+    });
+    // No token near it: the colour as captured.
+    const none = statePatches(root, ops, () => {}, []);
+    expect(none.get("a")?.hover?.fills?.[0]).toEqual({
+      type: "SOLID",
+      color: { r: 0, g: 0, b: 1 },
+      opacity: 0.9,
+    });
   });
 
   test("a capture's states.hover patches as the older hover does", () => {
