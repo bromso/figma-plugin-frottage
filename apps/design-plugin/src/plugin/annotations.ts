@@ -58,19 +58,27 @@ export function createAnnotator(api: PluginAPI) {
     return found;
   }
 
-  async function make(): Promise<Ids | null> {
+  /** Keeps the ids in the file. Not remembering costs a new set next time only. */
+  function remember(found: Ids) {
     try {
-      const found = await stored();
+      api.root.setPluginData(CATEGORIES_KEY, JSON.stringify(Object.fromEntries(found)));
+    } catch {
+      // see above
+    }
+  }
+
+  async function make(): Promise<Ids | null> {
+    let found: Ids = new Map();
+    try {
+      found = await stored();
       for (const { category, label, color } of CATEGORIES) {
         if (found.has(category)) continue;
         const made = await api.annotations.addAnnotationCategoryAsync({ label, color });
         found.set(category, made.id);
+        // Each as it is made: one refused halfway must not leave the others to be made twice.
+        remember(found);
       }
-      try {
-        api.root.setPluginData(CATEGORIES_KEY, JSON.stringify(Object.fromEntries(found)));
-      } catch {
-        // Not remembering costs a new set next time only.
-      }
+      remember(found);
       return found;
     } catch {
       return null;
@@ -141,9 +149,16 @@ export function createAnnotator(api: PluginAPI) {
     write,
     /** This version's counts, or none when it had no notes. */
     counts: () => counts,
-    /** Starts a new version's counts. The categories stay. */
+    /** Starts a new version's counts. The categories stay for the rest of the import. */
     reset() {
       counts = undefined;
+    },
+    /**
+     * Before a new import: the categories are looked up again, as the user may have removed them
+     * or undone the import that made them.
+     */
+    forget() {
+      ids = null;
     },
   };
 }

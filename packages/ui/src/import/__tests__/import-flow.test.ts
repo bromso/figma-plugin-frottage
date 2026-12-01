@@ -1642,6 +1642,36 @@ describe("a device set", () => {
       ]);
     });
 
+    test("a frame that failed to import adds no issues to its page", async () => {
+      // The Laptop frame alone holds an image without alt text.
+      const noAlt = (capture: Capture) => {
+        withFacts(capture);
+        if (capture.root.kind !== "element" || capture.source.viewport.w < 1000) return;
+        capture.root.children.push({
+          ...capture.root,
+          id: "pic",
+          key: "pic",
+          children: [],
+          semantic: { tag: "img" },
+        } as CaptureNode);
+      };
+      const file = () =>
+        deviceSetFile({
+          devices: [
+            { name: "Laptop", width: 1512, height: 982 },
+            { name: "Phone portrait", width: 390, height: 844 },
+          ],
+          breakpoints: [640],
+          edit: noAlt,
+        });
+      const both = notesOf((await runDevices([file()])).last);
+      expect(both.find((n) => n.startsWith("Accessibility issues:"))).toContain("without alt text");
+      const port = fakePort();
+      port.failVersion = 0;
+      const phoneOnly = notesOf((await runDevices([file()], port)).last);
+      expect(phoneOnly).toContain("Accessibility issues: no level 1 heading, no main landmark.");
+    });
+
     test("refused and failed annotations are reported", async () => {
       const port = fakePort();
       port.endResult = { ...port.endResult, a11y: { annotations: 3, failed: 2, refused: false } };
@@ -1692,7 +1722,7 @@ describe("a device set", () => {
       ]);
       const old = await run(versionFile({ name: "one", width: 1280 }));
       expect(old.lines).toContain(
-        "This capture has no accessibility facts. Capture the page again for annotations."
+        "This capture has no accessibility facts, so only contrast is annotated. Capture the page again for the rest."
       );
       const off = await run(facts, { a11yAnnotations: false });
       expect(off.lines).toEqual([]);

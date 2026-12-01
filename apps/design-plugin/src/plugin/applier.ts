@@ -423,6 +423,7 @@ export function createApplier(api: PluginAPI) {
     if (made && back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
     held = null;
     linkFailures = 0;
+    annotator.forget();
     // After the mains: one would keep what it uses in use.
     if (tokens) cleaning = Promise.all([cleaning, tokens.discard()]);
     tokens = null;
@@ -1806,6 +1807,8 @@ export function createApplier(api: PluginAPI) {
       tracker.track(op, node, fillFit);
       // In the batch that builds the layer, so annotations count against the same time slices.
       await annotator.write(node, op);
+      // A cancel landed while the categories were made: what follows belongs to the next import.
+      if (run !== generation) return;
     } catch {
       // A cancel landed in the build: what follows belongs to the import after it.
       if (run !== generation) return;

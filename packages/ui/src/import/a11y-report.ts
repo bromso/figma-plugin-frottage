@@ -68,12 +68,9 @@ const ISSUE_WORDS: [A11yIssue, (n: number) => string][] = [
 
 /**
  * The annotations per frame kind, summed over a site's pages: `label` is the frame's, or empty for
- * a page imported on its own. A file that refused them is said once, in place of the counts.
+ * a page imported on its own. Frames where the file refused them are said once.
  */
 export function frameLines(frames: { label: string; counts?: A11yCounts }[]): string[] {
-  if (frames.some((f) => f.counts?.refused)) {
-    return ["Accessibility annotations couldn't be added in this file."];
-  }
   const made = new Map<string, number>();
   let failed = 0;
   for (const { label, counts } of frames) {
@@ -82,6 +79,9 @@ export function frameLines(frames: { label: string; counts?: A11yCounts }[]): st
     failed += counts.failed;
   }
   const lines: string[] = [];
+  if (frames.some((f) => f.counts?.refused)) {
+    lines.push("Accessibility annotations couldn't be added in this file.");
+  }
   for (const [label, n] of made) {
     if (n === 0) continue;
     const count = plural(n, "annotation", "annotations");
@@ -97,20 +97,25 @@ export function frameLines(frames: { label: string; counts?: A11yCounts }[]): st
   return lines;
 }
 
-/** A page's issues by kind and its contrast passes, or why it has none. */
+/**
+ * A page's issues by kind and its contrast passes. A capture without accessibility facts is still
+ * rated for contrast, which needs none, and says how to get the rest.
+ */
 export function pageLines(page: PageA11y): string[] {
-  if (!page.facts) {
-    return [
-      `${page.prefix}This capture has no accessibility facts. Capture the page again for annotations.`,
-    ];
-  }
   const lines: string[] = [];
+  if (!page.facts) {
+    lines.push(
+      `${page.prefix}This capture has no accessibility facts, so only contrast is annotated. Capture the page again for the rest.`
+    );
+  }
   const found = ISSUE_WORDS.flatMap(([kind, words]) => {
     const n = page.issues.get(kind)?.size ?? 0;
     return n > 0 ? [words(n)] : [];
   });
   if (found.length > 0) lines.push(`${page.prefix}Accessibility issues: ${found.join(", ")}.`);
-  const n = page.passed.size;
+  // A text that fails on one frame doesn't pass in every mode, though it passes on another.
+  const failing = page.issues.get("contrast") ?? new Set<string>();
+  const n = [...page.passed].filter((element) => !failing.has(element)).length;
   if (n > 0) {
     lines.push(
       `${page.prefix}Contrast: ${plural(n, "text passes", "texts pass")} AA in every mode.`

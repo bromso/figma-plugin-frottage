@@ -672,6 +672,8 @@ type SetMember = {
   responsive?: { checks: ResponsiveCheck[] };
   /** In a site, the page the frame is of. */
   page?: { index: number; name: string };
+  /** Set once the frame is in Figma: only those count in the set's report. */
+  imported?: boolean;
 };
 
 /** A device set's definitions every frame shares, which the first frame that imports brings. */
@@ -1073,8 +1075,8 @@ function devicesSpec(
   // Every device frame is annotated with its own notes and contrast; the shared mains and the
   // responsive frame carry none. Without the option the plans have none to begin with.
   dropA11y(ops);
-  /** Each page's issues and passes, over its frames: a site's by page, else the one page's. */
-  const a11yPages = new Map<number, PageA11y>();
+  /** Each frame's issues and passes, gathered into its page's once the frame has imported. */
+  const a11yFrames: { member: SetMember; index: number; frame: PageA11y }[] = [];
   for (const member of members) {
     if (member.responsive || !options.a11yAnnotations) {
       dropA11y(member.plan.ops);
@@ -1087,14 +1089,11 @@ function devicesSpec(
       breakpoint: member.device?.breakpoint ?? null,
     });
     const index = member.page?.index ?? 0;
-    let page = a11yPages.get(index);
-    if (!page) {
-      // A later page's lines say which page they are about, as the merge's do.
-      page = pageA11y(index > 0 ? `${pathOf(member.version.capture.source.url)}: ` : "");
-      a11yPages.set(index, page);
-    }
-    page.facts ||= hasA11yFacts(member.version.capture);
-    noteFrame(page, member.plan.ops, passed);
+    // A later page's lines say which page they are about, as the merge's do.
+    const frame = pageA11y(index > 0 ? `${pathOf(member.version.capture.source.url)}: ` : "");
+    frame.facts = hasA11yFacts(member.version.capture);
+    noteFrame(frame, member.plan.ops, passed);
+    a11yFrames.push({ member, index, frame });
   }
   return {
     members,
@@ -1136,8 +1135,22 @@ function devicesSpec(
       if (options.a11yAnnotations) {
         const frames = kept.filter((v) => v.label !== RESPONSIVE_LABEL);
         lines.push(...frameLines(frames.map((v) => ({ label: v.label, counts: v.a11y }))));
-        for (const index of [...a11yPages.keys()].sort((a, b) => a - b))
-          lines.push(...pageLines(a11yPages.get(index) as PageA11y));
+        // Only the frames that are in Figma: a failed frame's issues are nowhere to be seen.
+        const pages = new Map<number, PageA11y>();
+        for (const { member, index, frame } of a11yFrames) {
+          if (!member.imported) continue;
+          const page = pages.get(index) ?? pageA11y(frame.prefix);
+          page.facts ||= frame.facts;
+          for (const [kind, elements] of frame.issues) {
+            const seen = page.issues.get(kind) ?? new Set<string>();
+            for (const element of elements) seen.add(element);
+            page.issues.set(kind, seen);
+          }
+          for (const element of frame.passed) page.passed.add(element);
+          pages.set(index, page);
+        }
+        for (const index of [...pages.keys()].sort((a, b) => a - b))
+          lines.push(...pageLines(pages.get(index) as PageA11y));
       }
       return lines;
     },
@@ -1228,6 +1241,7 @@ async function importSet(
           return cancelled;
         }
         kept.push(report);
+        member.imported = true;
         carry = undefined;
         if (dropped.has(i)) plainFrames += 1;
       } catch (error) {

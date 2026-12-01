@@ -153,6 +153,21 @@ describe("accessibility annotations", () => {
     expect(r.a11y?.failed).toBe(0);
   });
 
+  test("categories removed between imports of one plugin run are looked up and made again", async () => {
+    const f = fakeFigma();
+    const a = createApplier(f.figma);
+    const once = async () => {
+      await a.begin(meta);
+      await a.applyBatch(page([text("t", "a", { a11y: [role] })]));
+      return a.end();
+    };
+    await once();
+    f.categories.clear();
+    const r = await once();
+    expect(r.a11y).toEqual({ annotations: 1, failed: 0, refused: false });
+    expect(f.count("addAnnotationCategoryAsync")).toBe(14);
+  });
+
   test("an instance's notes land on its layers by path; a path it lacks costs those notes only", async () => {
     const { f, r } = await importOps(
       page([
