@@ -1502,9 +1502,10 @@ describe("a device set", () => {
   const TITLE = "Pricing | Acme";
 
   type Run = {
-    placement?: "new-page" | "current-page";
+    placement?: "new-page" | "current-page" | "file-structure";
     plan?: PlanLayers;
-    devices?: { device: string; breakpoint: string | null; w: number }[];
+    /** `label` names the frame's kind (its device page), when it isn't the Device mode's name. */
+    devices?: { device: string; breakpoint: string | null; w: number; label?: string }[];
     /** Cancels after this many devices have begun, before that one ends. */
     cancelAt?: number;
     /** Per device, the site page it is of. */
@@ -1530,7 +1531,7 @@ describe("a device set", () => {
       await a.begin({
         ...meta,
         name: onPage?.name ?? TITLE,
-        version: { index, label: d.device },
+        version: { index, label: d.label ?? d.device },
         device: { mode: d.device, breakpoint: d.breakpoint },
         ...(onPage ? { page: onPage } : {}),
       });
@@ -1593,6 +1594,121 @@ describe("a device set", () => {
     expect(section.height).toBeGreaterThanOrEqual(last.y + last.height);
     expect(f.page.selection).toEqual([section]);
     expect(f.pages).toHaveLength(1);
+  });
+
+  describe("the File structure placement", () => {
+    const HOME = { index: 0, name: "Home" };
+    const PRICING = { index: 1, name: "Pricing" };
+    const [DESKTOP, , PHONE] = DEVICES as [(typeof DEVICES)[0], unknown, (typeof DEVICES)[0]];
+    const laptop = { ...DESKTOP, label: "Laptop" };
+    const phone = { ...PHONE, label: "Phone portrait" };
+    const responsive = { ...DESKTOP, label: "Responsive" };
+    const SITE = {
+      placement: "file-structure" as const,
+      devices: [laptop, phone, responsive, laptop, phone, responsive],
+      pages: [HOME, HOME, HOME, PRICING, PRICING, PRICING],
+    };
+    const pageNamed = (f: ReturnType<typeof fakeFigma>, name: string): FakeNode =>
+      f.pages.find((p: FakeNode) => p.name === name) as FakeNode;
+    /** A page the file already has, holding one frame 500 high and a flow of its own. */
+    const existing = async (f: ReturnType<typeof fakeFigma>, name: string) => {
+      const p = f.figma.createPage() as unknown as FakeNode;
+      p.name = name;
+      await p.loadAsync();
+      const mine = f.figma.createFrame() as unknown as FakeNode;
+      p.appendChild(mine);
+      mine.resize(300, 500);
+      p.flowStartingPoints = [{ nodeId: mine.id, name: "Mine" }];
+      return { p, mine };
+    };
+
+    test("each frame goes on its device's page, a section per site page, with a flow per page", async () => {
+      const f = fakeFigma();
+      const { r } = await importDevices(f, { ...SITE, links: [1, undefined, undefined, 0] });
+      expect(f.pages.map((p: FakeNode) => p.name)).toEqual([
+        "Page 1",
+        "PROTOTYPE",
+        "↔️ Responsive",
+        "💻 Laptop",
+        "📱 Phone Portrait",
+      ]);
+      expect(f.page.children).toHaveLength(0);
+      const onLaptop = pageNamed(f, "💻 Laptop").children as FakeNode[];
+      const [home, pricing] = onLaptop.filter((n) => n.type === "SECTION");
+      expect([home?.name, pricing?.name]).toEqual(["Home", "Pricing"]);
+      expect(home.children.map((n: FakeNode) => n.name)).toEqual(["Home — Laptop"]);
+      expect(pricing.x).toBe(home.x + home.width + 200);
+      expect(pricing.y).toBe(home.y);
+      for (const name of ["📱 Phone Portrait", "↔️ Responsive"]) {
+        const boxes = (pageNamed(f, name).children as FakeNode[]).filter(
+          (n) => n.type === "SECTION"
+        );
+        expect(boxes.map((b) => b.name)).toEqual(["Home", "Pricing"]);
+      }
+      // A link stays on its page: Laptop to Laptop.
+      const homeFrame = home.children[0];
+      expect(homeFrame.children[0].reactions[0].actions[0].destinationId).toBe(
+        pricing.children[0].id
+      );
+      expect(r?.links).toEqual({ made: 2, failed: 0 });
+      expect(pageNamed(f, "💻 Laptop").flowStartingPoints).toEqual([
+        { nodeId: homeFrame.id, name: `${TITLE} — Laptop` },
+      ]);
+      expect(pageNamed(f, "↔️ Responsive").flowStartingPoints[0].name).toBe(`${TITLE} — Responsive`);
+      // The user stays on the page they were on.
+      expect(f.figma.currentPage).toBe(f.page);
+      expect(r?.rootIds).toHaveLength(6);
+    });
+
+    test("on a page that already holds frames, the new row goes below; theirs and its flow stay", async () => {
+      const f = fakeFigma();
+      const { p, mine } = await existing(f, "Laptop");
+      await importDevices(f, SITE);
+      const boxes = (p.children as FakeNode[]).filter((n) => n.type === "SECTION");
+      expect(boxes.map((b) => b.y)).toEqual([700, 700]);
+      expect(mine.parent).toBe(p);
+      expect([mine.x, mine.y, mine.height]).toEqual([0, 0, 500]);
+      expect(p.flowStartingPoints[0]).toEqual({ nodeId: mine.id, name: "Mine" });
+      expect(p.flowStartingPoints).toHaveLength(2);
+      // Matched by name, emoji or not: no second Laptop page.
+      expect(f.pages.filter((x: FakeNode) => /laptop/i.test(x.name))).toHaveLength(1);
+    });
+
+    test("a second import adds a row below the first on each page, and keeps its flows", async () => {
+      const f = fakeFigma();
+      await importDevices(f, SITE);
+      const laptopPage = pageNamed(f, "💻 Laptop");
+      const firstRow = (laptopPage.children as FakeNode[]).map((n) => n.y + n.height);
+      await importDevices(f, SITE);
+      const boxes = (laptopPage.children as FakeNode[]).filter((n) => n.type === "SECTION");
+      expect(boxes).toHaveLength(4);
+      expect(boxes[2]?.y).toBeGreaterThan(Math.max(...firstRow));
+      expect(laptopPage.flowStartingPoints).toHaveLength(2);
+      expect(f.pages.filter((x: FakeNode) => x.name === "💻 Laptop")).toHaveLength(1);
+    });
+
+    test("a cancel takes back what it made on every page, and the pages it made", async () => {
+      const f = fakeFigma();
+      const { p, mine } = await existing(f, "💻 Laptop");
+      await importDevices(f, { ...SITE, cancelAt: 1 });
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1", "💻 Laptop"]);
+      expect(p.children).toEqual([mine]);
+      expect(p.flowStartingPoints).toEqual([{ nodeId: mine.id, name: "Mine" }]);
+      expect(f.figma.currentPage).toBe(f.page);
+    });
+
+    test("a frame whose kind has no page of its own stays on the page that was open", async () => {
+      const f = fakeFigma();
+      await importDevices(f, {
+        placement: "file-structure",
+        devices: [{ ...DESKTOP, label: "Kiosk" }],
+      });
+      const boxes = (f.page.children as FakeNode[]).filter((n) => n.type === "SECTION");
+      expect(boxes).toHaveLength(1);
+      expect(f.pages).toHaveLength(1);
+    });
   });
 
   describe("a site's pages", () => {
