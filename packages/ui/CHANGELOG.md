@@ -1,5 +1,21 @@
 # @repo/ui
 
+## 2.11.0
+
+### Minor Changes
+
+- [#63](https://github.com/bromso/figma-plugin-frottage/pull/63) [`6ff2968`](https://github.com/bromso/figma-plugin-frottage/commit/6ff29680a50adb28a677048bdb1259317520cd8d) Thanks [@bromso](https://github.com/bromso)! - An import pairs each capture with its dark pass: every colour, opacity and show/hide that differs in Dark becomes a Color Mode value, on an existing token where one fits, else on a shared new Theme token; a layer only in Dark is added, hidden in Light; inverted images are reported. The capture treats an element scaled to 0 as not visible.
+
+### Patch Changes
+
+- [#62](https://github.com/bromso/figma-plugin-frottage/pull/62) [`e1348d7`](https://github.com/bromso/figma-plugin-frottage/commit/e1348d723b04e95c0f0b39521be4597eeaa0770a) Thanks [@bromso](https://github.com/bromso)! - With Light and Dark ticked, each size is captured a second time with the site switched into its other theme for a moment (its own `.dark` class or dark attribute, found from its theme blocks or its `dark:` rules), and the page is put back exactly as it was. The pair is stored beside its twin as `pairOf`; the import leaves it out until pairing lands.
+
+- [#60](https://github.com/bromso/figma-plugin-frottage/pull/60) [`802658d`](https://github.com/bromso/figma-plugin-frottage/commit/802658d1f254be0fa40f329c91b56f19f953099d) Thanks [@bromso](https://github.com/bromso)! - Fixes from the first real Mainline import: a site's pages get their named prototype flows (Figma's own flows for the new frames no longer block them); slot content keeps its accessibility notes, in the first instance and in nested ones, and each instance's own slot content is rated for contrast and noted on itself; a text whose colour doesn't follow the mode is still rated in every mode, but a failure only in a mode the capture didn't see is flagged to check by hand rather than as the site's issue; a state's background binds to its one colour token of the same alpha.
+- Updated dependencies [[`e1348d7`](https://github.com/bromso/figma-plugin-frottage/commit/e1348d723b04e95c0f0b39521be4597eeaa0770a), [`6ff2968`](https://github.com/bromso/figma-plugin-frottage/commit/6ff29680a50adb28a677048bdb1259317520cd8d), [`802658d`](https://github.com/bromso/figma-plugin-frottage/commit/802658d1f254be0fa40f329c91b56f19f953099d)]:
+  - @repo/capture-schema@0.16.0
+  - @repo/figma-mapper@0.16.0
+  - @repo/common@2.11.0
+
 ## 2.10.0
 
 ### Minor Changes

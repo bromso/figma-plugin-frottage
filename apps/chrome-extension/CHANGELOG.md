@@ -1,5 +1,19 @@
 # @repo/chrome-extension
 
+## 0.16.0
+
+### Minor Changes
+
+- [#62](https://github.com/bromso/figma-plugin-frottage/pull/62) [`e1348d7`](https://github.com/bromso/figma-plugin-frottage/commit/e1348d723b04e95c0f0b39521be4597eeaa0770a) Thanks [@bromso](https://github.com/bromso)! - With Light and Dark ticked, each size is captured a second time with the site switched into its other theme for a moment (its own `.dark` class or dark attribute, found from its theme blocks or its `dark:` rules), and the page is put back exactly as it was. The pair is stored beside its twin as `pairOf`; the import leaves it out until pairing lands.
+
+### Patch Changes
+
+- Updated dependencies [[`e1348d7`](https://github.com/bromso/figma-plugin-frottage/commit/e1348d723b04e95c0f0b39521be4597eeaa0770a), [`6ff2968`](https://github.com/bromso/figma-plugin-frottage/commit/6ff29680a50adb28a677048bdb1259317520cd8d), [`802658d`](https://github.com/bromso/figma-plugin-frottage/commit/802658d1f254be0fa40f329c91b56f19f953099d)]:
+  - @repo/capture-schema@0.16.0
+  - @repo/capture-dom@0.16.0
+  - @repo/ui@2.11.0
+  - @repo/component-probe@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes
