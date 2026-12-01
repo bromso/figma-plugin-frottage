@@ -53,6 +53,10 @@ export type ComponentSetOptions = {
   host: () => string;
   /** Sets this import made already, as a theme's earlier version: never added to. */
   made: Set<string>;
+  /** The section's name, when not `<rootName> components`. */
+  sectionName?: string;
+  /** Icons kept in another set of the import (the File structure's Icons page), by key. */
+  moreIcons?: () => string[];
 };
 
 /** A variant set, or a plain component with properties: what is made once its mains are in. */
@@ -455,7 +459,8 @@ export function createComponentSet(
 
   /** Every icon definition of the import, which a swap offers first. */
   function preferredIcons(): InstanceSwapPreferredValue[] {
-    return order.flatMap((key) => {
+    const keys = [...new Set([...order, ...(options.moreIcons?.() ?? [])])];
+    return keys.flatMap((key) => {
       const icon = key.startsWith("icon:") ? lookup(key) : undefined;
       return icon ? [{ type: "COMPONENT" as const, key: icon.key }] : [];
     });
@@ -802,7 +807,7 @@ export function createComponentSet(
     adopt(key: string, node: ComponentNode, def: Definition) {
       if (!section) {
         section = api.createSection();
-        section.name = `${rootName} components`;
+        section.name = options.sectionName ?? `${rootName} components`;
         // A section takes the viewer's theme, and page components are mostly dark text on light.
         section.fills = [{ type: "SOLID", color: { r: 0.9, g: 0.9, b: 0.9 } }];
         if (section.parent !== page) page.appendChild(section);

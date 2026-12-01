@@ -2031,7 +2031,11 @@ describe("a device set", () => {
     expect(mains(ops)).toHaveLength(1);
     expect(ops[0]).toBe(mains(ops)[0] as PlanOp);
     expect(port.begins.map((b) => b.components)).toEqual([
-      { keys: ["component:Button"], device: { mode: "Laptop", breakpoint: expect.any(String) } },
+      {
+        keys: ["component:Button"],
+        device: { mode: "Laptop", breakpoint: expect.any(String) },
+        icons: [],
+      },
       undefined,
     ]);
   });
@@ -2053,6 +2057,8 @@ describe("a device set", () => {
     expect(last.versions.map((v) => v.label)).toEqual(["Tablet portrait", "Phone portrait"]);
     const carried = port.begins.map((b) => b.components?.keys);
     expect(carried).toEqual([["component:Button"], ["component:Button"], undefined]);
+    // Which shared mains are icons goes with them: a Button isn't one.
+    expect(port.begins[0]?.components?.icons).toEqual([]);
     // The Tablet's ops start with the Button main again, and its frame holds instances of it.
     const tablet = port.batches.slice(1).flat();
     expect(tablet[0]).toMatchObject({ op: "frame", component: { key: "component:Button" } });
@@ -2235,6 +2241,13 @@ describe("a device set", () => {
     }));
     expect(port.begins.map((b) => b.version?.label)).toEqual(["Laptop", "Phone portrait"]);
     expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
+  });
+
+  test("a lone capture of one device names its device's page for the File structure", async () => {
+    const file = deviceSetFile({ devices: [{ name: "Laptop", width: 1512, height: 982 }] });
+    const { port } = await runDevices([file]);
+    expect(port.begins).toHaveLength(1);
+    expect(port.begins[0]?.filePage).toBe("Laptop");
   });
 
   test("an unknown placement from the review is File structure; the other two stay", async () => {

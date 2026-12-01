@@ -57,4 +57,12 @@ describe("file pages", () => {
     expect(created).toHaveLength(0);
     expect(names()).toEqual(["Laptop", "💻 Laptop"]);
   });
+
+  test("an element page comes after its divider and label", async () => {
+    const { api, names } = await file(["Page 1"]);
+    const created: PageNode[] = [];
+    await ensurePage(api, "🧩 Components", created);
+    await ensurePage(api, "⚛️ Icons", created);
+    expect(names()).toEqual(["Page 1", "---", "ELEMENTS", "🧩 Components", "⚛️ Icons"]);
+  });
 });

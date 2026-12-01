@@ -14,6 +14,7 @@ export {
   mergeDevices,
 } from "./devices";
 export { matchFont } from "./fonts";
+export { iconKeys } from "./icons";
 export { COLLECTION_NAMES, COLLECTION_ORDER, layerCollections, paletteName } from "./layering";
 export { inferChildLayout, inferLayout } from "./layout";
 export { batchOps, type MissingFont, mapCapture, mapCaptureParts, missingFonts } from "./map";

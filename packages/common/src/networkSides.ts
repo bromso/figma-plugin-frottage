@@ -49,7 +49,12 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
      * A device set's shared definitions, by key, which this frame's ops bring first: made once,
      * below the frames, on the widest frame's modes.
      */
-    components?: { keys: string[]; device: { mode: string; breakpoint: string | null } };
+    components?: {
+      keys: string[];
+      device: { mode: string; breakpoint: string | null };
+      /** The shared mains that are icons. */
+      icons?: string[];
+    };
     /**
      * This frame is the set's responsive one: its ops name the Breakpoint mode each is built in,
      * and at `importEnd` it is compared with the page's top layers in each mode.
@@ -57,6 +62,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     responsive?: { checks: ResponsiveCheck[] };
     /** In a site, the page this frame is of; a new page opens a section of its own. */
     page?: { index: number; name: string };
+    /** A lone capture's device, whose page the File structure puts it on. */
+    filePage?: string;
   }): void;
   importTokens(tokens: PlanTokens, options: ImportOptions): void;
   importModes(tokens: PlanVersionTokens, options: ImportOptions): { droppedVersions: number[] };

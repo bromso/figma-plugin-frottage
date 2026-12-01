@@ -1518,6 +1518,8 @@ describe("a device set", () => {
     more?: (index: number) => PlanOp[];
     /** Shared mains every device brings, by key, made once on the widest frame's modes. */
     shared?: string[];
+    /** Which of the shared mains are icons. */
+    sharedIcons?: string[];
   };
   async function importDevices(f: ReturnType<typeof fakeFigma>, run_: Run = {}) {
     const plan = run_.plan ?? layers;
@@ -1537,7 +1539,13 @@ describe("a device set", () => {
         device: { mode: d.device, breakpoint: d.breakpoint },
         ...(onPage ? { page: onPage } : {}),
         ...(run_.shared
-          ? { components: { keys: run_.shared, device: { mode: "Desktop", breakpoint: "lg" } } }
+          ? {
+              components: {
+                keys: run_.shared,
+                device: { mode: "Desktop", breakpoint: "lg" },
+                ...(run_.sharedIcons ? { icons: run_.sharedIcons } : {}),
+              },
+            }
           : {}),
       });
       await a.importTokens(
@@ -1743,7 +1751,7 @@ describe("a device set", () => {
       expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1", "PROTOTYPE", "💻 Laptop"]);
     });
 
-    test("when the first frame fails, the shared mains still go below what its page held", async () => {
+    test("when the first frame fails, the shared mains still reach the Components page", async () => {
       const f = fakeFigma();
       const { p, mine } = await existing(f, "💻 Laptop");
       const key = "component:Tile";
@@ -1760,9 +1768,197 @@ describe("a device set", () => {
         shared: [key],
         more: () => [main],
       });
-      const others = (p.children as FakeNode[]).filter((n) => n !== mine);
-      expect(others.length).toBeGreaterThan(0);
-      for (const n of others) expect(n.y).toBeGreaterThanOrEqual(700);
+      // Laptop's frame failed: its page keeps only what it held.
+      expect(p.children).toEqual([mine]);
+      const onComponents = (pageNamed(f, "🧩 Components")?.children ?? []) as FakeNode[];
+      expect(onComponents.map((n) => n.name)).toEqual([`${TITLE} components`]);
+      expect(onComponents[0]?.children.map((n: FakeNode) => n.name)).toEqual(["Tile"]);
+    });
+
+    const TILE = "component:Tile";
+    const ICON = "component:Icon/arrow";
+    const mainOp = (key: string, name: string) =>
+      frame(`${key}/n`, null, { name, w: 80, h: 80, component: { key, name } });
+    const useOf = (key: string, id: string): PlanOp =>
+      ({
+        op: "instance",
+        id,
+        parent: "a",
+        name: id,
+        x: 0,
+        y: 0,
+        w: 80,
+        h: 80,
+        key,
+        resize: false,
+        overrides: [],
+      }) as unknown as PlanOp;
+    const withMains = (keys: string[], icons: string[], devices = [laptop, phone]) => ({
+      placement: "file-structure" as const,
+      devices,
+      shared: keys,
+      sharedIcons: icons,
+      more: () => [
+        ...keys.map((k) => mainOp(k, k === ICON ? "Arrow" : "Tile")),
+        ...keys.map((k, n) => useOf(k, `use${n}`)),
+      ],
+    });
+    const sectionsOn = (f: ReturnType<typeof fakeFigma>, name: string) =>
+      ((pageNamed(f, name)?.children ?? []) as FakeNode[]).filter((n) => n.type === "SECTION");
+
+    test("shared mains go on the Components page and icons on the Icons page", async () => {
+      const f = fakeFigma();
+      await importDevices(f, withMains([TILE, ICON], [ICON]));
+      expect(f.pages.map((p: FakeNode) => p.name)).toEqual([
+        "Page 1",
+        "PROTOTYPE",
+        "💻 Laptop",
+        "📱 Phone Portrait",
+        "---",
+        "ELEMENTS",
+        "🧩 Components",
+        "⚛️ Icons",
+      ]);
+      const [mains] = sectionsOn(f, "🧩 Components");
+      const [icons] = sectionsOn(f, "⚛️ Icons");
+      expect(mains?.name).toBe(`${TITLE} components`);
+      expect(icons?.name).toBe(`${TITLE} icons`);
+      expect(mains?.children.map((n: FakeNode) => n.name)).toEqual(["Tile"]);
+      expect(icons?.children.map((n: FakeNode) => n.name)).toEqual(["Arrow"]);
+      // The frames' instances use them, on every device page.
+      const laptopFrame = sectionsOn(f, "💻 Laptop")[0]?.children[0] as FakeNode;
+      const used = (laptopFrame.children as FakeNode[]).filter((n) => n.type === "INSTANCE");
+      expect(used.map((n) => (n.main as FakeNode).name).sort()).toEqual(["Arrow", "Tile"]);
+      expect(sectionsOn(f, "💻 Laptop")).toHaveLength(1);
+    });
+
+    test("a swap property still offers the import's icons, though they sit on the Icons page", async () => {
+      const f = fakeFigma();
+      const BTN = "component:Btn";
+      const A = "icon:a";
+      const btn = frame(`${BTN}/n`, null, {
+        name: "Btn",
+        w: 80,
+        h: 30,
+        childCount: 1,
+        component: {
+          key: BTN,
+          name: "Btn",
+          properties: [{ type: "INSTANCE_SWAP", name: "Icon", path: [0], default: A }],
+        },
+      });
+      const inner = { ...(useOf(A, "btn-i") as object), parent: `${BTN}/n` } as PlanOp;
+      await importDevices(f, {
+        placement: "file-structure",
+        devices: [laptop, phone],
+        shared: [A, BTN],
+        sharedIcons: [A],
+        more: () => [mainOp(A, "Plus"), btn, inner, useOf(BTN, "use0")],
+      });
+      const [mains] = sectionsOn(f, "🧩 Components");
+      const main = ((mains?.children ?? []) as FakeNode[]).find(
+        (n) => n.name === "Btn"
+      ) as FakeNode;
+      const defs = Object.values(main.componentPropertyDefinitions ?? {}) as {
+        type: string;
+        preferredValues?: { key: string }[];
+      }[];
+      const swap = defs.find((d) => d.type === "INSTANCE_SWAP");
+      expect(swap?.preferredValues?.map((v) => v.key)).toEqual([f.frame("Plus").key]);
+    });
+
+    test("with only icons there is no Components page", async () => {
+      const f = fakeFigma();
+      await importDevices(f, withMains([ICON], [ICON]));
+      expect(pageNamed(f, "🧩 Components")).toBeUndefined();
+      expect(sectionsOn(f, "⚛️ Icons")).toHaveLength(1);
+    });
+
+    test("on a Components page with the user's own, the section goes below; theirs stay", async () => {
+      const f = fakeFigma();
+      const { p, mine } = await existing(f, "Components");
+      await importDevices(f, withMains([TILE], []));
+      const boxes = (p.children as FakeNode[]).filter((n) => n.type === "SECTION");
+      expect(boxes).toHaveLength(1);
+      expect(boxes[0]?.y).toBeGreaterThanOrEqual(700);
+      expect(mine.parent).toBe(p);
+      expect(f.pages.filter((x: FakeNode) => /components/i.test(x.name))).toHaveLength(1);
+    });
+
+    test("a cancel takes back the Components and Icons pages it made", async () => {
+      const f = fakeFigma();
+      await importDevices(f, { ...withMains([TILE, ICON], [ICON]), cancelAt: 1 });
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a second import adds its section below the first on the one Components page", async () => {
+      const f = fakeFigma();
+      await importDevices(f, withMains([TILE], []));
+      await importDevices(f, withMains([TILE], []));
+      // Each import adds its own section, the second below the first, on the one page.
+      const [first, second] = sectionsOn(f, "🧩 Components");
+      expect(sectionsOn(f, "🧩 Components")).toHaveLength(2);
+      expect(second?.y).toBeGreaterThan((first?.y ?? 0) + (first?.height ?? 0));
+      expect(f.pages.filter((x: FakeNode) => x.name === "🧩 Components")).toHaveLength(1);
+    });
+
+    /** A lone import of one frame, with `filePage` when given. */
+    const lone = async (f: ReturnType<typeof fakeFigma>, filePage?: string, cancel = false) => {
+      const a = createApplier(f.figma);
+      await a.begin({ ...meta, name: TITLE, ...(filePage ? { filePage } : {}) });
+      await a.applyBatch([frame("a", null, { w: 300, h: 400, fills })]);
+      if (cancel) {
+        await a.cancel();
+        for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+        return null;
+      }
+      return a.end();
+    };
+
+    test("a lone capture goes on its device's page, a second one below it", async () => {
+      const f = fakeFigma();
+      const r = await lone(f, "Laptop");
+      const p = pageNamed(f, "💻 Laptop");
+      expect(f.page.children).toHaveLength(0);
+      expect(f.node(r?.rootId as string).parent).toBe(p);
+      expect(f.node(r?.rootId as string).y).toBe(0);
+      const second = await lone(f, "Laptop");
+      expect(f.node(second?.rootId as string).y).toBe(400 + 200);
+      expect(f.figma.currentPage as unknown).toBe(f.page);
+    });
+
+    test("a cancelled lone capture takes back the pages it made", async () => {
+      const f = fakeFigma();
+      await lone(f, "Laptop", true);
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a cancel while a lone capture's page is loading takes that page back", async () => {
+      const f = fakeFigma();
+      let release: (() => void) | undefined;
+      f.hold("page.loadAsync", (done) => {
+        release = done;
+      });
+      const a = createApplier(f.figma);
+      const begun = a.begin({ ...meta, name: TITLE, filePage: "Laptop" });
+      for (let i = 0; i < 50 && !release; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(release).toBeDefined();
+      await a.cancel();
+      f.hold("page.loadAsync", null);
+      release?.();
+      await begun.catch(() => {});
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a lone capture of a device with no page, or with none named, stays on the open page", async () => {
+      for (const filePage of ["Kiosk", undefined]) {
+        const f = fakeFigma();
+        const r = await lone(f, filePage);
+        expect(f.node(r?.rootId as string).parent).toBe(f.page);
+        expect(f.pages).toHaveLength(1);
+      }
     });
 
     test("a frame whose kind has no page of its own stays on the page that was open", async () => {
