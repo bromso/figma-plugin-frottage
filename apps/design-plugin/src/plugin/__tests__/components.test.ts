@@ -1578,7 +1578,7 @@ test("a property Figma refuses is left off, said once for the set", async () => 
   expect((root.children[2] as FakeNode).children[0].main).toBe(f.frame("Minus"));
 });
 
-test("re-import adds the missing variants to Frottage's set only (Review Focus 4)", async () => {
+test("re-import adds the missing variants to Tracer's set only (Review Focus 4)", async () => {
   const f = fakeFigma();
   await importButtons(buttonPage(BUTTONS.slice(0, 2)), f);
   const [own] = buttonSets(f) as [FakeNode];

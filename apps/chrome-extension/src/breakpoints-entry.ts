@@ -4,11 +4,11 @@
 // completion value for `executeScript` to return.
 import { probePage } from "./probe";
 
-const win = window as Window & { __frottageBreakpoints?: unknown };
+const win = window as Window & { __tracerBreakpoints?: unknown };
 try {
-  win.__frottageBreakpoints = probePage(document, document.documentElement, (v) =>
+  win.__tracerBreakpoints = probePage(document, document.documentElement, (v) =>
     CSS.supports("color", v)
   );
 } catch {
-  win.__frottageBreakpoints = undefined;
+  win.__tracerBreakpoints = undefined;
 }

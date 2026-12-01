@@ -67,26 +67,26 @@ describe("captureFilename", () => {
   const day = new Date(2026, 9, 31, 12);
   test("uses hostname and local date", () => {
     expect(captureFilename("https://www.example.com/a?b", day)).toBe(
-      "www.example.com-2026-10-31.frottage"
+      "www.example.com-2026-10-31.tracer"
     );
   });
   test("always the hostname, port or not", () => {
     expect(captureFilename("https://staging.example.com:8443/", day)).toBe(
-      "staging.example.com-2026-10-31.frottage"
+      "staging.example.com-2026-10-31.tracer"
     );
-    expect(captureFilename("http://127.0.0.1:3000/", day)).toBe("127.0.0.1-2026-10-31.frottage");
-    expect(captureFilename("http://localhost:8080/", day)).toBe("localhost-2026-10-31.frottage");
-    expect(captureFilename("http://[::1]:8080/", day)).toBe("ipv6--1-2026-10-31.frottage");
+    expect(captureFilename("http://127.0.0.1:3000/", day)).toBe("127.0.0.1-2026-10-31.tracer");
+    expect(captureFilename("http://localhost:8080/", day)).toBe("localhost-2026-10-31.tracer");
+    expect(captureFilename("http://[::1]:8080/", day)).toBe("ipv6--1-2026-10-31.tracer");
   });
   test("page for an empty hostname (file:)", () => {
-    expect(captureFilename("file:///a/landing.html", day)).toBe("page-2026-10-31.frottage");
+    expect(captureFilename("file:///a/landing.html", day)).toBe("page-2026-10-31.tracer");
   });
   test("page for unparsable URLs", () => {
-    expect(captureFilename("not a url", day)).toBe("page-2026-10-31.frottage");
+    expect(captureFilename("not a url", day)).toBe("page-2026-10-31.tracer");
   });
   test("sanitises unsafe characters", () => {
     expect(captureFilename("https://xn--bcher-kva.example/", day)).toBe(
-      "xn--bcher-kva.example-2026-10-31.frottage"
+      "xn--bcher-kva.example-2026-10-31.tracer"
     );
     expect(captureFilename("https://a_b%2F..c.test/", day)).not.toMatch(/[/\\%]/);
   });
@@ -185,10 +185,10 @@ describe("captureFilename with a version", () => {
   const day = new Date(2026, 9, 31, 12);
   test("adds the label to the name", () => {
     expect(captureFilename("https://example.com/", day, "Dark")).toBe(
-      "example.com-2026-10-31-Dark.frottage"
+      "example.com-2026-10-31-Dark.tracer"
     );
     expect(captureFilename("https://example.com/", day, "Svenska")).toBe(
-      "example.com-2026-10-31-Svenska.frottage"
+      "example.com-2026-10-31-Svenska.tracer"
     );
   });
   test("a filename stays safe with / and .. in a label", () => {
@@ -197,14 +197,14 @@ describe("captureFilename with a version", () => {
     expect([...name].some((c) => (c.codePointAt(0) ?? 0) < 0x20)).toBe(false);
     expect(name).not.toContain("..");
     expect(name.startsWith("example.com-2026-10-31-")).toBe(true);
-    expect(name.endsWith(".frottage")).toBe(true);
+    expect(name.endsWith(".tracer")).toBe(true);
   });
   test("a label with nothing usable leaves the name as it was", () => {
     expect(captureFilename("https://example.com/", day, "///")).toBe(
-      "example.com-2026-10-31.frottage"
+      "example.com-2026-10-31.tracer"
     );
     expect(captureFilename("https://example.com/", day, "...")).toBe(
-      "example.com-2026-10-31.frottage"
+      "example.com-2026-10-31.tracer"
     );
   });
 });
@@ -258,10 +258,10 @@ describe("pageVersion", () => {
   test("the filename has no width, and carries a typed label", () => {
     const day = new Date(2026, 10, 1);
     expect(captureFilename("https://www.volvogroup.com/", day)).toBe(
-      "www.volvogroup.com-2026-11-01.frottage"
+      "www.volvogroup.com-2026-11-01.tracer"
     );
     expect(captureFilename("https://www.volvogroup.com/", day, "Dark")).toBe(
-      "www.volvogroup.com-2026-11-01-Dark.frottage"
+      "www.volvogroup.com-2026-11-01-Dark.tracer"
     );
   });
 
@@ -429,7 +429,7 @@ describe("viewportAdvice", () => {
       { label: "1440", width: 1440 },
       { label: "834", width: 834 },
     ],
-    filename: "www.volvogroup.com-2026-11-01.frottage" as string | undefined,
+    filename: "www.volvogroup.com-2026-11-01.tracer" as string | undefined,
     request: { widths: [1440, 834], collapseWrappers: false, versionLabel: "" },
     mismatched: [],
     skipped: [] as number[],
@@ -441,7 +441,7 @@ describe("viewportAdvice", () => {
   test("lists what was saved", () => {
     const a = viewportAdvice(base);
     expect(a.saved).toEqual(["1440", "834"]);
-    expect(a.summary).toBe("Saved www.volvogroup.com-2026-11-01.frottage with 1440 and 834.");
+    expect(a.summary).toBe("Saved www.volvogroup.com-2026-11-01.tracer with 1440 and 834.");
     expect(a.stopped).toBeNull();
     expect(a.mismatches).toEqual([]);
   });
@@ -489,10 +489,10 @@ describe("viewportAdvice", () => {
       { label: "390", width: 390 },
     ];
     expect(viewportAdvice({ ...base, saved: three }).summary).toBe(
-      "Saved www.volvogroup.com-2026-11-01.frottage with 1512, 834 and 390."
+      "Saved www.volvogroup.com-2026-11-01.tracer with 1512, 834 and 390."
     );
     expect(viewportAdvice({ ...base, saved: three.slice(0, 1) }).summary).toBe(
-      "Saved www.volvogroup.com-2026-11-01.frottage with 1512."
+      "Saved www.volvogroup.com-2026-11-01.tracer with 1512."
     );
   });
 
@@ -504,7 +504,7 @@ describe("viewportAdvice", () => {
       ...base,
       stopped: "The page changed address, so the run stopped.",
     });
-    expect(partial.summary).toStartWith("Saved www.volvogroup.com-2026-11-01.frottage");
+    expect(partial.summary).toStartWith("Saved www.volvogroup.com-2026-11-01.tracer");
     expect(partial.stopped).toBe("The page changed address, so the run stopped.");
   });
 });
@@ -587,7 +587,7 @@ describe("a label in a filename", () => {
     ["a right-to-left override", "\u202eDark"],
     ["a byte order mark", "\ufeffDark"],
   ])("%s goes", (_, label) => {
-    expect(part(label)).toBe("-Dark.frottage");
+    expect(part(label)).toBe("-Dark.tracer");
   });
 
   test.each([
@@ -596,7 +596,7 @@ describe("a label in a filename", () => {
     ["a C1 control", "Dark\u0085mode"],
     ["a tilde", "Dark~mode"],
   ])("%s separates words", (_, label) => {
-    expect(part(label)).toBe("-Dark-mode.frottage");
+    expect(part(label)).toBe("-Dark-mode.tracer");
   });
 });
 

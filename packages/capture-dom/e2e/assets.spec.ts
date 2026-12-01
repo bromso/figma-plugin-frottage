@@ -10,7 +10,7 @@ import { mapCapture } from "@repo/figma-mapper";
 // The page bundle is built the same way as in walk.spec.ts and carries no Zod.
 let bundle = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-assets-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-assets-"));
   const out = join(dir, "bundle.js");
   execFileSync(
     "bun",
@@ -28,7 +28,7 @@ test.beforeAll(() => {
 });
 
 type Hook = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
     collectAssets: (
       capture: Capture,
@@ -50,7 +50,7 @@ async function runAssets(page: Page, file: string, setup?: () => void): Promise<
   if (setup) await page.evaluate(setup);
   await page.addScriptTag({ content: bundle });
   const json = await page.evaluate(async () => {
-    const h = (globalThis as unknown as Hook).__frottageCapture;
+    const h = (globalThis as unknown as Hook).__tracerCapture;
     const capture = h.captureDocument(document, {
       now: () => "2026-01-01T00:00:00.000Z",
       toolVersion: "test",
@@ -299,7 +299,7 @@ test("no query, fragment or userinfo reaches the capture or the plan, and fetche
   await page.goto("/secrets.html");
   await page.addScriptTag({ content: bundle });
   const out = await page.evaluate(async () => {
-    const h = (globalThis as unknown as Hook).__frottageCapture;
+    const h = (globalThis as unknown as Hook).__tracerCapture;
     const capture = h.captureDocument(document, { now: () => "x", toolVersion: "test" });
     const walked = JSON.stringify(capture);
     const fetched: string[] = [];

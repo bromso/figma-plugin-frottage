@@ -8,7 +8,7 @@ import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
 
 let walk = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-dark-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-dark-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -26,7 +26,7 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
     darkContext: (doc: Document) => unknown;
     inOtherTheme: (
@@ -43,7 +43,7 @@ async function pair(page: Page, path: string, setup?: string) {
   if (setup && setup !== "fail") await page.evaluate(setup);
   await page.addScriptTag({ content: walk });
   return page.evaluate(async (fail) => {
-    const hooks = (globalThis as unknown as Hooks).__frottageCapture;
+    const hooks = (globalThis as unknown as Hooks).__tracerCapture;
     const env = { now: () => "2026-01-01T00:00:00.000Z", toolVersion: "test" };
     const html = () => document.documentElement.outerHTML.split(">")[0];
     const before = html();

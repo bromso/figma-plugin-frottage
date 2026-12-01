@@ -367,7 +367,7 @@ describe("collection", () => {
   test.each([["file:///a/b.html"], ["not a url"], ["about:blank"]])(
     "a page with no hostname (%s) still has a collection",
     (url) => {
-      expect(plan([], {}, DEFAULT_IMPORT_OPTIONS, url).tokens.collection).toBe("Frottage");
+      expect(plan([], {}, DEFAULT_IMPORT_OPTIONS, url).tokens.collection).toBe("Tracer");
     }
   );
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Shadow DOM</title>
 <style>
-body { margin: 0; font: 14px/1.4 "Frottage Novum", Helvetica; color: #111; }
+body { margin: 0; font: 14px/1.4 "Tracer Novum", Helvetica; color: #111; }
 x-theme, x-link, x-icon, x-card, x-login, x-slotbox, x-plain { display: block; }
 .hdr { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: #f4f4f4; }
 .icons { display: flex; gap: 8px; padding: 12px; }
@@ -14,7 +14,7 @@ h1 { margin: 12px; font-size: 24px; }
 <script>
   // Test-only hook: a closed shadow root is unreachable from the page, so the fixture
   // exposes each one here. The e2e env passes it to the walker as getShadowRoot.
-  window.__frottageClosedRoots = new WeakMap();
+  window.__tracerClosedRoots = new WeakMap();
 
   class XTheme extends HTMLElement {
     connectedCallback() {
@@ -29,16 +29,16 @@ h1 { margin: 12px; font-size: 24px; }
       if (this.shadowRoot) return;
       const n = this.getAttribute("data-n");
       this.attachShadow({ mode: "open" }).innerHTML =
-        '<style>a { display: inline-block; padding: 4px 8px; color: #06c; font-family: "Frottage Novum", Helvetica; text-decoration: none; }</style>' +
+        '<style>a { display: inline-block; padding: 4px 8px; color: #06c; font-family: "Tracer Novum", Helvetica; text-decoration: none; }</style>' +
         `<a href="/link/${n}">Link ${n} <slot name="badge"></slot></a>`;
     }
   }
 
   class XIcon extends HTMLElement {
     connectedCallback() {
-      if (window.__frottageClosedRoots.has(this)) return;
+      if (window.__tracerClosedRoots.has(this)) return;
       const root = this.attachShadow({ mode: "closed" });
-      window.__frottageClosedRoots.set(this, root);
+      window.__tracerClosedRoots.set(this, root);
       root.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#06c"></circle></svg>';
     }
@@ -69,10 +69,10 @@ h1 { margin: 12px; font-size: 24px; }
   // <a href><slot></slot></a>: the common wrapper-link component. "closed" attaches a closed root.
   class XSlotbox extends HTMLElement {
     connectedCallback() {
-      if (this.shadowRoot || window.__frottageClosedRoots.has(this)) return;
+      if (this.shadowRoot || window.__tracerClosedRoots.has(this)) return;
       const closed = this.hasAttribute("closed");
       const root = this.attachShadow({ mode: closed ? "closed" : "open" });
-      if (closed) window.__frottageClosedRoots.set(this, root);
+      if (closed) window.__tracerClosedRoots.set(this, root);
       root.innerHTML = `<a href="/${this.getAttribute("data-to")}"><slot></slot></a>`;
     }
   }
@@ -80,10 +80,10 @@ h1 { margin: 12px; font-size: 24px; }
   // Text that lives in the shadow root; any link around it is a light anchor around the host.
   class XPlain extends HTMLElement {
     connectedCallback() {
-      if (this.shadowRoot || window.__frottageClosedRoots.has(this)) return;
+      if (this.shadowRoot || window.__tracerClosedRoots.has(this)) return;
       const closed = this.hasAttribute("closed");
       const root = this.attachShadow({ mode: closed ? "closed" : "open" });
-      if (closed) window.__frottageClosedRoots.set(this, root);
+      if (closed) window.__tracerClosedRoots.set(this, root);
       root.innerHTML = `<span>${this.getAttribute("data-text")}</span>`;
     }
   }

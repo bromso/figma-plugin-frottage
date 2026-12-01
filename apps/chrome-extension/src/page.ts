@@ -164,7 +164,7 @@ function sanitiseLabel(label: string): string {
 }
 
 /**
- * `<hostname>-<YYYY-MM-DD>.frottage`, with `-<label>` before the extension for a labelled run;
+ * `<hostname>-<YYYY-MM-DD>.tracer`, with `-<label>` before the extension for a labelled run;
  * `page` when there is no hostname (file: URLs).
  */
 export function captureFilename(url: string, date: Date, label?: string): string {
@@ -179,7 +179,7 @@ export function captureFilename(url: string, date: Date, label?: string): string
   const pad = (n: number) => String(n).padStart(2, "0");
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const part = label ? sanitiseLabel(label) : "";
-  return `${host || "page"}-${day}${part ? `-${part}` : ""}.frottage`;
+  return `${host || "page"}-${day}${part ? `-${part}` : ""}.tracer`;
 }
 
 const RESTRICTED_MESSAGE = "This page can't be captured.";
@@ -187,7 +187,7 @@ const RESTRICTED_MESSAGE = "This page can't be captured.";
 /** Plain wording for the raw errors `executeScript` and the worker produce. */
 export function friendlyError(raw: string): string {
   if (/file:\/\//i.test(raw) || /allow access to file urls/i.test(raw)) {
-    return 'To capture a local file, turn on "Allow access to file URLs" for Frottage on chrome://extensions.';
+    return 'To capture a local file, turn on "Allow access to file URLs" for Tracer on chrome://extensions.';
   }
   if (
     /cannot access|cannot be scripted|error page|must request permission|extensions gallery|no tab with id|tab was closed/i.test(

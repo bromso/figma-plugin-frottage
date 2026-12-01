@@ -52,7 +52,7 @@ function themeLines({ report, theme }: Pick<VersionResult, "report" | "theme">, 
   }
   if (theme.legacyCollections) {
     lines.push(
-      "This file has collections from an earlier Frottage version. They were left as they are."
+      "This file has collections from an earlier Tracer version. They were left as they are."
     );
   }
   return lines;
@@ -417,7 +417,7 @@ function Review({
   );
 }
 
-/** The one screen: choose a .frottage file, watch it import, read the report. */
+/** The one screen: choose a .tracer file, watch it import, read the report. */
 function App({ port }: { port?: ImportPort }) {
   const [state, setState] = useState<ImportState>({ step: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -488,13 +488,13 @@ function App({ port }: { port?: ImportPort }) {
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto bg-background p-2 text-foreground">
-      <SectionTitle>Import a Frottage capture</SectionTitle>
+      <SectionTitle>Import a Tracer capture</SectionTitle>
 
       <input
         ref={input}
         type="file"
         hidden
-        aria-label="Choose .frottage files"
+        aria-label="Choose .tracer files"
         multiple
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -524,7 +524,7 @@ function App({ port }: { port?: ImportPort }) {
               : "border-figma-border bg-figma-bg-secondary"
           }`}
         >
-          <p className="text-figma-text-secondary">Drop one or more .frottage files here, or</p>
+          <p className="text-figma-text-secondary">Drop one or more .tracer files here, or</p>
           <Button onClick={() => input.current?.click()}>Choose files…</Button>
           <Button
             variant="secondary"

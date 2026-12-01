@@ -338,7 +338,7 @@ describe("createLayerSet", () => {
     expect((await settle(g)).counts().legacyCollections).toBe(false);
   });
 
-  test("a user's collection called Palette leads to Palette (Frottage)", async () => {
+  test("a user's collection called Palette leads to Palette (Tracer)", async () => {
     const f = fakeFigma();
     const users = f.tokens.seedCollection("Palette");
     const theirs = f.tokens.seedVariable("white", users, { r: 0.5, g: 0.5, b: 0.5, a: 1 });
@@ -347,13 +347,13 @@ describe("createLayerSet", () => {
     expect(users.name).toBe("Palette");
     expect(theirs.valuesByMode).toEqual(held);
     expect(f.tokens.writes.filter((w) => w.startsWith("Palette:"))).toEqual([]);
-    const own = collectionNamed(f, "Palette (Frottage)");
+    const own = collectionNamed(f, "Palette (Tracer)");
     expect(own.getSharedPluginData("frottage", "collection")).toBe("example.com#layer:palette");
-    expect(variableIn(f, "Palette (Frottage)", "white")).toBeDefined();
+    expect(variableIn(f, "Palette (Tracer)", "white")).toBeDefined();
     // Found again by its tag, not by name.
     const again = await settle(f);
     expect(again.counts().variablesCreated).toBe(0);
-    expect(collectionNamed(f, "Palette (Frottage) (2)")).toBeUndefined();
+    expect(collectionNamed(f, "Palette (Tracer) (2)")).toBeUndefined();
   });
 
   test("another host's Palette leads to Palette (other.com), then (2)", async () => {

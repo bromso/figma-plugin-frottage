@@ -137,27 +137,27 @@ async function startCapture(
         pairPass: boolean
       ) => {
         const win = window as unknown as {
-          __frottageRunId?: string;
-          __frottageCollapse?: boolean;
-          __frottageImageAccess?: boolean;
-          __frottageVersionLabel?: string;
-          __frottageDevice?: RunWidth["device"];
-          __frottageBreakpoint?: string;
-          __frottageThemes?: { light: boolean; dark: boolean };
-          __frottageLanguage?: PageLanguage;
-          __frottageSite?: SiteRecord;
-          __frottagePair?: boolean;
+          __tracerRunId?: string;
+          __tracerCollapse?: boolean;
+          __tracerImageAccess?: boolean;
+          __tracerVersionLabel?: string;
+          __tracerDevice?: RunWidth["device"];
+          __tracerBreakpoint?: string;
+          __tracerThemes?: { light: boolean; dark: boolean };
+          __tracerLanguage?: PageLanguage;
+          __tracerSite?: SiteRecord;
+          __tracerPair?: boolean;
         };
-        win.__frottageRunId = id;
-        win.__frottageCollapse = collapse;
-        win.__frottageImageAccess = imageAccess;
-        win.__frottageVersionLabel = label;
-        win.__frottageDevice = device ?? undefined;
-        win.__frottageBreakpoint = breakpoint ?? undefined;
-        win.__frottageThemes = themes ?? undefined;
-        win.__frottageLanguage = language ?? undefined;
-        win.__frottageSite = site ?? undefined;
-        win.__frottagePair = pairPass;
+        win.__tracerRunId = id;
+        win.__tracerCollapse = collapse;
+        win.__tracerImageAccess = imageAccess;
+        win.__tracerVersionLabel = label;
+        win.__tracerDevice = device ?? undefined;
+        win.__tracerBreakpoint = breakpoint ?? undefined;
+        win.__tracerThemes = themes ?? undefined;
+        win.__tracerLanguage = language ?? undefined;
+        win.__tracerSite = site ?? undefined;
+        win.__tracerPair = pairPass;
       },
       // `null`, not undefined: the arguments are sent as JSON.
       args: [
@@ -300,9 +300,9 @@ chrome.runtime.onMessage.addListener((message: SwMessage, _sender, sendResponse)
       const [frame] = await chrome.scripting.executeScript({
         target: { tabId: message.tabId },
         func: () => {
-          const win = window as unknown as { __frottageBreakpoints?: unknown };
-          const found = win.__frottageBreakpoints;
-          win.__frottageBreakpoints = undefined;
+          const win = window as unknown as { __tracerBreakpoints?: unknown };
+          const found = win.__tracerBreakpoints;
+          win.__tracerBreakpoints = undefined;
           return found;
         },
       });

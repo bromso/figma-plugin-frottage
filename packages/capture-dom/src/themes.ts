@@ -426,7 +426,7 @@ export async function inOtherTheme<T>(
       ? html.classList.contains(context.name)
       : before.get(context.name)?.toLowerCase() === context.value;
   const style = doc.createElement("style");
-  style.setAttribute("data-frottage-pass", "");
+  style.setAttribute("data-tracer-pass", "");
   style.textContent =
     "*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}";
   try {

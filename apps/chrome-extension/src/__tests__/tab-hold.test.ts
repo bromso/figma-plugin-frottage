@@ -302,9 +302,9 @@ describe("holdTab", () => {
     const url = holderPage();
     expect(url.startsWith("data:text/html")).toBe(true);
     const html = decodeURIComponent(url.slice(url.indexOf(",") + 1));
-    expect(html).toContain("<title>Frottage is capturing this page</title>");
+    expect(html).toContain("<title>Tracer is capturing this page</title>");
     expect(html).toContain("Leave the small window open. Your tab comes back here when it's done.");
-    expect(html).toContain("To stop, click the Frottage icon.");
+    expect(html).toContain("To stop, click the Tracer icon.");
     expect(html).toContain("prefers-color-scheme");
     expect(html).not.toContain("<script");
   });

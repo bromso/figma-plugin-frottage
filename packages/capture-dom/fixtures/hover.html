@@ -46,7 +46,7 @@ x-btn.secret { --token: s3cr3t-abc-123; }
 x-btn.secret:hover { background-color: var(--token); box-shadow: 0 0 0 var(--token) #000; }
 </style>
 <script>
-  window.__frottageClosedRoots = new WeakMap();
+  window.__tracerClosedRoots = new WeakMap();
   class XShadow extends HTMLElement {
     connectedCallback() {
       if (this.shadowRoot) return;
@@ -61,9 +61,9 @@ x-btn.secret:hover { background-color: var(--token); box-shadow: 0 0 0 var(--tok
   }
   class XClosed extends HTMLElement {
     connectedCallback() {
-      if (window.__frottageClosedRoots.has(this)) return;
+      if (window.__tracerClosedRoots.has(this)) return;
       const root = this.attachShadow({ mode: "closed" });
-      window.__frottageClosedRoots.set(this, root);
+      window.__tracerClosedRoots.set(this, root);
       root.innerHTML =
         '<style>:host(:hover) { opacity: 0.4; } span { display: block; } span:hover { color: #00ffff; }</style><span>Closed</span>';
     }

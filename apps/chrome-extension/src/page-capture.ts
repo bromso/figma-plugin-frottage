@@ -20,16 +20,16 @@ import { cleanLanguage, cleanSite, cleanThemes, pageVersion } from "./page";
 const HEARTBEAT_MS = 10_000;
 
 export type RunWindow = Window & {
-  __frottageRunId?: string;
-  __frottageCollapse?: boolean;
-  __frottageImageAccess?: boolean;
-  __frottageVersionLabel?: string;
-  __frottageDevice?: unknown;
-  __frottageBreakpoint?: unknown;
-  __frottageThemes?: unknown;
-  __frottageLanguage?: unknown;
-  __frottageSite?: unknown;
-  __frottagePair?: boolean;
+  __tracerRunId?: string;
+  __tracerCollapse?: boolean;
+  __tracerImageAccess?: boolean;
+  __tracerVersionLabel?: string;
+  __tracerDevice?: unknown;
+  __tracerBreakpoint?: unknown;
+  __tracerThemes?: unknown;
+  __tracerLanguage?: unknown;
+  __tracerSite?: unknown;
+  __tracerPair?: boolean;
 };
 
 export type PageDeps = {
@@ -57,29 +57,29 @@ export async function capturePage(win: RunWindow, doc: Document, deps: PageDeps)
 }
 
 async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void> {
-  const runId = win.__frottageRunId;
-  const collapseWrappers = win.__frottageCollapse === true;
-  const imageAccess = win.__frottageImageAccess === true;
+  const runId = win.__tracerRunId;
+  const collapseWrappers = win.__tracerCollapse === true;
+  const imageAccess = win.__tracerImageAccess === true;
   // Every capture is a viewport, labelled with its device or breakpoint (else its width) and the
   // typed label, if any.
-  const version = pageVersion(win.__frottageVersionLabel, win.innerWidth, {
-    device: win.__frottageDevice,
-    breakpoint: win.__frottageBreakpoint,
+  const version = pageVersion(win.__tracerVersionLabel, win.innerWidth, {
+    device: win.__tracerDevice,
+    breakpoint: win.__tracerBreakpoint,
   });
-  const themeChoice = cleanThemes(win.__frottageThemes);
-  win.__frottageThemes = undefined;
-  const language = cleanLanguage(win.__frottageLanguage);
-  win.__frottageLanguage = undefined;
-  const site = cleanSite(win.__frottageSite);
-  win.__frottageSite = undefined;
-  const pair = win.__frottagePair === true;
-  win.__frottagePair = undefined;
-  win.__frottageVersionLabel = undefined;
-  win.__frottageDevice = undefined;
-  win.__frottageBreakpoint = undefined;
-  win.__frottageImageAccess = undefined;
-  win.__frottageRunId = undefined;
-  win.__frottageCollapse = undefined;
+  const themeChoice = cleanThemes(win.__tracerThemes);
+  win.__tracerThemes = undefined;
+  const language = cleanLanguage(win.__tracerLanguage);
+  win.__tracerLanguage = undefined;
+  const site = cleanSite(win.__tracerSite);
+  win.__tracerSite = undefined;
+  const pair = win.__tracerPair === true;
+  win.__tracerPair = undefined;
+  win.__tracerVersionLabel = undefined;
+  win.__tracerDevice = undefined;
+  win.__tracerBreakpoint = undefined;
+  win.__tracerImageAccess = undefined;
+  win.__tracerRunId = undefined;
+  win.__tracerCollapse = undefined;
   if (!runId) return;
 
   const port = deps.connect(`${CAPTURE_PORT}${runId}`);

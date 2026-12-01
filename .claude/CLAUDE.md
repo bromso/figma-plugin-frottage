@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## About Frottage
+## About Tracer
 
-Frottage is a Figma plugin plus a Chrome extension that imports rendered web pages into editable Figma files. The extension captures a page's rendered DOM; the plugin turns a `.frottage` file into native Figma layers. The plugin makes no network requests (`networkAccess` stays `["none"]`). This repository began as a Figma plugin template, and `packages/ui/src/app.tsx` is now the import screen.
+Tracer is a Figma plugin plus a Chrome extension that imports rendered web pages into editable Figma files. The extension captures a page's rendered DOM; the plugin turns a `.tracer` file into native Figma layers. The plugin makes no network requests (`networkAccess` stays `["none"]`). This repository began as a Figma plugin template, and `packages/ui/src/app.tsx` is now the import screen.
 
 ## MCP Servers (pre-configured in `.mcp.json`)
 
@@ -29,7 +29,7 @@ Claude Code asks you to approve these project servers on first start; `/mcp` sho
 
 ## Project Overview
 
-Frottage, a Figma plugin and Chrome extension, built with React, Bun, TypeScript, and Turborepo monorepo. Originally based on [CoconutGoodie/figma-plugin-react-vite](https://github.com/CoconutGoodie/figma-plugin-react-vite); the build is now Bun and the UI is a [shadcn/ui](https://ui.shadcn.com) component library on Tailwind CSS 4, themed to Figma's UI3 design and documented in Storybook.
+Tracer, a Figma plugin and Chrome extension, built with React, Bun, TypeScript, and Turborepo monorepo. Originally based on [CoconutGoodie/figma-plugin-react-vite](https://github.com/CoconutGoodie/figma-plugin-react-vite); the build is now Bun and the UI is a [shadcn/ui](https://ui.shadcn.com) component library on Tailwind CSS 4, themed to Figma's UI3 design and documented in Storybook.
 
 ## Commands
 
@@ -58,13 +58,13 @@ All commands use **Bun** as the package manager. Run from the repo root.
 ```
 apps/
   design-plugin/    — Figma plugin app (build.ts bundles to dist/)
-  chrome-extension/ — Chrome extension that captures a page into a .frottage file (build.ts bundles to dist/)
+  chrome-extension/ — Chrome extension that captures a page into a .tracer file (build.ts bundles to dist/)
   storybook/        — Storybook component documentation
   docs/             — Documentation site (Next.js + Fumadocs, port 3000)
 packages/
   common/           — Shared types and network event definitions (@repo/common)
   ui/               — UI components, styles, and app shell (@repo/ui)
-  capture-schema/   — Capture schema, Zod validation and the .frottage container (@repo/capture-schema)
+  capture-schema/   — Capture schema, Zod validation and the .tracer container (@repo/capture-schema)
   capture-dom/      — DOM walker that produces a capture in the page (@repo/capture-dom)
   figma-mapper/     — Maps a capture to Figma layer plans (@repo/figma-mapper)
 ```

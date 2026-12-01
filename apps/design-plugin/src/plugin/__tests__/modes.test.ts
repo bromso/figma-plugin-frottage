@@ -109,7 +109,7 @@ const modeNames = (c: any) => c.modes.map((m: any) => m.name);
 const modeId = (c: any, name: string) => c.modes.find((m: any) => m.name === name).modeId;
 /** The channel where the three test colors all differ. */
 const channel = (v: { g: number }) => v.g;
-/** Tags a variable as Frottage's, as Stages 1 and 2 left it. */
+/** Tags a variable as Tracer's, as Stages 1 and 2 left it. */
 const tagged = (variable: any, key: string) => {
   variable.setSharedPluginData("frottage", "valueKey", key);
   return variable;
@@ -136,7 +136,7 @@ describe("modes", () => {
     expect(tokens.counts().modesDropped).toBe(0);
   });
 
-  test("a new collection is tagged, so that it stays Frottage's", async () => {
+  test("a new collection is tagged, so that it stays Tracer's", async () => {
     const f = fakeFigma();
     await settle(f);
     expect(collectionsIn(f)[0].getSharedPluginData("frottage", "collection")).not.toBe("");
@@ -330,7 +330,7 @@ describe("text styles", () => {
     expect(f.tokens.writes.filter((w) => w.startsWith("Body:"))).toEqual([]);
   });
 
-  test("a style of Frottage's that varies isn't taken for a role with one value", async () => {
+  test("a style of Tracer's that varies isn't taken for a role with one value", async () => {
     const f = fakeFigma();
     await settle(f, set({ colors: [], textStyles: [role("body/1", [16, 14], [24, 20])] }));
     const flat = role("note/1", [16, 16], [24, 24]);
@@ -504,7 +504,7 @@ describe("whose collection", () => {
     const theirs = f.tokens.seedVariable("ink", mine, SKY);
     const tokens = await settle(f);
     const made = collectionsIn(f).find((c) => c !== mine);
-    expect(made.name).toBe("example.com (Frottage)");
+    expect(made.name).toBe("example.com (Tracer)");
     expect(modeNames(mine)).toEqual(["Value"]);
     expect(theirs.variableCollectionId).toBe(mine.id);
     expect(tokens.modeOf(1)?.collection.id).toBe(made.id);
@@ -512,21 +512,21 @@ describe("whose collection", () => {
     expect(f.tokens.writes.filter((w) => w.startsWith("ink:"))).toEqual([]);
   });
 
-  test("a repeat import finds the collection named for Frottage first", async () => {
+  test("a repeat import finds the collection named for Tracer first", async () => {
     const f = fakeFigma();
     f.tokens.seedCollection("example.com", ["Value"]);
     await settle(f);
     await settle(f, set({ colors: [color("color/other", [SKY, PAPER])] }));
     expect(collectionsIn(f)).toHaveLength(2);
-    const made = collectionsIn(f).find((c) => c.name === "example.com (Frottage)");
+    const made = collectionsIn(f).find((c) => c.name === "example.com (Tracer)");
     expect(variableNamed(f, "color/other").variableCollectionId).toBe(made.id);
   });
 
-  test("the collection named for Frottage wins over an older one of the plain name", async () => {
+  test("the collection named for Tracer wins over an older one of the plain name", async () => {
     const f = fakeFigma();
     const older = f.tokens.seedCollection("example.com");
     tagged(f.tokens.seedVariable("color/old", older, SKY), "old");
-    const newer = f.tokens.seedCollection("example.com (Frottage)");
+    const newer = f.tokens.seedCollection("example.com (Tracer)");
     tagged(f.tokens.seedVariable("color/new", newer, SKY), "new");
     const tokens = await settle(f);
     expect(tokens.modeOf(0)?.collection.id).toBe(newer.id);
@@ -543,7 +543,7 @@ describe("whose collection", () => {
     expect(collectionsIn(f)[0].getSharedPluginData("frottage", "collection")).not.toBe("");
   });
 
-  test("an empty collection of the same name isn't Frottage's", async () => {
+  test("an empty collection of the same name isn't Tracer's", async () => {
     const f = fakeFigma();
     const mine = f.tokens.seedCollection("example.com", ["Value"]);
     await settle(f);
@@ -551,7 +551,7 @@ describe("whose collection", () => {
     expect(modeNames(mine)).toEqual(["Value"]);
   });
 
-  test("a collection with one variable of the user's isn't Frottage's", async () => {
+  test("a collection with one variable of the user's isn't Tracer's", async () => {
     const f = fakeFigma();
     const mine = f.tokens.seedCollection("example.com", ["Value"]);
     tagged(f.tokens.seedVariable("old", mine, SKY), "#404080");
@@ -561,7 +561,7 @@ describe("whose collection", () => {
     expect(collectionsIn(f)).toHaveLength(2);
   });
 
-  test("an older Frottage collection is recognised by its tagged variables", async () => {
+  test("an older Tracer collection is recognised by its tagged variables", async () => {
     const f = fakeFigma();
     const older = f.tokens.seedCollection("example.com");
     tagged(f.tokens.seedVariable("color/old", older, SKY), "#4080bf");
@@ -576,7 +576,7 @@ describe("whose collection", () => {
     expect(channel(f.tokens.valueIn(variable, modeId(older, "Dark")))).toBe(PAPER.g);
   });
 
-  test("a tagged collection stays Frottage's after the user adds a variable", async () => {
+  test("a tagged collection stays Tracer's after the user adds a variable", async () => {
     const f = fakeFigma();
     await settle(f);
     const [collection] = collectionsIn(f);
@@ -642,7 +642,7 @@ describe("whose variable", () => {
     expect(tokens.color(token.key)).toEqual({ variable: made });
   });
 
-  test("a varying variable of Frottage's isn't taken for a single value", async () => {
+  test("a varying variable of Tracer's isn't taken for a single value", async () => {
     const f = fakeFigma();
     await settle(f);
     const token = color("color/flat", [INK, INK]);
@@ -927,7 +927,7 @@ describe("every mode holds a value", () => {
     expect(channel(variable.valuesByMode[modeId(collection, "Dark")])).toBe(INK.g);
   });
 
-  test("a single file's new variable is set in every mode of a Frottage collection", async () => {
+  test("a single file's new variable is set in every mode of a Tracer collection", async () => {
     const f = fakeFigma();
     await settle(f);
     const [collection] = collectionsIn(f);
@@ -936,7 +936,7 @@ describe("every mode holds a value", () => {
     expect(channel(variable.valuesByMode[modeId(collection, "Dark")])).toBe(SKY.g);
   });
 
-  test("a reused variable of Frottage's gets a value in an added mode", async () => {
+  test("a reused variable of Tracer's gets a value in an added mode", async () => {
     const f = fakeFigma();
     await settle(f, set({ colors: [color("color/flat", [INK, INK])] }));
     const [collection] = collectionsIn(f);
@@ -949,7 +949,7 @@ describe("every mode holds a value", () => {
     expect(tokens.counts()).toMatchObject({ variablesCreated: 0, variablesReused: 1 });
   });
 
-  test("a variable of Frottage's with an unset mode is filled in", async () => {
+  test("a variable of Tracer's with an unset mode is filled in", async () => {
     const f = fakeFigma();
     const older = f.tokens.seedCollection("example.com", ["One", "Two"]);
     const token = color("color/flat", [INK, INK]);
@@ -958,7 +958,7 @@ describe("every mode holds a value", () => {
     expect(channel(made.valuesByMode[modeId(older, "Two")])).toBe(INK.g);
   });
 
-  test("a reused variable of Frottage's is filled in outside the set too", async () => {
+  test("a reused variable of Tracer's is filled in outside the set too", async () => {
     const f = fakeFigma();
     const older = f.tokens.seedCollection("example.com", ["One", "Two", "Three"]);
     const token = color("color/flat", [INK, INK]);
@@ -977,7 +977,7 @@ describe("every mode holds a value", () => {
     expect(stylesIn(f)[0].lineHeight).toEqual({ unit: "AUTO" });
   });
 
-  test("a user's variable in Frottage's collection isn't used for a mode it has no value in", async () => {
+  test("a user's variable in Tracer's collection isn't used for a mode it has no value in", async () => {
     const f = fakeFigma();
     await settle(f);
     const [collection] = collectionsIn(f);
@@ -1046,13 +1046,13 @@ describe("a single file and the user's collection", () => {
     const variable = variableNamed(f, "color/sky");
     expect(variable.variableCollectionId).not.toBe(mine.id);
     expect(f.tokens.collections.get(variable.variableCollectionId)?.name).toBe(
-      "example.com (Frottage)"
+      "example.com (Tracer)"
     );
     await importFile(f, { key: "#bfbfbf", name: "color/paper", rgba: PAPER, uses: 3 });
     expect(collectionsIn(f)).toHaveLength(2);
   });
 
-  test("an older Frottage collection is still used", async () => {
+  test("an older Tracer collection is still used", async () => {
     const f = fakeFigma();
     const older = f.tokens.seedCollection("example.com");
     tagged(f.tokens.seedVariable("color/old", older, INK), "#404040");
@@ -1079,7 +1079,7 @@ describe("a renamed collection", () => {
     theirs.name = "example.com";
     await settle(f);
     expect(modeNames(theirs)).toEqual(["Light", "Dark"]);
-    expect(collectionsIn(f).at(-1).name).toBe("example.com (Frottage)");
+    expect(collectionsIn(f).at(-1).name).toBe("example.com (Tracer)");
     expect(variablesIn(f)).toHaveLength(2);
   });
 
@@ -1217,7 +1217,7 @@ describe("what the report gets", () => {
   });
 });
 
-describe("collections Frottage can't change", () => {
+describe("collections Tracer can't change", () => {
   test.each(["isExtension", "remote"])(
     "a tagged collection with %s is left alone",
     async (flag) => {

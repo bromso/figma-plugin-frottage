@@ -10,7 +10,7 @@ export type FoundComponent = {
   codeName?: string;
 };
 
-export const ATTRIBUTE = "data-frottage-component";
+export const ATTRIBUTE = "data-tracer-component";
 
 // The privacy rule, kept with the schema so a file is held to the same rule; zod-free there.
 export { keepKey, keepValue, MAX_PROPS } from "@repo/capture-schema/component-rules";

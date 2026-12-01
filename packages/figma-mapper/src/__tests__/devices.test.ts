@@ -692,11 +692,11 @@ describe("languages", () => {
     sv: { code: "sv", name: "Svenska", url: "https://lang.example.com/sv", current: false },
   };
   const EN = {
-    header: ["Frottage", "Import any page"],
+    header: ["Tracer", "Import any page"],
     main: ["Learn more", "Learn more", "Learn more", "Learn more", "Learn more", "Learn more"],
   };
   const SV = {
-    header: ["Frottage", "Importera vilken sida som helst"],
+    header: ["Tracer", "Importera vilken sida som helst"],
     main: ["Läs mer", "Läs mer", "Läs mer", "Mer info", "Mer info", "Mer info"],
   };
   type Copy = { header: string[]; main: (string | TextNode)[] };
@@ -757,13 +757,13 @@ describe("languages", () => {
 
     const vars = languageVars(layers);
     expect(vars.map((v) => v.values)).toEqual([
-      ["Frottage", "Frottage"],
+      ["Tracer", "Tracer"],
       ["Import any page", "Importera vilken sida som helst"],
       ["Learn more", "Läs mer"],
       ["Learn more", "Mer info"],
     ]);
     expect(vars.map((v) => v.name)).toEqual([
-      "Header/Frottage",
+      "Header/Tracer",
       "Header/Import any page",
       "Main/Learn more",
       "Main/Learn more-2",
@@ -775,7 +775,7 @@ describe("languages", () => {
     }
     const keysOn = (plan: LayerPlan) => textOps(plan).map((op) => op.textKey);
     expect(keysOn(plans[0] as LayerPlan)).toEqual([
-      "language:Header/Frottage",
+      "language:Header/Tracer",
       "language:Header/Import any page",
       ...Array(3).fill("language:Main/Learn more"),
       ...Array(3).fill("language:Main/Learn more-2"),
@@ -875,7 +875,7 @@ describe("languages", () => {
   test("with three languages, one that pairs nothing on a device keeps English there", () => {
     const de = { code: "de", name: "Deutsch", url: "https://lang.example.com/de", current: false };
     const DE = {
-      header: ["Frottage", "Importiere jede Seite"],
+      header: ["Tracer", "Importiere jede Seite"],
       main: ["Mehr", "Mehr", "Mehr", "Weiter", "Weiter", "Weiter"],
     };
     const german = (name: keyof typeof DEVICES, copy: Copy) => {
@@ -883,8 +883,8 @@ describe("languages", () => {
       made.capture.language = de;
       return made;
     };
-    const phoneEn = { header: ["Frottage", "Open menu"], main: EN.main };
-    const phoneSv = { header: ["Frottage", "Öppna meny"], main: SV.main };
+    const phoneEn = { header: ["Tracer", "Open menu"], main: EN.main };
+    const phoneSv = { header: ["Tracer", "Öppna meny"], main: SV.main };
     const unrelated = { header: ["Neuigkeiten", "Kalender"], main: ["Über uns", "Kontakt"] };
     const { layers, plans, report } = mergeDevices([
       langEntry("en", "Laptop", EN),

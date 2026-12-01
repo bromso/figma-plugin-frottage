@@ -29,7 +29,7 @@ describe("manifest", () => {
     expect(manifest.version).toBe(pkg.version);
   });
 
-  test("shows the Frottage icon in the toolbar and the extensions page, at Chrome's sizes", () => {
+  test("shows the Tracer icon in the toolbar and the extensions page, at Chrome's sizes", () => {
     const sizes = ["16", "32", "48", "128"];
     expect(Object.keys(manifest.icons)).toEqual(sizes);
     for (const size of sizes) {

@@ -33,7 +33,7 @@ const ALL_FLOOR = 0.8;
 
 let bundle = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-share-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-share-"));
   const out = join(dir, "walk.js");
   execFileSync(
     "bun",
@@ -58,11 +58,11 @@ async function mapFixture(page: Page, fixture: string) {
     JSON.stringify(
       (
         globalThis as unknown as {
-          __frottageCapture: {
+          __tracerCapture: {
             captureDocument: (d: Document, e: object) => Capture;
           };
         }
-      ).__frottageCapture.captureDocument(document, {
+      ).__tracerCapture.captureDocument(document, {
         now: () => "2026-01-01T00:00:00.000Z",
         toolVersion: "test",
       })

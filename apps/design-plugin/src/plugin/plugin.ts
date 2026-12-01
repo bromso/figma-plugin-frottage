@@ -9,7 +9,7 @@ async function bootstrap() {
     width: 320,
     height: 480,
     themeColors: true,
-    title: "Frottage",
+    title: "Tracer",
   });
 
   console.log("Bootstrapped @", Networker.getCurrentSide().name);

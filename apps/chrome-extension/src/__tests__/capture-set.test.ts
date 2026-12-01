@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Capture, unpackFrottageSet } from "@repo/capture-schema";
+import { type Capture, unpackTracerSet } from "@repo/capture-schema";
 import { CaptureSet } from "../capture-set";
 
 const hash = (c: string) => c.repeat(64);
@@ -38,7 +38,7 @@ const root = {
 const capture = (assets: string[] = [], pad = ""): Capture => ({
   schemaVersion: 1,
   capturedAt: "2026-10-31T00:00:00.000Z",
-  tool: { name: "frottage", version: "0.0.0" },
+  tool: { name: "tracer", version: "0.0.0" },
   source: {
     url: "https://example.com/",
     title: pad,
@@ -78,7 +78,7 @@ describe("CaptureSet", () => {
     const tight = new CaptureSet({ totalBytes: 600, assetBytes: 1_000_000 });
     expect(tight.add(capture([], "x".repeat(1000)), new Map())).toBe(false);
     expect(tight.size).toBe(0);
-    const unpacked = unpackFrottageSet(set.pack());
+    const unpacked = unpackTracerSet(set.pack());
     expect(unpacked.captures).toHaveLength(1);
     expect([...unpacked.assets.keys()]).toEqual([a]);
   });
@@ -108,7 +108,7 @@ describe("CaptureSet", () => {
     expect(set.add(capture([c]), new Map([[c, bytes(5)]]))).toBe(true);
     set.rollback(mark);
     expect(set.size).toBe(1);
-    const unpacked = unpackFrottageSet(set.pack());
+    const unpacked = unpackTracerSet(set.pack());
     expect(unpacked.captures).toHaveLength(1);
     expect([...unpacked.assets.keys()]).toEqual([a]);
     // The room the dropped images took is free again.

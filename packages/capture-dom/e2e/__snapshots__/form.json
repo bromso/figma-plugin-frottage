@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "tool": {
-  "name": "frottage",
+  "name": "tracer",
   "version": "test"
  },
  "source": {

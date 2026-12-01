@@ -117,7 +117,7 @@ function setup(over: Over = {}) {
     },
     save: async () => {
       events.push("save");
-      return over.save ? over.save() : "example.com.frottage";
+      return over.save ? over.save() : "example.com.tracer";
     },
     announce: (failed) => {
       events.push("announce");
@@ -235,7 +235,7 @@ describe("ViewportRun", () => {
     await t.run.start([1512, 1440]);
     expect(t.events.slice(-3)).toEqual(["release", "save", "announce"]);
     expect(t.events.filter((e) => e === "save")).toHaveLength(1);
-    expect(t.final().filename).toBe("example.com.frottage");
+    expect(t.final().filename).toBe("example.com.tracer");
     expect(t.announced).toEqual([false]);
   });
 
@@ -262,7 +262,7 @@ describe("ViewportRun", () => {
     expect(t.events.filter((e) => e === "save")).toHaveLength(1);
     expect(t.final().saved).toEqual([put("1512")]);
     expect(t.final().cancelled).toBe(true);
-    expect(t.final().filename).toBe("example.com.frottage");
+    expect(t.final().filename).toBe("example.com.tracer");
   });
 
   test("nothing captured saves nothing", async () => {
@@ -963,7 +963,7 @@ describe("ViewportRun with languages", () => {
     await t.run.start(asked, { languages: [EN, SV, FR] });
     expect(t.languages).toEqual(["en", "en", "en", "fr", "fr"]);
     expect(t.final().leftOut).toEqual(["Svenska couldn't be loaded, so it was left out."]);
-    expect(t.final().filename).toBe("example.com.frottage");
+    expect(t.final().filename).toBe("example.com.tracer");
     expect(t.final().stopped).toBeUndefined();
     expect(t.announced).toEqual([true]);
     expect(t.tab.url).toBe(EN.url);

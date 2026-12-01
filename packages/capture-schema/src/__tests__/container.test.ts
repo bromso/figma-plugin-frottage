@@ -3,14 +3,14 @@ import { strToU8, Unzip, unzipSync, Zip, ZipDeflate, ZipPassThrough, zipSync } f
 import {
   type Capture,
   captureSchema,
-  type FrottageErrorCode,
-  FrottageFileError,
   LIMITS,
-  packFrottage,
-  packFrottageSet,
+  packTracer,
+  packTracerSet,
   parseCapture,
-  unpackFrottage,
-  unpackFrottageSet,
+  type TracerErrorCode,
+  TracerFileError,
+  unpackTracer,
+  unpackTracerSet,
 } from "../index";
 import { elementNode, imageStyle, minimalCapture, textNode, treeOfThree } from "./fixtures";
 
@@ -18,15 +18,15 @@ const SLICE = 16 * 1024;
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
 const sample: Capture = { ...minimalCapture(), root: treeOfThree() };
 
-function expectCode(fn: () => unknown, code: FrottageErrorCode) {
+function expectCode(fn: () => unknown, code: TracerErrorCode) {
   let caught: unknown;
   try {
     fn();
   } catch (e) {
     caught = e;
   }
-  expect(caught).toBeInstanceOf(FrottageFileError);
-  expect((caught as FrottageFileError).code).toBe(code);
+  expect(caught).toBeInstanceOf(TracerFileError);
+  expect((caught as TracerFileError).code).toBe(code);
 }
 
 function packRaw(json: unknown): Uint8Array {
@@ -69,88 +69,88 @@ function withFalseUncompressedSize(zip: Uint8Array, size: number): Uint8Array {
   return out;
 }
 
-describe("unpackFrottage", () => {
+describe("unpackTracer", () => {
   test("round-trips a capture and its assets", () => {
-    const { capture, assets } = unpackFrottage(packFrottage(sample, new Map([["abc", png]])));
+    const { capture, assets } = unpackTracer(packTracer(sample, new Map([["abc", png]])));
     expect(capture).toEqual(sample);
     expect(assets.get("abc")).toEqual(png);
   });
 
   test("rejects bytes that are not a ZIP", () => {
-    expectCode(() => unpackFrottage(new Uint8Array([1, 2, 3])), "not-a-frottage-file");
+    expectCode(() => unpackTracer(new Uint8Array([1, 2, 3])), "not-a-tracer-file");
   });
 
   test("rejects a truncated ZIP", () => {
-    const zip = packFrottage(sample, new Map([["abc", png]]));
-    expectCode(() => unpackFrottage(zip.slice(0, 40)), "not-a-frottage-file");
+    const zip = packTracer(sample, new Map([["abc", png]]));
+    expectCode(() => unpackTracer(zip.slice(0, 40)), "not-a-tracer-file");
   });
 
   test("rejects a ZIP with no capture.json", () => {
-    expectCode(() => unpackFrottage(zipSync({ "x.txt": strToU8("hi") })), "not-a-frottage-file");
+    expectCode(() => unpackTracer(zipSync({ "x.txt": strToU8("hi") })), "not-a-tracer-file");
   });
 
   test("stops at the limit when an entry inflates past it", () => {
     const bomb = zipSync({ "capture.json": new Uint8Array(4096) });
-    expectCode(() => unpackFrottage(bomb, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
+    expectCode(() => unpackTracer(bomb, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
   });
 
   test("stops at the limit when ZIP headers understate the size", () => {
     const bomb = zipSync({ "capture.json": new Uint8Array(4096) });
     const lying = withFalseUncompressedSize(bomb, 10);
-    expectCode(() => unpackFrottage(lying, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
+    expectCode(() => unpackTracer(lying, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
   });
 
   test("counts stored entries too", () => {
     const stored = zipSync({ "capture.json": [new Uint8Array(4096), { level: 0 }] });
-    expectCode(() => unpackFrottage(stored, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
+    expectCode(() => unpackTracer(stored, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
     const lying = withFalseUncompressedSize(stored, 10);
-    expectCode(() => unpackFrottage(lying, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
+    expectCode(() => unpackTracer(lying, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
   });
 
   test("enforces the total byte limit across assets", () => {
-    const zip = packFrottage(
+    const zip = packTracer(
       sample,
       new Map([
         ["a", png],
         ["b", png],
       ])
     );
-    expectCode(() => unpackFrottage(zip, { ...LIMITS, totalBytes: 100 }), "too-large");
+    expectCode(() => unpackTracer(zip, { ...LIMITS, totalBytes: 100 }), "too-large");
   });
 
   test("rejects too many nodes", () => {
     expectCode(
-      () => unpackFrottage(packFrottage(sample, new Map()), { ...LIMITS, nodes: 1 }),
+      () => unpackTracer(packTracer(sample, new Map()), { ...LIMITS, nodes: 1 }),
       "too-many-nodes"
     );
   });
 
   test("reports a newer version", () => {
-    expectCode(() => unpackFrottage(packRaw({ schemaVersion: 2 })), "newer-version");
+    expectCode(() => unpackTracer(packRaw({ schemaVersion: 2 })), "newer-version");
   });
 
   test("rejects invalid JSON and invalid captures", () => {
     expectCode(
-      () => unpackFrottage(zipSync({ "capture.json": strToU8("{nope") })),
+      () => unpackTracer(zipSync({ "capture.json": strToU8("{nope") })),
       "invalid-capture"
     );
-    expectCode(() => unpackFrottage(packRaw({ schemaVersion: 1 })), "invalid-capture");
+    expectCode(() => unpackTracer(packRaw({ schemaVersion: 1 })), "invalid-capture");
   });
 
   test("rejects a capture that names a missing asset", () => {
     expectCode(
-      () => unpackFrottage(packFrottage(captureUsingAsset("abc"), new Map())),
+      () => unpackTracer(packTracer(captureUsingAsset("abc"), new Map())),
       "missing-asset"
     );
   });
 
   test("rejects a missing background-image asset", () => {
     expectCode(
-      () => unpackFrottage(packFrottage(captureUsingBackgroundAsset("bgh"), new Map())),
+      () => unpackTracer(packTracer(captureUsingBackgroundAsset("bgh"), new Map())),
       "missing-asset"
     );
-    const ok = unpackFrottage(
-      packFrottage(captureUsingBackgroundAsset("bgh"), new Map([["bgh", png]]))
+    const ok = unpackTracer(
+      packTracer(captureUsingBackgroundAsset("bgh"), new Map([["bgh", png]]))
     );
     expect(ok.assets.has("bgh")).toBe(true);
   });
@@ -163,7 +163,7 @@ describe("unpackFrottage", () => {
       "assets/abc.exe": png,
       "assets/ok.png": [png, { level: 0 }],
     });
-    const { assets } = unpackFrottage(zip);
+    const { assets } = unpackTracer(zip);
     expect([...assets.keys()]).toEqual(["ok"]);
   });
 
@@ -188,10 +188,10 @@ describe("unpackFrottage", () => {
       out.set(c, off);
       off += c.length;
     }
-    const result = unpackFrottage(out);
+    const result = unpackTracer(out);
     expect(result.capture).toEqual(sample);
     expect(result.assets.get("abc")).toEqual(bigAsset);
-    expectCode(() => unpackFrottage(out, { ...LIMITS, captureJsonBytes: 100 }), "too-large");
+    expectCode(() => unpackTracer(out, { ...LIMITS, captureJsonBytes: 100 }), "too-large");
   });
 
   test("pushes small slices and stops pushing after a failure", () => {
@@ -206,7 +206,7 @@ describe("unpackFrottage", () => {
       return original.call(this, chunk, final);
     };
     try {
-      expectCode(() => unpackFrottage(big, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
+      expectCode(() => unpackTracer(big, { ...LIMITS, captureJsonBytes: 1024 }), "too-large");
       failedAt = sizes.length;
     } finally {
       Unzip.prototype.push = original;
@@ -218,11 +218,11 @@ describe("unpackFrottage", () => {
   });
 
   test("rejects a 5,000-deep capture as too-deep", () => {
-    expectCode(() => unpackFrottage(zipWithRaw(deepJson(5000))), "too-deep");
+    expectCode(() => unpackTracer(zipWithRaw(deepJson(5000))), "too-deep");
   });
 
   test("accepts a capture 200 levels deep", () => {
-    const { capture } = unpackFrottage(zipWithRaw(deepJson(200)));
+    const { capture } = unpackTracer(zipWithRaw(deepJson(200)));
     let depth = 0;
     let node = capture.root;
     while (node.kind === "element" && node.children[0]) {
@@ -237,7 +237,7 @@ describe("unpackFrottage", () => {
       ...minimalCapture(),
       root: { ...elementNode("r"), children: Array.from({ length: 50 }, () => ({ junk: true })) },
     });
-    expectCode(() => unpackFrottage(zipWithRaw(wide), { ...LIMITS, nodes: 10 }), "too-many-nodes");
+    expectCode(() => unpackTracer(zipWithRaw(wide), { ...LIMITS, nodes: 10 }), "too-many-nodes");
   });
 
   test("rejects a repeated capture.json", () => {
@@ -248,7 +248,7 @@ describe("unpackFrottage", () => {
     for (let i = 0; i + marker.length <= zip.length; i++) {
       if (marker.every((b, j) => zip[i + j] === b)) zip.set(target, i);
     }
-    expectCode(() => unpackFrottage(zip), "not-a-frottage-file");
+    expectCode(() => unpackTracer(zip), "not-a-tracer-file");
   });
 
   test("rejects a repeated asset hash with different extensions", () => {
@@ -257,27 +257,27 @@ describe("unpackFrottage", () => {
       "assets/a.png": png,
       "assets/a.jpg": png,
     });
-    expectCode(() => unpackFrottage(zip), "not-a-frottage-file");
+    expectCode(() => unpackTracer(zip), "not-a-tracer-file");
   });
 
   test("caps the message of an invalid capture", () => {
     const bad = { ...minimalCapture(), fonts: Array.from({ length: 2000 }, () => ({ family: 1 })) };
     let caught: unknown;
     try {
-      unpackFrottage(packRaw(bad));
+      unpackTracer(packRaw(bad));
     } catch (e) {
       caught = e;
     }
-    expect((caught as FrottageFileError).code).toBe("invalid-capture");
-    expect((caught as FrottageFileError).message.length).toBeLessThanOrEqual(500);
+    expect((caught as TracerFileError).code).toBe("invalid-capture");
+    expect((caught as TracerFileError).message.length).toBeLessThanOrEqual(500);
   });
 
-  test("FrottageFileError caps long messages", () => {
-    expect(new FrottageFileError("invalid-capture", "x".repeat(5000)).message.length).toBe(500);
+  test("TracerFileError caps long messages", () => {
+    expect(new TracerFileError("invalid-capture", "x".repeat(5000)).message.length).toBe(500);
   });
 
-  test("FrottageFileError has a default message per code", () => {
-    expect(new FrottageFileError("too-large").message.length).toBeGreaterThan(0);
+  test("TracerFileError has a default message per code", () => {
+    expect(new TracerFileError("too-large").message.length).toBeGreaterThan(0);
   });
 });
 
@@ -320,7 +320,7 @@ function withRoot(rootJson: string, patch?: (json: string) => string): Uint8Arra
   return zipWithRaw(patch ? patch(json) : json);
 }
 
-function timed(fn: () => unknown, code: FrottageErrorCode) {
+function timed(fn: () => unknown, code: TracerErrorCode) {
   const start = performance.now();
   let caught: unknown;
   try {
@@ -329,28 +329,28 @@ function timed(fn: () => unknown, code: FrottageErrorCode) {
     caught = e;
   }
   const ms = performance.now() - start;
-  expect(caught).toBeInstanceOf(FrottageFileError);
-  expect((caught as FrottageFileError).code).toBe(code);
-  expect((caught as FrottageFileError).message.length).toBeLessThanOrEqual(500);
+  expect(caught).toBeInstanceOf(TracerFileError);
+  expect((caught as TracerFileError).code).toBe(code);
+  expect((caught as TracerFileError).message.length).toBeLessThanOrEqual(500);
   expect(ms).toBeLessThan(2000);
 }
 
 describe("depth boundary", () => {
   test("accepts 256 levels and rejects 257", () => {
-    expect(() => unpackFrottage(withRoot(chainJson(256)))).not.toThrow();
-    expectCode(() => unpackFrottage(withRoot(chainJson(257))), "too-deep");
+    expect(() => unpackTracer(withRoot(chainJson(256)))).not.toThrow();
+    expectCode(() => unpackTracer(withRoot(chainJson(257))), "too-deep");
   });
 
   test("honours a smaller depth limit exactly", () => {
     const limits = { ...LIMITS, depth: 5 };
-    expect(() => unpackFrottage(withRoot(chainJson(5)), limits)).not.toThrow();
-    expectCode(() => unpackFrottage(withRoot(chainJson(6)), limits), "too-deep");
+    expect(() => unpackTracer(withRoot(chainJson(5)), limits)).not.toThrow();
+    expectCode(() => unpackTracer(withRoot(chainJson(6)), limits), "too-deep");
   });
 
   test("honours the node limit exactly", () => {
     const three = JSON.stringify(treeOfThree());
-    expect(() => unpackFrottage(withRoot(three), { ...LIMITS, nodes: 3 })).not.toThrow();
-    expectCode(() => unpackFrottage(withRoot(three), { ...LIMITS, nodes: 2 }), "too-many-nodes");
+    expect(() => unpackTracer(withRoot(three), { ...LIMITS, nodes: 3 })).not.toThrow();
+    expectCode(() => unpackTracer(withRoot(three), { ...LIMITS, nodes: 2 }), "too-many-nodes");
   });
 });
 
@@ -360,12 +360,12 @@ describe("hostile captures fail fast with a coded error", () => {
     const zip = withRoot(JSON.stringify(elementNode("r")), (j) =>
       j.replace('"fonts":[]', `"fonts":${fonts}`)
     );
-    timed(() => unpackFrottage(zip), "invalid-capture");
+    timed(() => unpackTracer(zip), "invalid-capture");
   });
 
   test("children made of scalars", () => {
     const zip = withRoot(chainWithChildren(1, repeatJoin("1", 500_000)));
-    timed(() => unpackFrottage(zip), "invalid-capture");
+    timed(() => unpackTracer(zip), "invalid-capture");
   });
 
   test("a single text node with a huge runs array of {}", () => {
@@ -373,12 +373,12 @@ describe("hostile captures fail fast with a coded error", () => {
       /"runs":\[.*\]\}$/,
       `"runs":[${repeatJoin("{}", 300_000)}]}`
     );
-    timed(() => unpackFrottage(withRoot(text)), "invalid-capture");
+    timed(() => unpackTracer(withRoot(text)), "invalid-capture");
   });
 
   test("19,700 invalid leaves under a legal 255-level chain", () => {
     const zip = withRoot(chainWithChildren(255, repeatJoin('{"kind":"element"}', 19_700)));
-    timed(() => unpackFrottage(zip), "invalid-capture");
+    timed(() => unpackTracer(zip), "invalid-capture");
   });
 
   test("a huge filters array of numbers", () => {
@@ -386,7 +386,7 @@ describe("hostile captures fail fast with a coded error", () => {
       '"filters":[]',
       `"filters":[${repeatJoin("1", 500_000)}]`
     );
-    timed(() => unpackFrottage(withRoot(el)), "invalid-capture");
+    timed(() => unpackTracer(withRoot(el)), "invalid-capture");
   });
 });
 
@@ -647,7 +647,7 @@ describe("unexpected failures stay coded", () => {
 
   test("an object id does not throw an uncoded TypeError", () => {
     expect(parseCapture(badId)).toMatchObject({ ok: false, reason: "invalid" });
-    expectCode(() => unpackFrottage(zipWithRaw(JSON.stringify(badId))), "invalid-capture");
+    expectCode(() => unpackTracer(zipWithRaw(JSON.stringify(badId))), "invalid-capture");
   });
 
   test("a RangeError that is not a stack overflow is invalid, a stack overflow is too-deep", () => {
@@ -666,7 +666,7 @@ describe("unexpected failures stay coded", () => {
   });
 });
 
-describe("frottage sets", () => {
+describe("tracer sets", () => {
   const enc = (c: unknown) => strToU8(JSON.stringify(c));
   const named = (title: string): Capture => ({ ...sample, source: { ...sample.source, title } });
 
@@ -676,8 +676,8 @@ describe("frottage sets", () => {
       ...shared,
       source: { ...shared.source, title: t },
     }));
-    const bytes = packFrottageSet(captures, new Map([["abc123", png]]));
-    const out = unpackFrottageSet(bytes);
+    const bytes = packTracerSet(captures, new Map([["abc123", png]]));
+    const out = unpackTracerSet(bytes);
     expect(out.captures.map((c) => c.source.title)).toEqual(["a", "b", "c"]);
     expect(out.assets.size).toBe(1);
     const names = Object.keys(unzipSync(bytes));
@@ -685,53 +685,53 @@ describe("frottage sets", () => {
   });
 
   test("reads an old file with capture.json as a set of one", () => {
-    const out = unpackFrottageSet(packFrottage(sample, new Map()));
-    expect(out.captures).toEqual([unpackFrottage(packFrottage(sample, new Map())).capture]);
+    const out = unpackTracerSet(packTracer(sample, new Map()));
+    expect(out.captures).toEqual([unpackTracer(packTracer(sample, new Map())).capture]);
     expect(out.captures[0]?.source.title).toBe(sample.source.title);
   });
 
   test("refuses a file with both capture.json and captures/", () => {
     const bytes = zipSync({ "capture.json": enc(sample), "captures/0.json": enc(sample) });
-    expectCode(() => unpackFrottageSet(bytes), "not-a-frottage-file");
+    expectCode(() => unpackTracerSet(bytes), "not-a-tracer-file");
   });
 
   test("refuses a gap in the numbering", () => {
     const bytes = zipSync({ "captures/0.json": enc(sample), "captures/2.json": enc(sample) });
-    expectCode(() => unpackFrottageSet(bytes), "not-a-frottage-file");
+    expectCode(() => unpackTracerSet(bytes), "not-a-tracer-file");
   });
 
   test("refuses a non-numeric capture entry", () => {
     const bytes = zipSync({ "captures/a.json": enc(sample) });
-    expectCode(() => unpackFrottageSet(bytes), "not-a-frottage-file");
+    expectCode(() => unpackTracerSet(bytes), "not-a-tracer-file");
   });
 
   test("refuses an empty captures list", () => {
-    expectCode(() => unpackFrottageSet(zipSync({ "other.txt": enc("x") })), "not-a-frottage-file");
+    expectCode(() => unpackTracerSet(zipSync({ "other.txt": enc("x") })), "not-a-tracer-file");
   });
 
   test("applies captureJsonBytes per capture and totalBytes to the whole file", () => {
     const one = enc(sample).length;
     const limits = { ...LIMITS, captureJsonBytes: one, totalBytes: Math.floor(one * 2.5) };
-    const two = packFrottageSet([sample, sample], new Map());
-    expect(unpackFrottageSet(two, limits).captures.length).toBe(2);
-    const three = packFrottageSet([sample, sample, sample], new Map());
-    expectCode(() => unpackFrottageSet(three, limits), "too-large");
+    const two = packTracerSet([sample, sample], new Map());
+    expect(unpackTracerSet(two, limits).captures.length).toBe(2);
+    const three = packTracerSet([sample, sample, sample], new Map());
+    expectCode(() => unpackTracerSet(three, limits), "too-large");
   });
 
   test("checks every capture's assets", () => {
-    const bytes = packFrottageSet(
+    const bytes = packTracerSet(
       [captureUsingAsset("abc123"), captureUsingAsset("def456")],
       new Map([["abc123", png]])
     );
-    expectCode(() => unpackFrottageSet(bytes), "missing-asset");
+    expectCode(() => unpackTracerSet(bytes), "missing-asset");
   });
 
-  test("packFrottageSet with no captures throws", () => {
-    expect(() => packFrottageSet([], new Map())).toThrow();
+  test("packTracerSet with no captures throws", () => {
+    expect(() => packTracerSet([], new Map())).toThrow();
   });
 
-  test("unpackFrottage refuses a file of several captures", () => {
-    const bytes = packFrottageSet([named("a"), named("b")], new Map());
-    expectCode(() => unpackFrottage(bytes), "not-a-frottage-file");
+  test("unpackTracer refuses a file of several captures", () => {
+    const bytes = packTracerSet([named("a"), named("b")], new Map());
+    expectCode(() => unpackTracer(bytes), "not-a-tracer-file");
   });
 });

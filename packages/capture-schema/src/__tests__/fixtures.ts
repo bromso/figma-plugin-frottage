@@ -86,7 +86,7 @@ export function minimalCapture(): Capture {
   return {
     schemaVersion: 1,
     capturedAt: "2026-10-31T00:00:00.000Z",
-    tool: { name: "frottage", version: "0.0.0" },
+    tool: { name: "tracer", version: "0.0.0" },
     source: {
       url: "https://example.com/",
       title: "Example",

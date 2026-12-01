@@ -51,6 +51,7 @@ dark.addEventListener("change", applyTheme);
 
 const IMAGE_ORIGINS = { origins: ["<all_urls>"] };
 
+// Named before the rename to Tracer; kept so the user's saved choices stay.
 const CHOICES_KEY = "frottage-widths";
 
 /** The page's path for the list, or the address when it has none. */
@@ -411,7 +412,7 @@ function Popup() {
 
   const heading = (
     <Type as="h1" size="large" weight="bold">
-      Frottage
+      Tracer
     </Type>
   );
 
@@ -458,8 +459,8 @@ function Popup() {
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         {heading}
         <Type className="text-muted-foreground">
-          Save the page at each ticked size as one .frottage file, then open it in the Frottage
-          Figma plugin.
+          Save the page at each ticked size as one .tracer file, then open it in the Tracer Figma
+          plugin.
         </Type>
         <Type size="xsmall" className="text-muted-foreground">
           This file contains the page's content, including anything visible in a logged-in session.
@@ -742,7 +743,7 @@ function Popup() {
               Allow image access
             </Button>
             <Type size="xsmall" className="text-muted-foreground">
-              The sizes will be captured again, and a new file saved. This lets Frottage download
+              The sizes will be captured again, and a new file saved. This lets Tracer download
               images from any site, only to put them in the file while you capture. The access stays
               until you remove it in Chrome's extension settings. Nothing is sent anywhere.
             </Type>

@@ -1,11 +1,11 @@
 export {
-  type FrottageErrorCode,
-  FrottageFileError,
   LIMITS,
-  packFrottage,
-  packFrottageSet,
-  unpackFrottage,
-  unpackFrottageSet,
+  packTracer,
+  packTracerSet,
+  type TracerErrorCode,
+  TracerFileError,
+  unpackTracer,
+  unpackTracerSet,
 } from "./container";
 export { evalLength, languageName, parseCssColor, type Rgba } from "./css-values";
 export { countNodes, type ParseResult, parseCapture } from "./parse";
