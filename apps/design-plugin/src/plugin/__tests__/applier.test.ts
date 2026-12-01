@@ -2004,7 +2004,7 @@ describe("a device set", () => {
     });
     const node = f.frame("faded");
     const bound = node.boundVariables?.opacity;
-    const named = [...f.tokens.variables.values()].find((v: { id: string }) => v.id === bound?.id);
+    const named = [...f.tokens.variables.values()].find((v) => v.id === bound?.id);
     expect(named?.name).toBe("opacity/card");
   });
 
