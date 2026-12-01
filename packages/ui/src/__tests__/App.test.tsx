@@ -612,7 +612,8 @@ describe("App (a device set)", () => {
       screen.getByText("Breakpoint captures make no frames. They give the Breakpoint values.")
     ).toBeInTheDocument();
     expect(screen.getByText(/^Device 3 modes · Breakpoint 4 · .*Theme$/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "New page" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "File structure" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "New page" })).not.toBeChecked();
     expect(screen.getByRole("radio", { name: "Current page" })).not.toBeChecked();
     expect(port.log).not.toContain("beginDeviceSet");
   });
@@ -718,6 +719,13 @@ describe("App (a device set)", () => {
       await user.click(screen.getByRole("checkbox", { name }));
     }
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+  });
+
+  it("File structure is the first placement, and the one chosen", async () => {
+    await chosen();
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]).toHaveAccessibleName("File structure");
+    expect(screen.getByRole("radio", { name: "File structure" })).toBeChecked();
   });
 
   it("Current page reaches the sandbox", async () => {

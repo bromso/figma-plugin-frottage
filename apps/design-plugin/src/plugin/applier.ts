@@ -24,6 +24,7 @@ import {
   type HoverPaint,
   setInstanceProperties,
 } from "./components";
+import { ensurePage, labelsSomething, templateFor } from "./file-pages";
 import {
   alignedX,
   type Built,
@@ -100,7 +101,7 @@ export type DeviceSetMeta = {
   layers: PlanLayers;
   options: ImportOptions;
   /** A new page named after the site, or the page open now. */
-  placement: "new-page" | "current-page";
+  placement: "file-structure" | "new-page" | "current-page";
 };
 export type EndResult = TokenCounts & {
   rootId: string;
@@ -163,6 +164,8 @@ type HeldSet = {
     root: FrameNode;
     components: ComponentSet;
     section?: SectionNode;
+    /** The Figma page the frame was built on, in the File structure placement. */
+    on?: PageNode;
     /** In a site, the page the frame is of, its label, and its layers that link to another page. */
     page?: { index: number; name: string };
     label?: string;
@@ -178,6 +181,23 @@ type HeldSet = {
   language?: string;
   /** The page a device set made for itself, which goes if the set does. */
   createdPage?: PageNode;
+  /**
+   * The File structure placement: each frame goes on its device's page (or the Responsive page),
+   * in a section per site page, in a row below what the page held. Pages it made go if the set does.
+   */
+  fileStructure?: {
+    name: string;
+    start: PageNode;
+    created: PageNode[];
+    /** This import's sections on each page, by site page index, in the order they were made. */
+    boxes: Map<PageNode, Map<number, SectionNode>>;
+    /** Where this import's row starts on each page it touched. */
+    rows: Map<PageNode, number>;
+    /** Where the next frame goes in each section. */
+    next: Map<SectionNode, number>;
+    /** The page the shared mains were made on. */
+    sharedPage?: PageNode;
+  };
   /** The page the user was on before it, which a cancelled set goes back to. */
   previousPage?: PageNode;
   /** Device versions left plain: Figma had no room for, or refused, their modes. */
@@ -421,6 +441,9 @@ export function createApplier(api: PluginAPI) {
     const made = held?.createdPage;
     const back = held?.previousPage;
     if (made && back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
+    // The File structure's pages this import made go too, the latest first.
+    const plan = held?.fileStructure;
+    if (plan) dropCreated(plan);
     held = null;
     linkFailures = 0;
     annotator.forget();
@@ -516,6 +539,29 @@ export function createApplier(api: PluginAPI) {
       }
     }
     const target = createdPage ?? api.currentPage;
+    if (meta.placement === "file-structure") {
+      const language = meta.layers.collections.find((c) => c.kind === "language")?.modes[0];
+      const set: HeldSet = {
+        page: target,
+        x: SECTION_PADDING,
+        y: SECTION_PADDING,
+        finished: [],
+        plain: [],
+        sections: [],
+        ...(language ? { language } : {}),
+        fileStructure: {
+          name: meta.name,
+          start: target,
+          created: [],
+          boxes: new Map(),
+          rows: new Map(),
+          next: new Map(),
+        },
+      };
+      held = set;
+      await resolveSetTokens(set, meta);
+      return;
+    }
     let section: SectionNode;
     try {
       const x = clearOf(target);
@@ -542,17 +588,81 @@ export function createApplier(api: PluginAPI) {
       ...(createdPage ? { createdPage, previousPage } : {}),
     };
     held = set;
+    await resolveSetTokens(set, meta);
+    if (held !== set) return; // cancelled meanwhile
+    openSection(section, language);
+  }
+
+  /** Resolves a device set's merged layers once, for every frame. */
+  async function resolveSetTokens(set: HeldSet, meta: DeviceSetMeta): Promise<void> {
     const own = createTokenSet(api);
     tokens = own;
     const plan: PlanTokens = {
       textStyles: [],
       colors: [],
-      collection: hostname,
+      collection: meta.layers.hostname,
       layers: meta.layers,
     };
     await own.resolve(plan, meta.options, tokenRuntime());
-    if (held !== set) return; // cancelled meanwhile
-    openSection(section, language);
+    if (held !== set) return;
+  }
+
+  /**
+   * Takes back the pages a File structure import made, the latest first. A page made later, by a
+   * `routeFrame` still waiting on Figma when the import stopped, is taken back when it returns.
+   */
+  function dropCreated(plan: NonNullable<HeldSet["fileStructure"]>): void {
+    for (const made of [...plan.created].reverse()) {
+      cleaning = Promise.all([cleaning, dropPage(made, plan.start)]);
+    }
+    plan.created.length = 0;
+  }
+
+  /**
+   * In the File structure placement, puts the set on the page this frame goes on: its device's
+   * page, or the Responsive page, found by name or made; a label with no page of its own stays on
+   * the page that was open. Opens the section of the frame's site page there, in this import's row
+   * below what the page held, to the right of its other sections.
+   */
+  async function routeFrame(set: HeldSet, meta: ImportMeta): Promise<void> {
+    const plan = set.fileStructure;
+    if (!plan) return;
+    if (set.section) plan.next.set(set.section, set.x);
+    const name = templateFor(meta.version?.label ?? "");
+    const target = name ? await ensurePage(api, name, plan.created) : plan.start;
+    // Stopped while Figma made the page: what it made since goes as what it made before did.
+    if (held !== set) return dropCreated(plan);
+    const loader = (target as { loadAsync?: () => Promise<void> }).loadAsync;
+    if (typeof loader === "function") await loader.call(target);
+    if (held !== set) return dropCreated(plan);
+    let row = plan.rows.get(target);
+    if (row === undefined) {
+      const bottom = target.children.reduce((b, n) => Math.max(b, n.y + n.height), 0);
+      row = target.children.length > 0 ? bottom + VERSION_GAP : 0;
+      plan.rows.set(target, row);
+    }
+    const boxes = plan.boxes.get(target) ?? new Map<number, SectionNode>();
+    plan.boxes.set(target, boxes);
+    const index = meta.page?.index ?? -1;
+    let box = boxes.get(index);
+    if (!box) {
+      const right = [...boxes.values()].reduce<number | null>(
+        (r, b) => Math.max(r ?? Number.NEGATIVE_INFINITY, b.x + b.width),
+        null
+      );
+      box = api.createSection();
+      box.name = meta.page?.name ?? plan.name;
+      if (box.parent !== target) target.appendChild(box);
+      box.x = right === null ? 0 : right + VERSION_GAP;
+      box.y = row;
+      openSection(box, set.language);
+      boxes.set(index, box);
+      set.sections = [...(set.sections ?? []), box];
+    }
+    set.page = target;
+    set.section = box;
+    set.x = plan.next.get(box) ?? SECTION_PADDING;
+    set.y = SECTION_PADDING;
   }
 
   /**
@@ -674,6 +784,10 @@ export function createApplier(api: PluginAPI) {
     fitTexts = [];
     visibleFailures = 0;
     rootName = meta.version ? `${meta.name} — ${meta.version.label}` : meta.name;
+    if (set?.fileStructure) {
+      await routeFrame(set, meta);
+      if (held !== set) return;
+    }
     page = set?.page ?? api.currentPage;
     const target = page;
     const hoverPaint = (device: ImportMeta["device"] | null, shared = false): HoverPaint => {
@@ -733,13 +847,14 @@ export function createApplier(api: PluginAPI) {
         laid: new Map(),
       };
       for (const key of keys) set.shared.keys.add(key);
+      if (set.fileStructure) set.fileStructure.sharedPage ??= target;
       buildsShared = true;
     }
     // A later frame's instances of the shared mains hold text as those mains do.
     if (set?.shared) tracker = createLayoutTracker(set.shared.laid);
     await Promise.all([loadFont(FALLBACK), ...meta.fonts.map(loadFont)]);
     fallbackOk = loadedFonts.has(fontKey(FALLBACK));
-    if (set?.section && meta.page) openPage(set, meta.page);
+    if (set?.section && meta.page && !set.fileStructure) openPage(set, meta.page);
     container = set?.section ?? page;
     rootX = set ? set.x : clearOf(page);
     rootY = set ? set.y : 0;
@@ -2156,6 +2271,7 @@ export function createApplier(api: PluginAPI) {
           root: done,
           components: components as ComponentSet,
           ...(held.section ? { section: held.section } : {}),
+          ...(held.fileStructure ? { on: held.page, label: versionLabel } : {}),
           ...(versionPage ? { page: versionPage, label: versionLabel } : {}),
           ...(versionLinks.length > 0 ? { links: versionLinks } : {}),
         });
@@ -2229,7 +2345,7 @@ export function createApplier(api: PluginAPI) {
    */
   async function addInteractions(set: HeldSet): Promise<{ made: number; failed: number } | null> {
     const { finished } = set;
-    if (!finished.some((f) => f.page)) return null;
+    if (!finished.some((f) => f.page) && !set.fileStructure) return null;
     let made = 0;
     let failed = linkFailures;
     linkFailures = 0;
@@ -2263,6 +2379,10 @@ export function createApplier(api: PluginAPI) {
     }
     // A cancel while the clicks were added took the set back: its frames are gone.
     if (held !== set) return { made, failed };
+    if (set.fileStructure) {
+      setPageFlows(set, set.fileStructure.name);
+      return finished.some((f) => f.page) ? { made, failed } : null;
+    }
     const flows: { nodeId: string; name: string }[] = [];
     const pages = [...new Set(finished.flatMap((f) => (f.page ? [f.page.index] : [])))];
     for (const index of pages) {
@@ -2284,6 +2404,30 @@ export function createApplier(api: PluginAPI) {
       // The frames and their links stay; the user can start a flow on them by hand.
     }
     return { made, failed };
+  }
+
+  /**
+   * In the File structure placement, one flow per page this import built on, at its first site
+   * page's frame, named after the site and the frame's label. The page's other flows stay.
+   */
+  function setPageFlows(set: HeldSet, name: string): void {
+    for (const on of new Set(set.finished.map((f) => f.on))) {
+      if (!on) continue;
+      const own = set.finished.filter((f) => f.on === on);
+      const first = own.reduce((best, f) =>
+        (f.page?.index ?? 0) < (best.page?.index ?? 0) ? f : best
+      );
+      const ids = new Set(own.map((f) => f.root.id));
+      try {
+        const kept = on.flowStartingPoints.filter((f) => !ids.has(f.nodeId));
+        on.flowStartingPoints = [
+          ...kept,
+          { nodeId: first.root.id, name: `${name} — ${first.label ?? ""}` },
+        ];
+      } catch {
+        // The frames and their links stay; the user can start a flow on them by hand.
+      }
+    }
   }
 
   /** Sizes a device set's section to its frames and padding. Gives 1 if Figma refused it. */
@@ -2326,13 +2470,55 @@ export function createApplier(api: PluginAPI) {
       kept.push(box);
     }
     held.sections = kept;
-    layoutFailures += placeSections(held);
+    const plan = held.fileStructure;
+    if (plan) {
+      // Each page's frames and mains are laid out on that page, under its own sections.
+      // Shared mains made on a page whose frame failed go there below what the page held.
+      const sharedOn = plan.sharedPage;
+      if (held.shared && sharedOn && !finished.some((f) => f.on === sharedOn)) {
+        const at = { x: 0, y: plan.rows.get(sharedOn) ?? 0 };
+        try {
+          held.shared.components.layOut({ ...at, width: 0 }, at);
+          held.shared.components.moveTo(at.x, at.y);
+        } catch {
+          layoutFailures++;
+        }
+      }
+      for (const on of new Set(finished.map((f) => f.on))) {
+        const own = finished.filter((f) => f.on === on);
+        const boxes = kept.filter((b) => own.some((f) => f.section === b));
+        layoutFailures += placeSections({
+          ...held,
+          finished: own,
+          sections: boxes,
+          ...(held.shared && plan.sharedPage === on
+            ? { shared: held.shared }
+            : { shared: undefined }),
+        });
+      }
+    } else {
+      layoutFailures += placeSections(held);
+    }
     const set = held;
     const links = await addInteractions(set);
     // A cancel while the interactions were added took the set back already.
     if (held !== set) return NO_SET;
+    if (plan) {
+      // A page made for a device whose frame failed goes; PROTOTYPE stays while it labels a page.
+      for (const made of [...plan.created].reverse()) {
+        const empty = made.children.length === 0;
+        if (!empty || (made.name === "PROTOTYPE" && labelsSomething(api))) continue;
+        cleaning = Promise.all([cleaning, dropPage(made, plan.start)]);
+      }
+    }
     api.commitUndo();
-    select(target, kept.length > 0 ? kept : frames);
+    if (plan) {
+      // The user stays where they were; what landed there is selected.
+      const here = kept.filter((b) => b.parent === plan.start);
+      if (here.length > 0) select(plan.start, here);
+    } else {
+      select(target, kept.length > 0 ? kept : frames);
+    }
     const shared = held.shared?.components;
     const result = {
       ...(tokens?.counts() ?? NO_TOKENS),

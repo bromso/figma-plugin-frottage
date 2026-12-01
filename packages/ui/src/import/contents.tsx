@@ -177,10 +177,12 @@ export function ContentsSection({
           onValueChange={(value) =>
             onChange({
               ...choice,
-              placement: value === "current-page" ? "current-page" : "new-page",
+              placement:
+                value === "current-page" || value === "new-page" ? value : "file-structure",
             })
           }
         >
+          <PlacementRow value="file-structure" label="File structure" />
           <PlacementRow value="new-page" label="New page" />
           <PlacementRow value="current-page" label="Current page" />
         </RadioGroup>
