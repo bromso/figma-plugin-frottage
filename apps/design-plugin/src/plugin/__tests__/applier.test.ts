@@ -1531,7 +1531,7 @@ describe("a device set", () => {
       await a.begin({
         ...meta,
         name: onPage?.name ?? TITLE,
-        version: { index, label: d.label ?? d.device },
+        version: { index, label: ("label" in d && d.label) || d.device },
         device: { mode: d.device, breakpoint: d.breakpoint },
         ...(onPage ? { page: onPage } : {}),
       });
@@ -1656,7 +1656,7 @@ describe("a device set", () => {
       ]);
       expect(pageNamed(f, "↔️ Responsive").flowStartingPoints[0].name).toBe(`${TITLE} — Responsive`);
       // The user stays on the page they were on.
-      expect(f.figma.currentPage).toBe(f.page);
+      expect(f.figma.currentPage as unknown).toBe(f.page);
       expect(r?.rootIds).toHaveLength(6);
     });
 
@@ -1696,7 +1696,7 @@ describe("a device set", () => {
       expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1", "💻 Laptop"]);
       expect(p.children).toEqual([mine]);
       expect(p.flowStartingPoints).toEqual([{ nodeId: mine.id, name: "Mine" }]);
-      expect(f.figma.currentPage).toBe(f.page);
+      expect(f.figma.currentPage as unknown).toBe(f.page);
     });
 
     test("a frame whose kind has no page of its own stays on the page that was open", async () => {

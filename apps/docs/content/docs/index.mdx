@@ -49,7 +49,7 @@ Frottage does not read Svelte code, because Svelte compiles components away, or 
 
 When the popup opens, it reads the page's CSS breakpoints; Capture waits for them, for up to 1.5 seconds. Breakpoints within 2 px of each other count as one. Under the devices, a `Breakpoints` list shows one row per breakpoint range: its name (`sm`, `min 576`, `base`), the width it is captured at, and a checkbox, ticked by default. If a ticked device covers the range, the row shows that device's name, such as Laptop, instead of a checkbox. The list is hidden when the page records no breakpoints. Capture records each device by name, such as Laptop or Tablet portrait, with a nominal height, and adds one extra capture for each ticked breakpoint no device covers.
 
-The plugin shows "What's in this file" before it imports. It lists a Devices group (rows such as `Laptop 1512`) and a Breakpoints group (rows such as `sm 640`, or `min 576` when the name already holds the width), each with a checkbox per row, then a Themes group with a checkbox for Light and Dark, the collections it will make, and a choice of New page or Current page. Once a mode limit is known, it warns when the import would exceed it.
+The plugin shows "What's in this file" before it imports. It lists a Devices group (rows such as `Laptop 1512`) and a Breakpoints group (rows such as `sm 640`, or `min 576` when the name already holds the width), each with a checkbox per row, then a Themes group with a checkbox for Light and Dark, the collections it will make, and a choice of File structure (the default), New page or Current page. Once a mode limit is known, it warns when the import would exceed it.
 
 The import adds two collections beside the layered ones. `Device` has one mode per device, with `device/width` and `device/height`. `Breakpoint` has one mode per CSS range: `base`, `sm`, `md`, `lg`, `xl`, `2xl`, or `min <width>` for other widths. It holds `breakpoint/min-width` and `breakpoint/max-width`. The modes show smallest to largest. When a file's mode limit leaves some out, the ones the frames are in are kept first, the widest device's first, so the extra captures' ranges go before any frame's. Each capture is placed by the width the page was laid out at, so a scrollbar doesn't move it into the range below. A value that changes by width, such as a heading size, goes Theme, then Breakpoint, then a raw value for each breakpoint.
 
@@ -97,6 +97,16 @@ In the plugin, a file of several pages imports as one site. "What's in this file
 Links between the pages become prototype interactions. A layer that links to another imported page gets a click that navigates to that page's frame of the same kind: from a Laptop frame to the target's Laptop frame, from a Responsive frame to its Responsive frame. The interaction sits on the layer the link was recorded on, inside a component instance too; a component's main has none, as every page shares it. A link to the page it is on, to a page that wasn't imported, or to another site gets none. Each page's first frame and its Responsive frame are flow starting points named after the page, so Present starts there. The report says how many links became interactions (`Links: 24 became prototype interactions.`) and how many point to pages that were not imported.
 
 The report names the pages (`Pages: Home, Pricing`); lines about a later page's Responsive frame start with its path. The contents line under the ticks counts the first page's components. A file from an older build, without the run's page list, imports page by page as before.
+
+## File structure
+
+With **File structure** (the default placement), the import fills a file laid out like a design file:
+- a `PROTOTYPE` group with `↔️ Responsive` and a page per device (`📺 TV`, `🖥️ Desktop`, `💻 Laptop`, `📱 Tablet Portrait`, `📱 Tablet Landscape`, `📱 Phone Portrait`, `📱 Phone Landscape`, `⌚️ Watch`);
+- then `---` and an `ELEMENTS` group.
+
+Pages are matched by name, so `Laptop` and `💻 Laptop` are the same page, whatever their emoji or capitals. A page the file lacks is added after the nearest page before it in that order, and a device you didn't capture gets no page. Your other pages keep their names and places.
+
+Each device page holds one section per web page, named after the page, side by side in the site's order and in a row below whatever the page already held. Each Responsive frame goes on `↔️ Responsive`. Each page gets its own prototype flow, named after the site and device, which starts at the first web page, and its links go to the other web pages on the same page. Cancel removes what the import added and the pages it made. You stay on the page you were on. The shared components still sit under the first frames they were made with; their own page comes next.
 
 ## Dark mode
 
