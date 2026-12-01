@@ -1,5 +1,15 @@
 # @repo/ui
 
+## 2.15.1
+
+### Patch Changes
+
+- [#84](https://github.com/bromso/figma-plugin-frottage/pull/84) [`32ae786`](https://github.com/bromso/figma-plugin-frottage/commit/32ae786e381c15b9ddc93ea16686796dd6faca11) Thanks [@bromso](https://github.com/bromso)! - A header or footer that every page repeats says its accessibility notes once, on the first page, instead of on every page.
+- Updated dependencies [[`32ae786`](https://github.com/bromso/figma-plugin-frottage/commit/32ae786e381c15b9ddc93ea16686796dd6faca11)]:
+  - @repo/figma-mapper@0.21.1
+  - @repo/common@2.15.1
+  - @repo/capture-schema@0.21.1
+
 ## 2.15.0
 
 ### Minor Changes
