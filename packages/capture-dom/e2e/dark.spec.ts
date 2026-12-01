@@ -99,6 +99,9 @@ test("a light page's pair is its dark mode: element-level variables, utilities a
   expect(textIn(dark, "para")?.r).toBeCloseTo(0xd1 / 255, 2);
   // The button's dark background, read at once: transitions are stopped for the pass.
   expect(byClass(dark, "btn")?.style.backgroundColor.r).toBeCloseTo(0x26 / 255, 2);
+  // The moon is scaled to nothing in Light, as Tailwind 4's scale-0 does.
+  expect(byClass(twin, "moon")?.visible ?? false).toBe(false);
+  expect(byClass(dark, "moon")?.visible).toBe(true);
   // The sun shows only in Light.
   expect(byClass(twin, "sun")?.visible).toBe(true);
   expect(byClass(dark, "sun")?.visible ?? false).toBe(false);
@@ -108,7 +111,9 @@ test("a light page's pair is its dark mode: element-level variables, utilities a
       .map((n) => n.key)
       .filter(Boolean)
       .sort();
-  expect(keys(dark).every((k) => keys(twin).includes(k))).toBe(true);
+  // Every element pairs but the moon, which shows only in Dark and is dropped from Light.
+  const moon = byClass(dark, "moon")?.key;
+  expect(keys(dark).filter((k) => !keys(twin).includes(k))).toEqual([moon]);
 });
 
 test("a page loaded dark is paired with its Light mode, and stays dark after", async ({ page }) => {

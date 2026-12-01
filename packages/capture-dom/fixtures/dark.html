@@ -14,11 +14,15 @@
       .dark\:bg-input:is(.dark *){background:#262626;border-color:#333}
       .sun{display:block;width:16px;height:16px;background:#f59e0b}
       .dark\:hidden:is(.dark *){display:none}
+      .moon{display:block;width:16px;height:16px;background:#6366f1;scale:0}
+      .dark\:scale-100:is(.dark *){scale:1}
+      .dark\:scale-0:is(.dark *){scale:0}
     </style>
   </head>
   <body>
     <article class="prose dark:prose-invert"><p class="para">Privacy policy text.</p></article>
     <button class="btn dark:bg-input">Outline</button>
     <span class="sun dark:hidden"></span>
+    <span class="moon dark:scale-100"></span>
   </body>
 </html>
