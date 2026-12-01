@@ -97,6 +97,8 @@ export type DeviceMerge = {
    * `breakpoint`, the widest mode; `checks` are what the plugin compares it with in each mode.
    */
   responsive?: { plan: LayerPlan; checks: ResponsiveCheck[]; breakpoint: string };
+  /** In a site's merge, the parts its pages repeat that became components, by name. */
+  siteParts?: string[];
   /** In a site's merge, each page's responsive frame, or none for a page that makes none. */
   responsivePages?: (DeviceMerge["responsive"] | undefined)[];
 };
@@ -2410,5 +2412,6 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
     plain: shared.plain,
     report,
     responsivePages,
+    ...(siteNames.size > 0 ? { siteParts: [...siteNames] } : {}),
   };
 }
