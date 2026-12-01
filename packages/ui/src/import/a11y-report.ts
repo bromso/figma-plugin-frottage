@@ -140,3 +140,22 @@ export function pageLines(page: PageA11y): string[] {
   }
   return lines;
 }
+
+/**
+ * A site component (a header, a footer) says the same on every page: its notes stay on the first
+ * page's instances, and every later page's instances of it say none. `pages` holds each annotated
+ * frame's ops with its page index; `siteKeys` the site components' main keys.
+ */
+export function onceForSite(
+  pages: { index: number; ops: PlanOp[] }[],
+  siteKeys: Set<string>
+): void {
+  if (siteKeys.size === 0) return;
+  const first = Math.min(...pages.map((p) => p.index));
+  for (const { index, ops } of pages) {
+    if (index === first) continue;
+    for (const op of ops) {
+      if (op.op === "instance" && siteKeys.has(op.key)) delete op.a11yAt;
+    }
+  }
+}

@@ -2029,6 +2029,7 @@ describe("components across devices", () => {
       expect(headers).toHaveLength(1);
       for (const plan of merge.plans) expect(headerKeyIn(plan)).toHaveLength(1);
       expect(merge.report).toContain("Site components: Header (2 pages).");
+      expect(merge.siteParts).toEqual(["Header"]);
       // The buttons stay their own set's instances.
       expect(variantsOf(merge.components, "Button").length).toBeGreaterThan(0);
     });

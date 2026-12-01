@@ -34,6 +34,7 @@ import {
   frameLines,
   hasA11yFacts,
   noteFrame,
+  onceForSite,
   type PageA11y,
   pageA11y,
   pageLines,
@@ -1207,6 +1208,22 @@ function devicesSpec(
     noteFrame(frame, member.plan.ops, passed, unthemed);
     a11yFrames.push({ member, index, frame });
   }
+  // A header or footer every page repeats is said once, on the first page, once counted above.
+  const siteNamed = new Set(merge.siteParts ?? []);
+  const siteKeys = new Set(
+    ops.flatMap((op) =>
+      op.op === "frame" &&
+      op.parent === null &&
+      op.component &&
+      (siteNamed.has(op.component.name) || siteNamed.has(op.component.set?.name ?? ""))
+        ? [op.component.key]
+        : []
+    )
+  );
+  onceForSite(
+    a11yFrames.map(({ member, index }) => ({ index, ops: member.plan.ops })),
+    siteKeys
+  );
   return {
     members,
     ...(shared ? { shared } : {}),
