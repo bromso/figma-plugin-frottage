@@ -64,6 +64,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     page?: { index: number; name: string };
     /** A lone capture's device, whose page the File structure puts it on. */
     filePage?: string;
+    /** An element page of the File structure this frame goes on. */
+    elementPage?: string;
   }): void;
   importTokens(tokens: PlanTokens, options: ImportOptions): void;
   importModes(tokens: PlanVersionTokens, options: ImportOptions): { droppedVersions: number[] };

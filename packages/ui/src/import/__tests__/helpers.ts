@@ -201,8 +201,15 @@ export type FakePort = ImportPort & {
   tokensOptions?: ImportOptions;
   beginMeta?: Parameters<ImportPort["begin"]>[0];
   tokensSent?: PlanTokens;
-  /** Every begin, in order. */
+  /** Every begin of a frame of the page, in order. */
   begins: Parameters<ImportPort["begin"]>[0][];
+  /**
+   * The File structure's element pages, by begin: kept apart, with their batches and ends, so the
+   * frames of the page are counted as before.
+   */
+  elementBegins: Parameters<ImportPort["begin"]>[0][];
+  /** Whether the version under way is an element page. */
+  inElement?: boolean;
   batches: PlanOp[][];
   modesSent?: PlanVersionTokens;
   droppedVersions: number[];
@@ -220,6 +227,7 @@ export function fakePort(fonts: FontRef[] = [{ family: "Inter", style: "Regular"
     prefs: new Map(),
     batchSizes: [],
     begins: [],
+    elementBegins: [],
     batches: [],
     droppedVersions: [],
     tokensCalls: [],
@@ -251,6 +259,11 @@ export function fakePort(fonts: FontRef[] = [{ family: "Inter", style: "Regular"
       return port.modeLimit;
     },
     async begin(meta) {
+      port.inElement = meta.elementPage !== undefined;
+      if (port.inElement) {
+        port.elementBegins.push(meta);
+        return;
+      }
       port.log.push("begin");
       port.beginMeta = meta;
       port.begins.push(meta);
@@ -261,16 +274,19 @@ export function fakePort(fonts: FontRef[] = [{ family: "Inter", style: "Regular"
       return { droppedVersions: port.droppedVersions };
     },
     async tokens(tokens, options) {
+      if (port.inElement) return;
       port.log.push("tokens");
       port.tokensSent = tokens;
       port.tokensCalls.push(tokens);
       port.tokensOptions = options;
     },
     async image() {
+      if (port.inElement) return { ok: true };
       port.log.push("image");
       return { ok: true };
     },
     async batch(ops: PlanOp[]) {
+      if (port.inElement) return;
       port.log.push("batch");
       port.batchSizes.push(ops.length);
       port.batches.push(ops);
@@ -279,6 +295,10 @@ export function fakePort(fonts: FontRef[] = [{ family: "Inter", style: "Regular"
       if (failing && port.failVersion === port.beginMeta?.version?.index) throw new Error("boom");
     },
     async end() {
+      if (port.inElement) {
+        port.inElement = false;
+        return port.endResult;
+      }
       port.log.push("end");
       if (port.failOn === "end") throw new Error("boom");
       return port.endResult;
