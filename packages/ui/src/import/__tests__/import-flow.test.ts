@@ -2243,6 +2243,38 @@ describe("a device set", () => {
     expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
   });
 
+  test("the File structure adds the element pages after the frames; other placements don't", async () => {
+    const pages = async (placement: string) => {
+      const { port, last } = await runDevices([devicesFile()], fakePort(), (_, d) => ({
+        ...d,
+        contents: {
+          devices: [true, true, true],
+          extras: [true],
+          placement: placement as "new-page",
+        },
+      }));
+      if (last.step !== "done") throw new Error(last.step);
+      return {
+        elements: port.elementBegins.flatMap((b) => (b.elementPage ? [b.elementPage] : [])),
+        labels: last.versions.map((v) => v.label),
+      };
+    };
+    const filed = await pages("file-structure");
+    expect(filed.elements).toContain("🎨 Palette");
+    expect(filed.elements).toContain("📐 Device");
+    // The report lists the device frames only.
+    expect(filed.labels.some((l) => l.includes("Palette"))).toBe(false);
+    expect((await pages("current-page")).elements).toEqual([]);
+  });
+
+  test("when every size fails, no element page is made", async () => {
+    const port = fakePort();
+    port.failOn = "batch";
+    const { last } = await runDevices([devicesFile()], port);
+    expect(last.step).toBe("error");
+    expect(port.elementBegins).toEqual([]);
+  });
+
   test("a lone capture of one device names its device's page for the File structure", async () => {
     const file = deviceSetFile({ devices: [{ name: "Laptop", width: 1512, height: 982 }] });
     const { port } = await runDevices([file]);

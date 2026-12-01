@@ -23,6 +23,7 @@ import {
   type PlanOptions,
   type PlanTokens,
   type PlanVersionTokens,
+  planElementPages,
   type ResponsiveCheck,
   rateContrast,
   stripTokens,
@@ -246,6 +247,8 @@ export type ImportPort = {
     page?: { index: number; name: string };
     /** A lone capture's device, whose page the File structure puts it on. */
     filePage?: string;
+    /** An element page of the File structure this frame goes on. */
+    elementPage?: string;
   }): Promise<void>;
   tokens(tokens: PlanTokens, options: ImportOptions): Promise<void>;
   /** A set's tokens. Gives the versions that got no mode, which must lose their tokens. */
@@ -505,6 +508,8 @@ export type PreparedVersion = {
   responsive?: { checks: ResponsiveCheck[] };
   /** A lone capture's device, whose page the File structure puts it on. */
   filePage?: string;
+  /** An element page of the File structure this frame goes on. */
+  elementPage?: string;
   /** In a site, the page this frame is of. */
   page?: { index: number; name: string };
 };
@@ -577,8 +582,18 @@ export async function importVersion(
   ctx: VersionContext
 ): Promise<VersionReport | null> {
   const { port, onState, signal, file } = ctx;
-  const { plan, assets, version, setIndex, device, components, responsive, page, filePage } =
-    prepared;
+  const {
+    plan,
+    assets,
+    version,
+    setIndex,
+    device,
+    components,
+    responsive,
+    page,
+    filePage,
+    elementPage,
+  } = prepared;
   const inSet = setIndex !== undefined;
   const before = ctx.progress?.done ?? 0;
   let begun = false;
@@ -605,6 +620,7 @@ export async function importVersion(
       ...(responsive ? { responsive } : {}),
       ...(page ? { page } : {}),
       ...(filePage ? { filePage } : {}),
+      ...(elementPage ? { elementPage } : {}),
     });
     // A Cancel pressed while begin ran waits for it to return, then undoes what it made.
     if (signal?.aborted) return await stop();
@@ -680,6 +696,10 @@ type SetMember = {
   responsive?: { checks: ResponsiveCheck[] };
   /** In a site, the page the frame is of. */
   page?: { index: number; name: string };
+  /** An element page of the File structure (`🎨 Palette`, …): no frame of the page, unreported. */
+  elementPage?: string;
+  /** The root's name, when not its page's or capture's: an element page's is the site's. */
+  rootName?: string;
   /** Set once the frame is in Figma: only those count in the set's report. */
   imported?: boolean;
 };
@@ -1078,7 +1098,26 @@ function devicesSpec(
           },
         ]
       : [];
-  const members = site ? sitePages() : [...frames, ...responsiveMember];
+  const pageMembers = site ? sitePages() : [...frames, ...responsiveMember];
+  // The File structure's element pages: the variables and text styles this set made, shown and
+  // bound, after the frames, on the widest frame's modes so they resolve.
+  const widestPlan = widest ? (merge.plans[widest.index] as Plan) : undefined;
+  const elementMembers: SetMember[] =
+    placement === "file-structure" && options.tokens && widest && widestPlan
+      ? planElementPages(
+          layers,
+          widestPlan.tokens.textStyles,
+          site?.name ?? importName((set.versions[0] as LoadedFile).capture.source)
+        ).map((element) => ({
+          version: set.versions[widest.index] as LoadedFile,
+          plan: { ...widestPlan, ops: element.ops, fonts: element.fonts, assetHashes: [] },
+          label: element.page,
+          elementPage: element.page,
+          rootName: site?.name ?? importName((set.versions[0] as LoadedFile).capture.source),
+          device: { mode: widest.device, breakpoint: widest.breakpoint },
+        }))
+      : [];
+  const members = [...pageMembers, ...elementMembers];
   // A site's links point at its imported pages; a main's layers and other links keep none.
   let elsewhere = 0;
   if (site?.addresses) {
@@ -1100,7 +1139,7 @@ function devicesSpec(
   /** Each frame's issues and passes, gathered into its page's once the frame has imported. */
   const a11yFrames: { member: SetMember; index: number; frame: PageA11y }[] = [];
   for (const member of members) {
-    if (member.responsive || !options.a11yAnnotations) {
+    if (member.responsive || member.elementPage || !options.a11yAnnotations) {
       dropA11y(member.plan.ops);
       continue;
     }
@@ -1221,12 +1260,22 @@ async function importSet(
 
     let plainFrames = 0;
     let done = 0;
+    /** The element pages Figma couldn't make, which the notes name. */
+    const elementFailed: string[] = [];
+    let lastFile: FileInfo | undefined;
     for (const [i, member] of members.entries()) {
       if (signal?.aborted) return await stop();
+      // With no frame of the page made, the set fails as a whole: no element page shows its tokens.
+      if (member.elementPage && kept.length === 0) continue;
       const { version } = member;
-      // The responsive frame is one more frame of the last file, not a file of its own.
+      // The responsive frame is one more frame of the last file, not a file of its own; so are the
+      // element pages.
       const index = Math.min(ctx.firstFile + i, ctx.totalFiles);
-      const file: FileInfo = { index, total: ctx.totalFiles, name: version.name, unit };
+      const file: FileInfo =
+        member.elementPage && lastFile
+          ? lastFile
+          : { index, total: ctx.totalFiles, name: version.name, unit };
+      lastFile = file;
       onState({ step: "working", done, total, file });
       // A frame left without its modes loses its own tokens; the shared mains keep theirs.
       const own = dropped.has(i) ? stripTokens(member.plan) : member.plan;
@@ -1239,11 +1288,12 @@ async function importSet(
           {
             plan,
             // The responsive frame holds layers of every width, and so their images.
-            assets:
-              carry || member.responsive
+            assets: member.elementPage
+              ? new Map()
+              : carry || member.responsive
                 ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
                 : await ctx.assetsOf(version),
-            rootName: member.page?.name ?? importName(version.capture.source),
+            rootName: member.rootName ?? member.page?.name ?? importName(version.capture.source),
             version: {
               name: version.name,
               label: member.label,
@@ -1258,6 +1308,7 @@ async function importSet(
               : {}),
             ...(member.responsive ? { responsive: member.responsive } : {}),
             ...(member.page ? { page: member.page } : {}),
+            ...(member.elementPage ? { elementPage: member.elementPage } : {}),
           },
           { port, onState, signal, options, file, progress: { done, total } }
         );
@@ -1265,13 +1316,18 @@ async function importSet(
           open = false;
           return cancelled;
         }
-        kept.push(report);
+        // An element page is no frame of the page: it stays out of the report's frames.
+        if (!member.elementPage) kept.push(report);
         member.imported = true;
         carry = undefined;
         if (dropped.has(i)) plainFrames += 1;
       } catch (error) {
-        failed.add(version);
-        fail(nameOf(version), error, version.several);
+        // An element page is no size of the page: its failure is a note of its own.
+        if (member.elementPage) elementFailed.push(member.elementPage);
+        else {
+          failed.add(version);
+          fail(nameOf(version), error, version.several);
+        }
       }
       done += plan.ops.length;
       // Let this frame's plan go before the next is made.
@@ -1298,7 +1354,10 @@ async function importSet(
         variablesReused: result.variablesReused,
         tokenFailures: result.tokenFailures,
         layoutFailures: result.layoutFailures,
-        notes: spec.notes(result, kept),
+        notes: [
+          ...spec.notes(result, kept),
+          ...elementFailed.map((page) => `The ${page} page couldn't be made.`),
+        ],
         ...(theme ? { theme } : {}),
       },
     };
@@ -1311,7 +1370,9 @@ async function importSet(
         // The failures below are what matter.
       }
     }
-    const frames = members.length > 0 ? members.map((m) => m.version) : set.versions;
+    // The element pages are no sizes of the page: the sizes alone are named.
+    const sizes = members.filter((m) => !m.elementPage);
+    const frames = sizes.length > 0 ? sizes.map((m) => m.version) : set.versions;
     for (const version of frames)
       if (!failed.has(version)) fail(nameOf(version), error, version.several);
     return { versions: [], report: null, cancelled: false };

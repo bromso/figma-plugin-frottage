@@ -119,3 +119,8 @@ export function labelsSomething(api: PluginAPI, label: string): boolean {
         : null;
   return under !== null && [...under].some((name) => findPage(api, name) !== null);
 }
+
+/** Whether `name` is one of the element pages under ELEMENTS, exactly as the template names it. */
+export function isElementPage(name: string): boolean {
+  return UNDER_ELEMENTS.has(name);
+}
