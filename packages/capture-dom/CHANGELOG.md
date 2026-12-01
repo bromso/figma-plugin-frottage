@@ -1,5 +1,17 @@
 # @repo/capture-dom
 
+## 0.15.0
+
+### Minor Changes
+
+- [#58](https://github.com/bromso/figma-plugin-frottage/pull/58) [`9f89623`](https://github.com/bromso/figma-plugin-frottage/commit/9f89623448ea248173dc5dfb4415551f57ce7b8a) Thanks [@bromso](https://github.com/bromso)! - Capture what hover, focus and disabled change for every recognised component, focus rings and colours written through CSS variables included, as `states` on each element; the mapper reads hover from it and from older files' `hover`.
+
+### Patch Changes
+
+- Updated dependencies [[`9f89623`](https://github.com/bromso/figma-plugin-frottage/commit/9f89623448ea248173dc5dfb4415551f57ce7b8a)]:
+  - @repo/capture-schema@0.15.0
+  - @repo/component-probe@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

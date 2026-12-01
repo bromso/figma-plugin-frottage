@@ -1,5 +1,20 @@
 # @repo/ui
 
+## 2.10.0
+
+### Minor Changes
+
+- [#56](https://github.com/bromso/figma-plugin-frottage/pull/56) [`65fea18`](https://github.com/bromso/figma-plugin-frottage/commit/65fea1833f0d2deeaa25b8069ec73c4954141b4c) Thanks [@bromso](https://github.com/bromso)! - Write each device frame's accessibility notes as Figma annotations in seven plugin-made categories, behind an "Accessibility annotations" option that is on by default, and report annotations per frame kind, issues per page and texts that pass contrast.
+
+- [#59](https://github.com/bromso/figma-plugin-frottage/pull/59) [`da51d08`](https://github.com/bromso/figma-plugin-frottage/commit/da51d085b92228615a0d7471ba547471edc6d769) Thanks [@bromso](https://github.com/bromso)! - Components get a State property with Default, Hover, Focus and Disabled from the page's state rules; a disabled occurrence becomes an instance set to State=Disabled; the option is now "Component states", on by default; the report counts components per state.
+
+### Patch Changes
+
+- Updated dependencies [[`65fea18`](https://github.com/bromso/figma-plugin-frottage/commit/65fea1833f0d2deeaa25b8069ec73c4954141b4c), [`9f89623`](https://github.com/bromso/figma-plugin-frottage/commit/9f89623448ea248173dc5dfb4415551f57ce7b8a), [`da51d08`](https://github.com/bromso/figma-plugin-frottage/commit/da51d085b92228615a0d7471ba547471edc6d769)]:
+  - @repo/figma-mapper@0.15.0
+  - @repo/capture-schema@0.15.0
+  - @repo/common@2.10.0
+
 ## 2.9.0
 
 ### Minor Changes
