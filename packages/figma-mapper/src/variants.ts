@@ -15,7 +15,7 @@ import {
   rootSize,
   type Tree,
 } from "./components";
-import type { HoverPatch } from "./hover";
+import type { StatePatches } from "./hover";
 import type { PlanComponentProperty, PlanOp, PlanPaint, PlanPropertyValues } from "./plan";
 import type { Joiner, LayoutValue, Placed } from "./responsive";
 
@@ -1377,7 +1377,7 @@ export type VariantInput = {
   ops: PlanOp[];
   /** A node id to the component it is the root of. */
   named: Map<string, FoundComponent>;
-  hovers?: Map<string, HoverPatch>;
+  hovers?: Map<string, StatePatches>;
   /** Name each instance text's captured id, for a capture with a language. */
   sources?: boolean;
   /**
@@ -1544,7 +1544,7 @@ export function shareVariantSets(
 export function extractVariantSets(
   ops: PlanOp[],
   named: Map<string, FoundComponent>,
-  hovers: Map<string, HoverPatch> = new Map(),
+  hovers: Map<string, StatePatches> = new Map(),
   /** Name each instance text's captured id, for a capture with a language. */
   sources = false
 ): Omit<SharedSets, "definitions" | "pages" | "sizes"> & { ops: PlanOp[] } {

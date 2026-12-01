@@ -2,7 +2,7 @@ import type { Capture, PageLanguage } from "@repo/capture-schema";
 import { breakpointName } from "@repo/capture-schema/css-values";
 import { isRadiusDiffers, isThemeNote, MAX_VARIABLES } from "./catalogue";
 import { canvasInstances, extractComponents } from "./components";
-import type { HoverPatch } from "./hover";
+import type { StatePatches } from "./hover";
 import { languageHrefMap, pairTexts } from "./languages";
 import { COLLECTION_NAMES, COLLECTION_ORDER, orderVariables } from "./layering";
 import { isSectionName } from "./names";
@@ -908,7 +908,7 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
             hovers: new Map(
               [...hovers].map(([id, patch]) => [
                 id,
-                rekeyed(patch, themeKey, styleKey) as HoverPatch,
+                rekeyed(patch, themeKey, styleKey) as StatePatches,
               ])
             ),
           }
@@ -1152,6 +1152,8 @@ function shareComponents(
     );
     const lines = new Set(input.lines);
     const made = shared.definitions.filter((d) => d.owner === k).length;
+    // Whether an occurrence was disabled is on its instance now; plain layers keep none.
+    for (const op of found.ops) delete op.disabledState;
     next[i] = {
       ...plan,
       ops: found.ops.filter((op) => !own.has(op)),

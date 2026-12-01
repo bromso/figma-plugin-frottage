@@ -1,4 +1,4 @@
-import { type HoverPatch, inheritedRanges } from "./hover";
+import { type HoverPatch, inheritedRanges, STATES, type State, type StatePatches } from "./hover";
 import type {
   A11yNote,
   PlanComponentProperty,
@@ -74,6 +74,9 @@ const PLACEMENT = [
   "linkPage",
   "a11y",
   "a11yAt",
+  // Disabled is a state of the instance, not a look of the component.
+  "disabledState",
+  "state",
 ];
 const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
   text: ["text", "runs"], // the runs' looks are added back by `runLooks`
@@ -485,6 +488,7 @@ function instanceOp(
       (isFixed(layout, "sizingV") && h !== first.h),
     overrides,
     ...(node.properties ? { properties: node.properties } : {}),
+    ...(node.op.disabledState ? { state: "Disabled" as const } : {}),
     ...(childLayout ? { childLayout } : {}),
     ...(node.op.nodeKey !== undefined ? { nodeKey: node.op.nodeKey } : {}),
     ...(() => {
@@ -510,7 +514,9 @@ export function flatten(top: Tree, rename: (id: string) => string, sources: bool
       out.push(...instanceOps(node, id, parent as string, rename, sources));
       continue;
     }
-    out.push({ ...op, id, parent } as PlanOp);
+    // A definition's layers are no occurrence: whether one was disabled goes on its instance.
+    const { disabledState: _instanceOnly, ...rest } = op;
+    out.push({ ...rest, id, parent } as PlanOp);
     for (let i = node.children.length - 1; i >= 0; i--) stack.push(childAt(node.children, i));
   }
   return out;
@@ -538,7 +544,11 @@ type OccurrenceHover = { patches: PlanHoverPatch[]; capped: boolean; swapped: nu
  * The hover patches of one occurrence, by index down the expanded tree, parents first, walked
  * beside the main. At a nested swap the main holds another component, so nothing there carries over.
  */
-function hoverOf(top: Tree, hovers: Map<string, HoverPatch>): OccurrenceHover {
+function hoverOf(
+  top: Tree,
+  hovers: Map<string, StatePatches>,
+  state: State = "hover"
+): OccurrenceHover {
   const first = top.component?.occurrences[0] as Tree;
   const out: OccurrenceHover = { patches: [], capped: false, swapped: 0 };
   const stack = [{ node: top, base: first, path: [] as number[] }];
@@ -546,11 +556,11 @@ function hoverOf(top: Tree, hovers: Map<string, HoverPatch>): OccurrenceHover {
     const { node, path } = at;
     let { base } = at;
     if (node.component && base.component !== node.component) {
-      out.swapped += hoversBelow(node, hovers);
+      out.swapped += hoversBelow(node, hovers, state);
       continue;
     }
     if (node !== top && node.component?.named) base = node.component.occurrences[0] as Tree;
-    const hover = hovers.get(node.op.id);
+    const hover = hovers.get(node.op.id)?.[state];
     const patch = hover && forMain(hover, path, base);
     if (patch) {
       if (out.patches.length >= MAX_HOVER_PATCHES) return { ...out, capped: true };
@@ -569,11 +579,11 @@ function hoverOf(top: Tree, hovers: Map<string, HoverPatch>): OccurrenceHover {
 }
 
 /** How many layers of a subtree change on hover. */
-function hoversBelow(top: Tree, hovers: Map<string, HoverPatch>): number {
+function hoversBelow(top: Tree, hovers: Map<string, StatePatches>, state: State): number {
   let count = 0;
   const stack = [top];
   for (let node = stack.pop(); node; node = stack.pop()) {
-    if (hovers.has(node.op.id)) count++;
+    if (hovers.get(node.op.id)?.[state]) count++;
     stack.push(...node.children);
   }
   return count;
@@ -642,7 +652,7 @@ function withSlot(ops: PlanOp[], holderId: string): PlanOp[] {
 
 export function definition(
   component: Component,
-  hovers: Map<string, HoverPatch>,
+  hovers: Map<string, StatePatches>,
   notes: HoverNotes,
   sources: boolean
 ): PlanOp[] {
@@ -652,16 +662,18 @@ export function definition(
   const holder = component.slot && nodeAt(first, component.slot);
   const [root, ...rest] = holder ? withSlot(flat, `${key}/${holder.op.id}`) : flat;
   const { childLayout: _placedByInstances, ...own } = root as Extract<PlanOp, { op: "frame" }>;
-  let hover: PlanHoverPatch[] = [];
+  const patched: Partial<Record<State, PlanHoverPatch[]>> = {};
   if (hovers.size > 0) {
-    // The first occurrence that changes on hover; the others share its structure.
-    for (const occurrence of component.occurrences) {
-      const found = hoverOf(occurrence, hovers);
-      if (found.capped) notes.capped++;
-      notes.swapped += found.swapped;
-      if (found.patches.length > 0) {
-        hover = found.patches;
-        break;
+    for (const state of STATES) {
+      // The first occurrence that changes in the state; the others share its structure.
+      for (const occurrence of component.occurrences) {
+        const found = hoverOf(occurrence, hovers, state);
+        if (found.capped) notes.capped++;
+        notes.swapped += found.swapped;
+        if (found.patches.length > 0) {
+          patched[state] = found.patches;
+          break;
+        }
       }
     }
   }
@@ -669,7 +681,7 @@ export function definition(
   const info = {
     key,
     name,
-    ...(hover.length > 0 ? { hover } : {}),
+    ...patched,
     ...(set ? { set } : {}),
     ...(properties && properties.length > 0 ? { properties } : {}),
   };
@@ -716,7 +728,7 @@ export function canvasInstances(ops: PlanOp[]): number {
 export function extractComponents(
   ops: PlanOp[],
   tags: Map<string, string>,
-  hovers: Map<string, HoverPatch> = new Map(),
+  hovers: Map<string, StatePatches> = new Map(),
   /** Name each instance text's captured id, for a capture with a language. */
   sources = false
 ): {

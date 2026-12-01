@@ -709,3 +709,134 @@ describe("fix round 2", () => {
     expect(extractVariantSets(ops, named).notJoined.size).toBe(0);
   });
 });
+
+describe("states as variants", () => {
+  const states = { ...on, hoverComponents: true };
+  const ring = { r: 0.6, g: 0.6, b: 0.6, a: 0.5 };
+  /** A button with the Mainline rules: hover, a focus ring and a disabled opacity. */
+  const stated = (
+    id: string,
+    props: CaptureComponent["props"],
+    { disabled = false, bg = white }: { disabled?: boolean; bg?: typeof white } = {}
+  ): ElementNode => {
+    const b = button(id, props, { bg, label: id.toUpperCase() });
+    return {
+      ...b,
+      opacity: disabled ? 0.5 : 1,
+      semantic: { ...b.semantic, ...(disabled ? { a11y: { states: { disabled: true } } } : {}) },
+      states: {
+        hover: { backgroundColor: red },
+        focus: {
+          boxShadows: [{ inset: false, x: 0, y: 0, blur: 0, spread: 3, color: ring }],
+          outline: { color: ring, width: 2, style: "solid", offset: 2 },
+        },
+        disabled: { opacity: 0.5 },
+      },
+    };
+  };
+
+  test("each definition carries hover, focus and disabled patches, outline included", () => {
+    const p = plan(
+      [stated("a", { variant: "outline" }), stated("b", { variant: "outline" })],
+      states
+    );
+    const component = mains(p)[0]?.component;
+    expect(component?.hover).toEqual([
+      { path: [], fills: [{ type: "SOLID", color: { r: 1, g: 0, b: 0 }, opacity: 1 }] },
+    ]);
+    expect(component?.focus?.[0]).toMatchObject({
+      path: [],
+      effects: [expect.objectContaining({ type: "DROP_SHADOW", spread: 3 })],
+      outline: { color: ring, width: 2, offset: 2 },
+    });
+    expect(component?.disabled).toEqual([{ path: [], opacity: 0.5 }]);
+  });
+
+  test("a disabled occurrence joins its combination; its instance is set Disabled", () => {
+    const p = plan(
+      [
+        stated("a", { variant: "outline" }),
+        stated("b", { variant: "outline", disabled: true }, { disabled: true }),
+        stated("c", {}, { bg: black }),
+      ],
+      states
+    );
+    // No Disabled property: Variant alone.
+    expect(variantNames(p, "Button").sort()).toEqual(["Variant=default", "Variant=outline"]);
+    expect(instance(p, "b")?.state).toBe("Disabled");
+    expect(instance(p, "a")?.state).toBeUndefined();
+    expect(p.ops.some((o) => "disabledState" in o)).toBe(false);
+  });
+
+  test("a combination seen only disabled still gets an enabled Default and a Disabled patch", () => {
+    const p = plan(
+      [
+        stated("a", { variant: "outline" }),
+        stated("c", { disabled: true }, { disabled: true, bg: black }),
+        stated("d", { disabled: true }, { disabled: true, bg: black }),
+      ],
+      states
+    );
+    const dark = mains(p).find((m) => m.component?.name === "Variant=default");
+    expect(dark?.opacity).toBe(1);
+    expect(dark?.component?.disabled).toEqual([{ path: [], opacity: 0.5 }]);
+    expect(instance(p, "c")?.state).toBe("Disabled");
+  });
+
+  test("a disabled look beyond opacity keeps the occurrence apart", () => {
+    const off = stated("b", { variant: "outline" }, { disabled: true, bg: black });
+    const p = plan(
+      [stated("a", { variant: "outline" }), stated("x", { variant: "outline" }), off],
+      states
+    );
+    expect(instance(p, "b")).toBeUndefined();
+  });
+
+  test("without disabled rules, Disabled stays a variant property", () => {
+    const plain = (id: string, props: CaptureComponent["props"], bg = white) =>
+      button(id, props, { bg, label: id });
+    const p = plan(
+      [plain("a", { disabled: false }), plain("b", { disabled: true }, black)],
+      states
+    );
+    expect(variantNames(p, "Button").sort()).toEqual(["Disabled=false", "Disabled=true"]);
+  });
+
+  test("with the option off nothing of the states is planned", () => {
+    const p = plan(
+      [
+        stated("a", { variant: "outline" }),
+        stated("b", { variant: "outline", disabled: true }, { disabled: true }),
+      ],
+      { ...states, hoverComponents: false }
+    );
+    expect(
+      mains(p).some((m) => m.component?.hover || m.component?.focus || m.component?.disabled)
+    ).toBe(false);
+    expect(p.ops.some((o) => o.op === "instance" && o.state)).toBe(false);
+  });
+
+  test("the report counts components per state, and names interactive ones without rules", () => {
+    const p = plan(
+      [
+        stated("a", { variant: "outline" }),
+        stated("b", { variant: "outline" }),
+        {
+          ...button("t1", {}, { found: { name: "Tab" } }),
+          semantic: { tag: "button", role: "tab" },
+        },
+        {
+          ...button("t2", {}, { found: { name: "Tab" } }),
+          semantic: { tag: "button", role: "tab" },
+        },
+      ],
+      states
+    );
+    expect(p.report.warnings).toContain(
+      "States: 1 component with Hover, 1 with Focus, 1 with Disabled."
+    );
+    expect(p.report.warnings).toContain(
+      "No state rules were found for Tab; their states may be drawn by script."
+    );
+  });
+});

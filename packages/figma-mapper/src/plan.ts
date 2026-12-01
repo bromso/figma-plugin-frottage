@@ -209,6 +209,8 @@ export type PlanHoverPatch = {
   /** [start, end) character ranges that take `textColor`; the runs with a color of their own stay. */
   ranges?: [number, number][];
   decoration?: PlanRun["decoration"];
+  /** A focus ring drawn with `outline`: an outside stroke, or a spread shadow beside a stroke. */
+  outline?: { color: PlanRgb & { a: number }; width: number; offset: number };
 };
 
 export type PlanOp = (
@@ -247,6 +249,10 @@ export type PlanOp = (
         key: string;
         name: string;
         hover?: PlanHoverPatch[];
+        /** What focus changes, as `hover`: a `State=Focus` variant. */
+        focus?: PlanHoverPatch[];
+        /** What disabled changes: a `State=Disabled` variant. */
+        disabled?: PlanHoverPatch[];
         /** On a variant of a component set: the set, and this variant's value of each property. */
         set?: { key: string; name: string; values: [string, string][] };
         properties?: PlanComponentProperty[];
@@ -356,10 +362,17 @@ export type PlanOp = (
       links?: { path: number[]; url: string; page?: number }[];
       /** The notes of the layers this instance stands for, by child-index path, as `links`. */
       a11yAt?: { path: number[]; notes: A11yNote[] }[];
+      /** The occurrence was disabled on the page: the instance shows its set's Disabled state. */
+      state?: "Disabled";
     }
 ) & {
   /** How the node sits in an auto layout parent; absent under a parent with mode NONE. */
   childLayout?: PlanChildLayout;
+  /**
+   * A component occurrence the page showed disabled, while components are found: its instance
+   * takes `state: "Disabled"`. Never on a definition's layers.
+   */
+  disabledState?: true;
   /** The node's token refs, while tokens are extracted; never in a finished plan. */
   refs?: TokenRefs;
   /**

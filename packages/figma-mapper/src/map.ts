@@ -3,7 +3,7 @@ import { addA11y } from "./a11y";
 import { extractComponents, MAX_HOVER_PATCHES } from "./components";
 import { mapFilters } from "./filters";
 import { matchFont } from "./fonts";
-import { hoverPatches } from "./hover";
+import { statePatches } from "./hover";
 import {
   collapseTarget,
   inferChildLayout,
@@ -29,6 +29,7 @@ import type {
   PlanRun,
   PlanStroke,
 } from "./plan";
+import { foldDisabled, stateLines } from "./states";
 import { extractTokens } from "./tokens";
 import { readMotion } from "./transform";
 import { unrotateTree } from "./unrotate";
@@ -863,13 +864,15 @@ export function mapCaptureParts(
   let input: ComponentInput | null = null;
   if (options.components) {
     let lostHovers = 0;
+    const named = namedOf(pageRoot);
+    // Before the patches: a disabled occurrence's own opacity comes off its layers first.
+    if (options.hoverComponents) foldDisabled(pageRoot, ops, named);
     const hovers = options.hoverComponents
-      ? hoverPatches(pageRoot, ops, () => {
+      ? statePatches(pageRoot, ops, () => {
           lostHovers++;
         })
       : undefined;
     const sources = capture.language !== undefined;
-    const named = namedOf(pageRoot);
     const tags = tagsOf(pageRoot);
     const sets = extractVariantSets(ops, named, hovers, sources);
     const found = extractComponents(sets.ops, tags, hovers, sources);
@@ -880,6 +883,9 @@ export function mapCaptureParts(
     report.instances = found.instances;
     const lines = componentLines(sets);
     for (const line of lines) warn(line);
+    if (options.hoverComponents) for (const line of stateLines(pageRoot, finished)) warn(line);
+    // Whether an occurrence was disabled is on its instance now; plain layers keep none.
+    for (const op of finished) delete op.disabledState;
     if (named.size > 0) {
       const made = { sets: sets.sets, plain: sets.plain };
       input = { ops, named, tags, ...(hovers ? { hovers } : {}), sources, lines, ...made };
@@ -888,17 +894,17 @@ export function mapCaptureParts(
     const hoverSwapped = (sets.hoverSwapped ?? 0) + (found.hoverSwapped ?? 0);
     if (hoverCapped > 0) {
       warn(
-        `Hover changes on ${hoverCapped} component${hoverCapped === 1 ? "" : "s"} were cut off at ${MAX_HOVER_PATCHES} layers each.`
+        `State changes on ${hoverCapped} component${hoverCapped === 1 ? "" : "s"} were cut off at ${MAX_HOVER_PATCHES} layers each.`
       );
     }
     if (lostHovers > 0) {
       warn(
-        `Hover changes on ${lostHovers} layer${lostHovers === 1 ? "" : "s"} have no place in Figma and were left out.`
+        `State changes on ${lostHovers} layer${lostHovers === 1 ? "" : "s"} have no place in Figma and were left out.`
       );
     }
     if (hoverSwapped > 0) {
       warn(
-        `Hover changes on ${hoverSwapped} layer${hoverSwapped === 1 ? "" : "s"} inside a swapped component were left out.`
+        `State changes on ${hoverSwapped} layer${hoverSwapped === 1 ? "" : "s"} inside a swapped component were left out.`
       );
     }
   }

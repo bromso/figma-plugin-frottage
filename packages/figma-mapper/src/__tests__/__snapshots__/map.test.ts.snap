@@ -239,7 +239,9 @@ exports[`a capture without named components maps as it did before variant sets 1
     "placeholders": 0,
     "substitutedFonts": [],
     "texts": 3,
-    "warnings": [],
+    "warnings": [
+      "States: 1 component with Hover.",
+    ],
   },
 }
 `;
