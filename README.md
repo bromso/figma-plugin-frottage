@@ -83,6 +83,7 @@ Packages are **JIT source-only** — they export raw TypeScript with no build st
 | `bun run docs` | Start the documentation site |
 | `bun run storybook` | Start Storybook (port 6006) |
 | `bun run build-storybook` | Build static Storybook (cached) |
+| `bun run --filter @repo/chrome-extension package` | Build the Chrome extension and zip it for the Chrome Web Store (`apps/chrome-extension/tracer-chrome-<version>.zip`) |
 
 ## Architecture
 
@@ -131,6 +132,10 @@ The window opens at 320 × 480 with `themeColors: true` (see `apps/design-plugin
 ## Releases
 
 Run `bun changeset` after user-facing changes. Merging to master runs the release workflow, which opens or updates a "chore: version packages" PR with the version bumps and CHANGELOG entries; merging that PR applies them. Merging it also creates a git tag per package (`@repo/ui@x.y.z`, `@repo/common@x.y.z`) and a GitHub Release with the changelog entry.
+
+## Publishing the Chrome extension
+
+Run `bun run --filter @repo/chrome-extension package` and upload the ZIP it writes in the Chrome Web Store developer dashboard (New item, or Package → Upload new package for an update). The store wants a ZIP with `manifest.json` at its root and signs the CRX itself; a self-signed CRX is only for installing outside the store. The ZIP's version is `apps/chrome-extension/package.json`'s, which changesets bumps; the store refuses an upload whose version isn't higher than the last one.
 
 ## Testing in Figma
 
