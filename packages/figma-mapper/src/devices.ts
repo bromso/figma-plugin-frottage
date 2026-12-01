@@ -25,6 +25,7 @@ import {
   unifyPages,
   WIDTH_KEY,
 } from "./responsive";
+import { findSiteParts, type SiteEntry } from "./site";
 import { settleDisabled } from "./states";
 import {
   type ComponentInput,
@@ -1032,7 +1033,9 @@ function shareComponents(
    * Entries that make no frame: an extra capture of a breakpoint. It gives the sizes the mains
    * bind its own mode's value, and a responsive frame its page with instances all the same.
    */
-  extras: boolean[] = []
+  extras: boolean[] = [],
+  /** A site's repeated parts, by name: a set with occurrences on two pages, not two per frame. */
+  siteNames?: Set<string>
 ): Shared {
   const tokensOf = (plans.find((_, i) => framed[i]) ?? plans[0])?.tokens;
   const switchingKeys = switchingOf(tokensOf);
@@ -1061,7 +1064,7 @@ function shareComponents(
     // An entry that makes no frame takes the frames' components and adds none.
     decides: decides[i] === true && framed[i] === true,
   });
-  const shared = shareVariantSets(at.map(inputOf), switches, sizingOf(at));
+  const shared = shareVariantSets(at.map(inputOf), switches, sizingOf(at), siteNames);
   if (!shared) return none;
   const components = shared.definitions.flatMap((d) => d.ops);
   // Before the sizes bind: an extra's page compares the mains as they were made.
@@ -1070,7 +1073,12 @@ function shareComponents(
   );
   const again =
     extraAt.length > 0
-      ? shareVariantSets([...at, ...extraAt].map(inputOf), switches, sizingOf([...at, ...extraAt]))
+      ? shareVariantSets(
+          [...at, ...extraAt].map(inputOf),
+          switches,
+          sizingOf([...at, ...extraAt]),
+          siteNames
+        )
       : null;
   const made1 = definitionLooks(shared.definitions);
   // A size the mains bind takes each extra's own value in the extra's mode, where the extra has
@@ -2227,6 +2235,41 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
     for (const f of set.frames) frames.push({ ...f, index: at[p]?.[f.index] as number, page: p });
   }
 
+  // ---------- The parts every page repeats: named as the page's code names its components, so
+  // they are shared sets too, an instance on each page and device.
+
+  const siteAt: number[] = [];
+  const siteEntries: SiteEntry[] = [];
+  for (const f of frames) {
+    const input = inputs[f.index];
+    if (!input || !isDevice(entries[f.index] as DeviceEntry)) continue;
+    siteAt.push(f.index);
+    siteEntries.push({
+      ops: input.ops,
+      named: input.named,
+      tags: input.tags,
+      page: f.page ?? 0,
+      device: f.device,
+    });
+  }
+  const siteParts = siteEntries.length > 1 ? findSiteParts(siteEntries) : null;
+  for (const [k, more] of siteParts?.named ?? []) {
+    const i = siteAt[k] as number;
+    const input = inputs[i] as ComponentInput;
+    inputs[i] = { ...input, named: new Map([...input.named, ...more]) };
+  }
+  const siteNames = new Set(siteParts?.parts.map((p) => p.name) ?? []);
+  const siteLines: string[] = [];
+  if (siteParts && siteParts.parts.length > 0) {
+    siteLines.push(
+      `Site components: ${siteParts.parts.map((p) => `${p.name} (${p.pages} pages)`).join(", ")}.`
+    );
+    for (const p of siteParts.parts) {
+      if (p.byDevice)
+        siteLines.push(`${p.name}: a variant per device (its layout changes between them).`);
+    }
+  }
+
   // ---------- Components across every page, sizes bound by breakpoint in the site's layers.
 
   const room = () => siteVariableBudget(count) - out.length;
@@ -2282,7 +2325,8 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
     widths,
     framed,
     { rangeAt, modes: bpModes.length, sizeRoom, bindSize },
-    framed.map((f) => !f)
+    framed.map((f) => !f),
+    siteNames
   );
 
   // ---------- A responsive frame per page, its Breakpoint variables shared by name and value.
@@ -2356,7 +2400,7 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
     const path = pathOf(entries[at[p]?.[0] as number]?.capture);
     for (const line of set.report) if (!report.includes(line)) report.push(`${path}: ${line}`);
   }
-  report.push(...shared.lines, ...responsiveLines);
+  report.push(...shared.lines, ...siteLines, ...responsiveLines);
   return {
     layers,
     plans: shared.plans,

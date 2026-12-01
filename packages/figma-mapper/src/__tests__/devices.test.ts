@@ -1986,6 +1986,78 @@ describe("components across devices", () => {
     const site = () => [...sitePage("/", "home"), ...sitePage("/pricing", "pricing")];
     const PAGES = [0, 0, 1, 1];
 
+    /** A header of five boxes, a sixth on Phone when `extra`, the same on every page. */
+    const headerOf = (prefix: string, extra = false): ElementNode =>
+      el(
+        `${prefix}hd`,
+        [0, 0],
+        Array.from({ length: extra ? 6 : 5 }, (_, i) =>
+          el(`${prefix}hd${i}`, [i * 20, 0], [], {}, [16, 16])
+        ),
+        { semantic: { tag: "header" } },
+        [800, 64]
+      );
+    /** A page with that header, its own body width, and its buttons. */
+    const headerPage = (path: string, doc: string, body: number, phoneExtra = false) =>
+      (["Laptop", "Phone"] as const).map((name) => {
+        const prefix = `${path.replace(/\W/g, "") || "h"}${name[0]}`;
+        const made = withKeys(
+          on(name, [
+            headerOf(prefix, phoneExtra && name === "Phone"),
+            el(`${prefix}body`, [0, 100], [], {}, [body, 50]),
+            ...pair(prefix),
+          ]),
+          (id) => id.slice(prefix.length),
+          doc
+        );
+        made.capture.source.url = `https://mainline.example.com${path}`;
+        return made;
+      });
+    const headerKeyIn = (plan: LayerPlan) =>
+      instancesOf(plan)
+        .filter((i) => i.key.includes("Header"))
+        .map((i) => i.key);
+
+    test("a header every page repeats is one component, with an instance in every frame", () => {
+      const merge = mergeDevices(
+        [...headerPage("/", "home", 300), ...headerPage("/pricing", "pricing", 400)],
+        { pages: PAGES }
+      );
+      const headers = mainsOf(merge.components).filter((m) =>
+        m.component?.name.startsWith("Header")
+      );
+      expect(headers).toHaveLength(1);
+      for (const plan of merge.plans) expect(headerKeyIn(plan)).toHaveLength(1);
+      expect(merge.report).toContain("Site components: Header (2 pages).");
+      // The buttons stay their own set's instances.
+      expect(variantsOf(merge.components, "Button").length).toBeGreaterThan(0);
+    });
+
+    test("a header whose shape differs on Phone gets a variant per device", () => {
+      const merge = mergeDevices(
+        [...headerPage("/", "home", 300, true), ...headerPage("/pricing", "pricing", 400, true)],
+        { pages: PAGES }
+      );
+      const names = mainsOf(merge.components)
+        .filter((m) => m.component?.set?.name === "Header")
+        .map((m) => m.component?.name);
+      expect(names.sort()).toEqual(["Device=Laptop", "Device=Phone"]);
+      const [laptop, phone] = [merge.plans[0], merge.plans[1]] as LayerPlan[];
+      expect(headerKeyIn(laptop)[0]).toContain("Device=Laptop");
+      expect(headerKeyIn(phone)[0]).toContain("Device=Phone");
+      expect(merge.report).toContain(
+        "Header: a variant per device (its layout changes between them)."
+      );
+      // A site part is no code's or marker's: the site's own lines report it.
+      expect(merge.report.some((l) => l.startsWith("Header: 2 variants from"))).toBe(false);
+      expect(merge.report.some((l) => l.includes("named by shadcn markers"))).toBe(false);
+    });
+
+    test("pages that share nothing get no site components", () => {
+      const merge = mergeDevices(site(), { pages: PAGES });
+      expect(merge.report.some((l) => l.startsWith("Site components"))).toBe(false);
+    });
+
     test("one Device mode per device, and each frame knows its page", () => {
       const merge = mergeDevices(site(), { pages: PAGES });
       expect(merge.frames.map((f) => [f.page, f.device])).toEqual([
