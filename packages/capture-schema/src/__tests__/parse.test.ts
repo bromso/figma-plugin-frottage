@@ -91,6 +91,33 @@ test("bounds the hover shadow list before reading it", () => {
   expect(parseCapture(withHover({ boxShadows: many.slice(0, 8) })).ok).toBe(true);
 });
 
+test("accepts hover, focus and disabled states with an outline, and older hovers", () => {
+  const ring = { color: red, width: 2, style: "solid", offset: 2 };
+  const states = {
+    hover: { backgroundColor: red },
+    focus: { borderColor: red, boxShadows: [shadow], outline: ring },
+    disabled: { opacity: 0.5 },
+  };
+  const c = minimalCapture() as any;
+  c.root.states = states;
+  const result = parseCapture(c);
+  expect(result.ok && (result.capture.root as any).states).toEqual(states);
+  const bad = (o: object) => {
+    const d = minimalCapture() as any;
+    d.root.states = { focus: { outline: { ...ring, ...o } } };
+    return parseCapture(d).ok;
+  };
+  expect(bad({ width: -1 })).toBe(false);
+  expect(bad({ style: "x".repeat(21) })).toBe(false);
+  expect(parseCapture(withHover({ opacity: 0.5 })).ok).toBe(true);
+  const many = minimalCapture() as any;
+  many.root.states = { focus: { boxShadows: Array.from({ length: 9 }, () => shadow) } };
+  expect(parseCapture(many)).toMatchObject({ ok: false, reason: "invalid" });
+  const badShadow = minimalCapture() as any;
+  badShadow.root.states = { disabled: { boxShadows: [{ ...shadow, x: "no" }] } };
+  expect(parseCapture(badShadow).ok).toBe(false);
+});
+
 test("keeps token refs on an element and a text node", () => {
   const refs = {
     background: "--color-card",
