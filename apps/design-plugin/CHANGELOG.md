@@ -1,5 +1,13 @@
 # @repo/design-plugin
 
+## 0.16.2
+
+### Patch Changes
+
+- Updated dependencies [[`40ac662`](https://github.com/bromso/figma-plugin-frottage/commit/40ac6624d7f5e28559709922e211b1737bddc952)]:
+  - @repo/ui@2.11.2
+  - @repo/common@2.11.2
+
 ## 0.16.1
 
 ### Patch Changes
