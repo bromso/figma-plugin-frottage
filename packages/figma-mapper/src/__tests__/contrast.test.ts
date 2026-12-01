@@ -175,6 +175,29 @@ describe("rateContrast", () => {
     expect(at?.[0]?.notes[0]?.label).toBe("Contrast: Light 2:1, fails AA in Light (needs 4.5:1)");
   });
 
+  test("an instance's slot shows its own layers: they are rated and noted on themselves", () => {
+    // The main's slot holds its first occurrence's text; this instance fills it with its own.
+    const mains = [
+      frame("nav/n", null, [solid("#ffffff")], { component: { key: "nav", name: "Nav" } }),
+      frame("nav/slot", "nav/n"),
+      text("nav/t", "nav/slot", "#000000"),
+    ];
+    const instance = {
+      op: "instance",
+      id: "i",
+      parent: "root",
+      name: "i",
+      key: "nav",
+      overrides: [],
+      slots: [{ path: [0], id: "i#slot0" }],
+    } as unknown as PlanOp;
+    const own = text("own", "i#slot0", "#cccccc");
+    const ops = [frame("root", null, [solid("#ffffff")]), instance, own];
+    rateContrast(ops, mains, undefined);
+    expect((instance as Extract<PlanOp, { op: "instance" }>).a11yAt).toBeUndefined();
+    expect(notes(own)[0]).toMatch(/^Contrast: Light 1\.6:1, fails AA/);
+  });
+
   test("an image painted behind a text as a sibling, not a parent, is found", () => {
     const ops = [
       frame("root", null, [solid("#ffffff")]),

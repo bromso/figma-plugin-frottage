@@ -381,7 +381,17 @@ function byPath(occurrence: Tree, visit: (node: Tree, path: number[]) => void): 
       base = node.component.occurrences[0] as Tree;
     }
     visit(node, path);
-    if (node.slotted) continue;
+    if (node.slotted) {
+      // Another occurrence fills its slot with its own layers, placed as the page's. The main's
+      // own occurrence leaves its layers in the main, inside the slot layer, so they are reached
+      // by path there: one level down, in the slot.
+      if (base !== node) continue;
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const child = node.children[i] as Tree;
+        stack.push({ base: child, node: child, path: [...path, 0, i] });
+      }
+      continue;
+    }
     const pairs = besides(base, node);
     for (let i = pairs.length - 1; i >= 0; i--) {
       const pair = pairs[i] as (typeof pairs)[number];

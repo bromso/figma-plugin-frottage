@@ -36,7 +36,16 @@ const shown = (ratio: number) => {
 type Layer = { fills: PlanPaint[]; alpha: number };
 
 /** A layer as it is painted: what it fills with, and where it sits on the frame. */
-type Painted = { op: PlanOp; x: number; y: number; w: number; h: number; inside: Painted[] };
+type Painted = {
+  op: PlanOp;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  inside: Painted[];
+  /** A page layer an instance's slot holds: noted on itself, not on the instance. */
+  own?: true;
+};
 
 const boxOf = (op: PlanOp) => {
   const o = op as unknown as { x?: number; y?: number; w?: number; h?: number };
@@ -106,12 +115,39 @@ export function rateContrast(
    * The painted tree of a layer at (x, y), an instance standing for its main's layers. Each text
    * is noted with how it is reached: its op, and for one inside an instance the instance and path.
    */
-  const paint = (op: PlanOp, x: number, y: number, depth = 0): Painted => {
+  const paint = (
+    op: PlanOp,
+    x: number,
+    y: number,
+    depth = 0,
+    /** Inside a page's instance: the layer's path in it, and the slots it fills by path. */
+    within?: { path: number[]; slots: Map<string, string> }
+  ): Painted => {
     const box = boxOf(op);
     const at = { x: x + box.x, y: y + box.y };
     const main = op.op === "instance" ? mainOf.get(op.key) : undefined;
     const source = main && depth < 16 ? main : op;
-    const inside = (kids.get(source.id) ?? []).map((child) => paint(child, at.x, at.y, depth + 1));
+    // A page's instance lists the slots it fills, its nested instances' too, by path from it.
+    const scope =
+      within ??
+      (main && op.op === "instance"
+        ? { path: [], slots: new Map((op.slots ?? []).map((s) => [s.path.join("/"), s.id])) }
+        : undefined);
+    const fill = scope?.slots.get(scope.path.join("/"));
+    // A slot it fills shows the instance's own layers, which are the page's, not the main's.
+    const inside = fill
+      ? (kids.get(fill) ?? []).map(
+          (child): Painted => ({ ...paint(child, at.x, at.y, depth + 1), own: true })
+        )
+      : (kids.get(source.id) ?? []).map((child, i) =>
+          paint(
+            child,
+            at.x,
+            at.y,
+            depth + 1,
+            scope ? { path: [...scope.path, i], slots: scope.slots } : undefined
+          )
+        );
     return {
       op: main && depth < 16 ? { ...main, ...pick(op) } : op,
       ...at,
@@ -251,7 +287,9 @@ export function rateContrast(
   for (const root of roots) {
     const tree = paint(root, -boxOf(root).x, -boxOf(root).y);
     /** Walks the painted tree; `holder` and `path` say where a text inside an instance is noted. */
-    const walk = (p: Painted, path: Painted[], holder: InstanceOp | null, at: number[]) => {
+    const walk = (p: Painted, path: Painted[], outer: InstanceOp | null, at: number[]) => {
+      // What fills an instance's slot is the page's own: noted on itself.
+      const holder = p.own ? null : outer;
       const here = [...path, p];
       const original = pageOps.get(p.op.id);
       // Only a page's own instance holds notes; one inside it is reached by path from it.
