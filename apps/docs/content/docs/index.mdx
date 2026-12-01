@@ -98,6 +98,12 @@ Links between the pages become prototype interactions. A layer that links to ano
 
 The report names the pages (`Pages: Home, Pricing`); lines about a later page's Responsive frame start with its path. The contents line under the ticks counts the first page's components. A file from an older build, without the run's page list, imports page by page as before.
 
+## Accessibility annotations
+
+With **Accessibility annotations** on (the default, under Enhancements), each device frame, and a page imported on its own, carries Figma annotations for the developer who builds it, in seven categories the plugin makes once per file: Role and name (`Button: Get started`, `Link: Pricing → /pricing`, `Navigation: Main`), Images (`Image: Team at work`, `Image: decorative`), Headings (`Heading 2`), Focus order (`Focus 7`), State (`Expanded: no`, `Checked`), Contrast and Issues. A text that fails WCAG AA contrast in any Color Mode gets its ratio in each mode (`Contrast: Light 7.1:1 · Dark 2.9:1, fails AA in Dark (needs 4.5:1)`); a text over an image, or over a gradient it passes on in part, says to check it by hand. Issues are where the page falls short, each with what to do: an image without alt text, a control without a name, low contrast, something clickable that isn't a control, a skipped heading level or no level 1 heading, a positive tabindex, no main landmark. The Responsive frame and component mains carry none; each instance carries its own.
+
+The report counts the annotations per frame kind (`Accessibility: 148 annotations on Laptop.`), the issues per page by kind, each element once however many frames show it, and the texts that pass contrast in every mode. A capture made before accessibility facts were recorded gets none and a line saying so; a file that refuses annotations imports without them and says so once.
+
 ## Good to know
 
 Closing the plugin during an import can leave its styles and variables in the file; the next import reuses them.
