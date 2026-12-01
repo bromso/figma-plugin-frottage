@@ -20,6 +20,9 @@ export function linkKey(url: string): string | null {
  * `linkPage`, an instance's link gets `page`, and every other link goes. A layer inside a main gets
  * none, as the main is shared by every page. Counts the links kept, and those to a page of the run
  * (`run`, every address it asked for) that wasn't imported.
+ *
+ * A text's own web link to an imported page goes too, in mains and instance overrides as well:
+ * Figma's Present mode opens a text's link in the browser rather than follow the prototype link.
  */
 export function resolveLinks(
   ops: PlanOp[],
@@ -50,6 +53,15 @@ export function resolveLinks(
     return page;
   };
 
+  /** Drops each run's web link to one of the imported pages. */
+  const unlink = (runs: { href?: string }[]) => {
+    for (const r of runs) {
+      if (r.href === undefined) continue;
+      const key = linkKey(r.href);
+      if (key && byKey.has(key)) delete r.href;
+    }
+  };
+
   const byId = new Map(ops.map((op) => [op.id, op]));
   const inMain = new Map<string, boolean>();
   const isInMain = (op: PlanOp): boolean => {
@@ -73,6 +85,10 @@ export function resolveLinks(
   };
 
   for (const op of ops) {
+    if (op.op === "text") unlink(op.runs ?? []);
+    if (op.op === "instance") {
+      for (const o of op.overrides ?? []) if (o.kind === "text") unlink(o.runs);
+    }
     const main = isInMain(op);
     if (op.link !== undefined) {
       const page = main ? undefined : target(op.link);
