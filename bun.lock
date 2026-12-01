@@ -15,7 +15,7 @@
     },
     "apps/chrome-extension": {
       "name": "@repo/chrome-extension",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@repo/capture-dom": "workspace:*",
         "@repo/capture-schema": "workspace:*",
@@ -31,13 +31,14 @@
         "@types/react-dom": "^19.3.0",
         "bun-plugin-tailwind": "^0.1.2",
         "happy-dom": "21.0.4",
+        "sharp": "0.35.5",
         "tailwindcss": "^4.3.5",
         "typescript": "^7.0.2",
       },
     },
     "apps/design-plugin": {
       "name": "@repo/design-plugin",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@repo/common": "workspace:*",
         "@repo/ui": "workspace:*",
@@ -112,7 +113,7 @@
     },
     "packages/capture-dom": {
       "name": "@repo/capture-dom",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@repo/capture-schema": "workspace:*",
         "@repo/component-probe": "workspace:*",
@@ -127,7 +128,7 @@
     },
     "packages/capture-schema": {
       "name": "@repo/capture-schema",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@noble/hashes": "2.4.0",
         "fflate": "0.8.3",
@@ -140,7 +141,7 @@
     },
     "packages/common": {
       "name": "@repo/common",
-      "version": "2.13.1",
+      "version": "2.15.2",
       "dependencies": {
         "monorepo-networker": "^2.1.0",
       },
@@ -152,7 +153,7 @@
     },
     "packages/component-probe": {
       "name": "@repo/component-probe",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@repo/capture-schema": "workspace:*",
       },
@@ -164,7 +165,7 @@
     },
     "packages/figma-mapper": {
       "name": "@repo/figma-mapper",
-      "version": "0.18.1",
+      "version": "0.21.2",
       "dependencies": {
         "@repo/capture-schema": "workspace:*",
       },
@@ -175,7 +176,7 @@
     },
     "packages/ui": {
       "name": "@repo/ui",
-      "version": "2.13.1",
+      "version": "2.15.2",
       "dependencies": {
         "@daypicker/react": "^10.0.2",
         "@iconify-json/lucide": "^1.2.149",
@@ -351,7 +352,7 @@
 
     "@emnapi/core": ["@emnapi/core@1.9.2", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.1", "tslib": "^2.4.0" } }, "sha512-UC+ZhH3XtczQYfOlu3lNEkdW/p4dsJ1r/bP7H8+rhao3TTTMO1ATq/4DdIi23XuGoFY+Cz0JmCbdVl0hz9jZcA=="],
 
-    "@emnapi/runtime": ["@emnapi/runtime@1.9.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-3U4+MIWHImeyu1wnmVygh5WlgfYDtyf0k8AbLhMFxOipihf6nrWC4syIm/SwEeec0mNSafiiNnMJwbza/Is6Lw=="],
+    "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@1.2.1", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-uTII7OYF+/Mes/MrcIOYp5yOtSMLBWSIoLPpcgwipoiKbli6k322tcoFsxoIIxPDqW01SQGAgko4EzZi2BNv2w=="],
 
@@ -2123,8 +2124,6 @@
 
     "@dotenvx/dotenvx/picomatch": ["picomatch@4.0.4", "", {}, "sha512-QP88BAKvMam/3NxH6vj2o21R6MjxZUAd6nlwAS/pnGvN9IVLocLHxGYIzFhg6fUQ+5th6P4dv4eW9jX3DSIj7A=="],
 
-    "@img/sharp-wasm32/@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
-
     "@jridgewell/gen-mapping/@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.5", "", {}, "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og=="],
 
     "@jridgewell/trace-mapping/@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.5", "", {}, "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og=="],
@@ -2138,6 +2137,8 @@
     "@mdx-js/mdx/source-map": ["source-map@0.7.6", "", {}, "sha512-i5uvt8C3ikiWeNZSVZNWcfZPItFQOsYTUAOkcUPGd8DqDy1uOUikjt5dG+uRlwyvR108Fb9DOd4GvXfT0N2/uQ=="],
 
     "@noble/curves/@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
+
+    "@oxc-parser/binding-wasm32-wasi/@emnapi/runtime": ["@emnapi/runtime@1.9.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-3U4+MIWHImeyu1wnmVygh5WlgfYDtyf0k8AbLhMFxOipihf6nrWC4syIm/SwEeec0mNSafiiNnMJwbza/Is6Lw=="],
 
     "@oxc-resolver/binding-wasm32-wasi/@emnapi/core": ["@emnapi/core@1.11.0", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-l9Oo58x0HOP5znGzVhYW9U3e5wVuA4LAZU2AGezTmkhO1CgQRFDhDg4nneHsu/t3WniXg9QrG2nIXL/ZS8ln8Q=="],
 

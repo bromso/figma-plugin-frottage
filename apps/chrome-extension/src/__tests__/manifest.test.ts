@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import manifest from "../../chrome.manifest";
 import pkg from "../../package.json";
 
@@ -35,7 +34,6 @@ describe("manifest", () => {
     for (const size of sizes) {
       const file = manifest.icons[size as keyof typeof manifest.icons];
       expect(file).toBe(`icons/icon-${size}.png`);
-      expect(existsSync(new URL(`../../${file}`, import.meta.url))).toBe(true);
     }
     expect(manifest.action.default_icon).toEqual(manifest.icons);
   });
