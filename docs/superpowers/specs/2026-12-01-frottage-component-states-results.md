@@ -37,6 +37,17 @@ So the reader:
 3. works out `calc()` of px and splits the unspaced tokens;
 4. drops the transparent shadows Tailwind leaves in unused slots.
 
+## Fixed after review
+
+An independent review found 7 bugs. All are fixed, with tests:
+- An outline written one longhand per rule (Tailwind 3's `focus-visible:outline outline-2 outline-offset-2 outline-indigo-600`) is now read from all of a state's rules together, and `outline: none` after a ring takes it away.
+- A rule is counted once per state, not once per shadow root that adopts its sheet. Many web components no longer hit the rule limit.
+- A component nested in another keeps its own focus target, whatever order the page lists them in.
+- An outline width in `rem` or another unit is reported as partly read, not misread as a colour or as 3 px.
+- A rule whose state sits on an ancestor (`a:focus-visible .label`) counts only when that ancestor is the focus target.
+- `:host:focus-within` is no longer mangled, and `:host:disabled` is read.
+- `-webkit-calc()` is left alone, and a `calc()` nested in another is worked out.
+
 ## Known limits
 
 - A resting rule that overrides a state rule by coming later at equal specificity is not seen. For example, a site-wide `:focus-visible { outline }` placed before `.outline-none` reads as an outline Chrome wouldn't draw. Mainline has no such rule.

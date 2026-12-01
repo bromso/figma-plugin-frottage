@@ -38,6 +38,15 @@
       .focus-visible\:ring-\[3px\]:focus-visible{--tw-ring-shadow:var(--tw-ring-inset,)0 0 0 calc(3px + var(--tw-ring-offset-width))var(--tw-ring-color,currentcolor);box-shadow:var(--tw-inset-shadow),var(--tw-inset-ring-shadow),var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow)}
       .disabled\:opacity-50:disabled{opacity:.5}
       .card:hover{background-color:#fafafa}
+      /* Tailwind 3's ring: one longhand per utility. */
+      .focus-visible\:outline:focus-visible{outline-style:solid}
+      .focus-visible\:outline-2:focus-visible{outline-width:2px}
+      .focus-visible\:outline-offset-2:focus-visible{outline-offset:2px}
+      .focus-visible\:outline-indigo-600:focus-visible{outline-color:#4f46e5}
+      /* A reset after the site-wide link ring takes it away. */
+      .no-ring:focus-visible{outline:none}
+      x-btn{display:block}
+      .inner:focus-visible{border-color:#dc2626}
     </style>
   </head>
   <body>
@@ -45,6 +54,10 @@
     <button data-slot="button" class="outline bg-background border shadow-xs hover:bg-accent h-9 px-4 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50">Learn more</button>
     <button data-slot="button" disabled class="off bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-4 outline-none border focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50">Soon</button>
     <div data-slot="card" class="card"><span class="title">Card title</span> <a class="cta" href="/x">Read</a></div>
+    <button data-slot="button" style="display:block;border:1px solid #ccc" class="legacy focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Tailwind 3</button>
+    <a data-slot="link" class="no-ring" href="/z" style="display:block">No ring</a>
+    <x-card class="c1"><x-btn><button class="inner">A</button></x-btn><x-btn><button class="inner">B</button></x-btn></x-card>
+    <x-card class="c2"><x-btn><button class="inner">C</button></x-btn><x-btn><button class="inner">D</button></x-btn></x-card>
     <p class="loose"><a class="plain" href="/y">Not a component</a></p>
   </body>
 </html>

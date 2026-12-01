@@ -105,20 +105,29 @@ export function stateCandidates(
     starts.push(...list);
   }
   starts.push(...marked);
+  let looked = 0;
   for (const start of starts) {
-    let target: Element | undefined;
-    // In document order, so the first that takes focus is the component's target.
+    // The component's focus target, in document order: found inside a component nested in one
+    // read before it as well, whose elements are candidates already.
+    const search: Element[] = [start];
+    while (search.length > 0 && looked++ < MAX_ELEMENTS) {
+      const el = search.pop() as Element;
+      if (isStateTarget(el)) {
+        targets.add(el);
+        break;
+      }
+      if (isEditable(el)) continue;
+      for (const child of flatChildren(el, env).reverse())
+        if (child.nodeType === 1) search.push(child as Element);
+    }
     const down: Element[] = [start];
     while (down.length > 0 && candidates.size < MAX_ELEMENTS) {
       const el = down.pop() as Element;
-      if (isEditable(el) && el !== start) continue;
-      if (!target && isStateTarget(el)) target = el;
       if (candidates.has(el) || isEditable(el)) continue;
       candidates.add(el);
       for (const child of flatChildren(el, env).reverse())
         if (child.nodeType === 1) down.push(child as Element);
     }
-    if (target) targets.add(target);
   }
 
   const roots = new Set<Root>();
@@ -181,6 +190,11 @@ type Analysis =
       subject: boolean;
       /** Focus read through `:focus` rather than `:focus-visible`, used where no ring rule exists. */
       plainFocus?: true;
+      /**
+       * The selector up to the compound that holds the state part: what the element in the state
+       * must match, when that is not the matched element itself.
+       */
+      scope: string;
     };
 
 /** The pseudo-classes that put an element in each state. */
@@ -210,6 +224,8 @@ export function analyse(selector: string, state: State = "hover"): Analysis {
   /** Where in `out` each state part went, and where the last top-level combinator ends. */
   const at: number[] = [];
   let lastCombinator = -1;
+  /** Where each top-level combinator starts in `out`. */
+  const combinators: number[] = [];
   let plain = false;
   let visible = false;
   const pseudos = STATE_PSEUDOS[state];
@@ -269,6 +285,7 @@ export function analyse(selector: string, state: State = "hover"): Analysis {
       stack[stack.length - 1]?.branches.push(false);
       out += ch;
     } else if (stack.length === 0 && (ch === " " || ch === ">" || ch === "+" || ch === "~")) {
+      combinators.push(out.length);
       out += ch;
       lastCombinator = out.length;
     } else if (ch === ":") {
@@ -297,10 +314,13 @@ export function analyse(selector: string, state: State = "hover"): Analysis {
   if (pseudoElement || has || mixed) return { kind: "partial" };
   if (negated) return { kind: "skip" };
   const subject = at.some((p) => p >= lastCombinator);
+  const last = Math.max(...at);
+  const end = combinators.find((p) => p > last);
   return {
     kind: "ok",
     selector: out,
     subject,
+    scope: (end === undefined ? out : out.slice(0, end)).trim(),
     ...(plain && !visible ? { plainFocus: true as const } : {}),
   };
 }
@@ -434,7 +454,11 @@ function evalCalc(body: string): { value: number; px: boolean } | null {
 export function normalizeValue(text: string): string | null {
   let out = text.replace(/\)(?=[A-Za-z0-9#.])/g, ") ");
   for (let guard = 0; guard < 50; guard++) {
-    const at = out.search(/calc\(/i);
+    // The innermost first, as a `calc()` nested in another works out to a plain length; never
+    // `-webkit-calc()`, whose body isn't read.
+    if (/-webkit-calc\(/i.test(out)) return null;
+    const all = [...out.matchAll(/calc\(/gi)];
+    const at = all.length > 0 ? (all[all.length - 1]?.index ?? -1) : -1;
     if (at < 0) return out.trim();
     const end = closeOf(out, at + 4);
     if (end < 0) return null;
@@ -503,7 +527,7 @@ function declared(rule: CSSStyleRule): Declared {
 /**
  * One element's rules for one state, in document order, as one declaration: the later rule wins a
  * property, and a custom property set by any of them is the state's, as the cascade would have it.
- * Only its `custom` is used: values are read rule by rule.
+ * Values are read rule by rule, but the outline, written one longhand per rule, from all at once.
  */
 function mergeDeclared(list: Declared[]): Declared {
   return {
@@ -541,7 +565,14 @@ function colourFromShorthand(tokens: string[]): { color: Rgba | null; rest: bool
  * Write what the rule says into `into` for one element. Returns whether anything in the rule was
  * left out: an unreadable value, or a property the format has no place for.
  */
-function apply(into: StateLook, d: Declared, el: Element, deps: HoverDeps): boolean {
+function apply(
+  into: StateLook,
+  d: Declared,
+  el: Element,
+  deps: HoverDeps,
+  /** The outline is read once, from all of a state's rules together: Tailwind writes one per longhand. */
+  part: "box" | "outline" = "box"
+): boolean {
   let partial = d.unsupported;
   let computed: CSSStyleDeclaration | undefined;
   const lookup: Lookup = (name) => {
@@ -565,6 +596,18 @@ function apply(into: StateLook, d: Declared, el: Element, deps: HoverDeps): bool
     }
     return null;
   };
+
+  if (part === "outline") {
+    const ring = readOutline(read, () => {
+      computed ??= deps.computed(el);
+      return computed;
+    });
+    if (ring === "partial") partial = true;
+    else if (ring) into.outline = ring;
+    // `outline: none` after a ring takes it away again.
+    else if (ring === null) delete into.outline;
+    return partial;
+  }
 
   const bg = read("background-color", "background");
   if (bg) {
@@ -617,13 +660,6 @@ function apply(into: StateLook, d: Declared, el: Element, deps: HoverDeps): bool
     } else partial = true;
   }
 
-  const ring = readOutline(read, () => {
-    computed ??= deps.computed(el);
-    return computed;
-  });
-  if (ring === "partial") partial = true;
-  else if (ring) into.outline = ring;
-
   const line = read("text-decoration-line", "text-decoration");
   if (line) {
     const tokens = line.text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -664,8 +700,8 @@ function readOutline(
     for (const token of splitTop(short.text, " ")) {
       const lower = token.toLowerCase();
       if (OUTLINE_STYLES.has(lower)) parts.style = lower;
-      else if (lower in OUTLINE_WIDTHS || /^[\d.]+px$/.test(lower) || lower === "0")
-        parts.width = lower;
+      // Any length is the width; one in a unit other than px is read as partial below.
+      else if (lower in OUTLINE_WIDTHS || /^-?[\d.]+[a-z%]*$/.test(lower)) parts.width = lower;
       else parts.color = token;
     }
   }
@@ -683,8 +719,11 @@ function readOutline(
     const m = /^(-?[\d.]+)(px)?$/.exec(t);
     return m ? Number(m[1]) : null;
   };
-  // A state that names no width keeps the element's, which is `medium` (3 px) unset.
-  const w = px(width, short ? "medium" : rest.getPropertyValue("outline-width") || "medium");
+  // A state that names no width keeps the element's, which is `medium` (3 px) unset. Chrome gives
+  // 0px for an element whose outline style is none, so that one is taken as unset.
+  const restingNone = rest.getPropertyValue("outline-style").trim() === "none";
+  const restingWidth = restingNone ? "medium" : rest.getPropertyValue("outline-width") || "medium";
+  const w = px(width, short ? "medium" : restingWidth);
   const o = px(offset, rest.getPropertyValue("outline-offset") || "0");
   const c = colourOf(color ?? (short ? "currentcolor" : rest.getPropertyValue("outline-color")));
   const ink = c ?? parseComputedColor(rest.getPropertyValue("color"));
@@ -768,7 +807,11 @@ export function readStates(
   let stopped = false;
   const startedAt = deps.now();
   // Each rule and sheet is counted once, however many roots or imports reach it.
-  const countedRules = new WeakSet<CSSRule>();
+  const countedRules: Record<State, WeakSet<CSSRule>> = {
+    hover: new WeakSet(),
+    focus: new WeakSet(),
+    disabled: new WeakSet(),
+  };
   const partialRules = new WeakSet<CSSRule>();
   const unreadableSheets = new WeakSet<CSSStyleSheet>();
   const readIn = new WeakMap<Root, WeakSet<CSSStyleSheet>>();
@@ -792,10 +835,21 @@ export function readStates(
     list.push({ decl, rule });
     byKey.set(key, list);
   };
-  /** Whether `el` or what holds it is a focus target: inside it, a rule naming its state reaches. */
-  const underTarget = (el: Element): boolean => {
+  /**
+   * Whether `el` or what holds it is a focus target that matches `scope`, the rule's part up to its
+   * state: only then does focusing or disabling that target reach `el`.
+   */
+  const underTarget = (el: Element, scope: string): boolean => {
     for (let at: Element | null = el; at; ) {
-      if (targets.has(at)) return true;
+      if (targets.has(at)) {
+        try {
+          // `:host(<state>) .x` names the host from inside its root.
+          const host = /^:host\((.*)\)$/.exec(scope);
+          if (at.matches(host ? (host[1] as string) : scope)) return true;
+        } catch {
+          return false;
+        }
+      }
       const up: Element | null = at.parentElement;
       at = up ?? ((at.getRootNode() as ShadowRoot).host || null);
     }
@@ -832,10 +886,15 @@ export function readStates(
     let ruleIsPartial = false;
     let counted = false;
     for (const sel of selectors) {
-      const a = analyse(sel.replace(/^:host:(hover|focus-visible|focus)/i, ":host(:$1)"), state);
+      const a = analyse(
+        sel.replace(/^:host:(hover|focus-visible|focus|disabled)(?![\w-])/i, ":host(:$1)"),
+        state
+      );
       if (a.kind === "none" || a.kind === "skip") continue;
-      if (!counted) {
+      // Once per rule and state, however many roots or imports read its sheet.
+      if (!counted && !countedRules[state].has(rule)) {
         counted = true;
+        countedRules[state].add(rule);
         if (++stateRules[state] > MAX_HOVER_RULES) {
           stopped = true;
           break;
@@ -854,7 +913,7 @@ export function readStates(
       }
       // Focus and disabled are one element's: the component's target, or what is inside it.
       if (state !== "hover")
-        hits = hits.filter((el) => (a.subject ? targets.has(el) : underTarget(el)));
+        hits = hits.filter((el) => (a.subject ? targets.has(el) : underTarget(el, a.scope)));
       if (hits.length === 0) continue;
       decl ??= declared(rule);
       const key: Key = a.plainFocus ? "plainFocus" : state;
@@ -952,9 +1011,13 @@ export function readStates(
       const into: StateLook = {};
       // Rule by rule in document order, as the later wins where its value reads and an earlier one
       // stays where it doesn't, each resolving through the custom properties all of them set.
-      const custom = mergeDeclared(list.map((x) => x.decl)).custom;
+      const merged = mergeDeclared(list.map((x) => x.decl));
+      const { custom } = merged;
       for (const { decl, rule } of list) {
         if (apply(into, { ...decl, custom }, el, deps)) markPartial(rule);
+      }
+      if (apply(into, merged, el, deps, "outline")) {
+        for (const { rule } of list) markPartial(rule);
       }
       if (Object.keys(into).length > 0) states[state] = into;
     }

@@ -29,13 +29,13 @@ describe("resolveVars", () => {
 
 describe("analyse", () => {
   test("replaces :hover with a match-anything pseudo-class", () => {
-    expect(analyse("a:hover")).toEqual({ kind: "ok", selector: "a:is(*)", subject: true });
-    expect(analyse(".card:hover .title")).toEqual({
+    expect(analyse("a:hover")).toMatchObject({ kind: "ok", selector: "a:is(*)", subject: true });
+    expect(analyse(".card:hover .title")).toMatchObject({
       kind: "ok",
       selector: ".card:is(*) .title",
       subject: false,
     });
-    expect(analyse(":host(:hover)")).toEqual({
+    expect(analyse(":host(:hover)")).toMatchObject({
       kind: "ok",
       selector: ":host(:is(*))",
       subject: true,
@@ -57,7 +57,7 @@ describe("analyse: a group needs :hover in every branch", () => {
     expect(analyse(":is(.a:hover, :is(.b:hover, .c)) .x")).toEqual({ kind: "partial" });
   });
   test("a group where every branch has :hover is read, nested or not", () => {
-    expect(analyse("x-btn:is(.a:hover, .b:hover)")).toEqual({
+    expect(analyse("x-btn:is(.a:hover, .b:hover)")).toMatchObject({
       kind: "ok",
       selector: "x-btn:is(.a:is(*), .b:is(*))",
       subject: true,
@@ -138,13 +138,18 @@ describe("analyse: focus and disabled", () => {
     expect(analyse(".x:not(:focus-visible)", "focus").kind).toBe("skip");
   });
   test(":focus-visible is the ring; :focus alone is marked plain", () => {
-    expect(analyse(".b:focus-visible", "focus")).toEqual({
+    expect(analyse(".b:focus-visible", "focus")).toMatchObject({
       kind: "ok",
       selector: ".b:is(*)",
       subject: true,
     });
     expect(analyse(".b:focus", "focus")).toMatchObject({ kind: "ok", plainFocus: true });
-    expect(analyse(".b:focus-visible svg", "focus")).toMatchObject({ kind: "ok", subject: false });
+    expect(analyse(".b:focus-visible svg", "focus")).toMatchObject({
+      kind: "ok",
+      subject: false,
+      scope: ".b:is(*)",
+    });
+    expect(analyse(".a .b:focus-visible > .c", "focus")).toMatchObject({ scope: ".a .b:is(*)" });
     expect(analyse(".card > .b:focus-visible", "focus")).toMatchObject({ subject: true });
   });
 });
@@ -158,6 +163,8 @@ describe("normalizeValue", () => {
     );
     expect(normalizeValue("calc(0.25rem*2)")).toBeNull();
     expect(normalizeValue("calc(1px/0)")).toBeNull();
+    expect(normalizeValue("calc(calc(2px*2) + 1px)")).toBe("5px");
+    expect(normalizeValue("-webkit-calc(2px)")).toBeNull();
   });
   test("an empty var() fallback is nothing", () => {
     expect(resolveVars("var(--tw-ring-inset,)0 0 0 1px red", lookup({}))).toBe("0 0 0 1px red");

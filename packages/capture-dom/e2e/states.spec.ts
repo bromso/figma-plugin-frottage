@@ -133,3 +133,20 @@ test("focus goes on the focus target only; elements outside components get no st
   expect(byClass(c, "loose")?.states).toBeUndefined();
   expect(all(c.root).some((n) => "hover" in n)).toBe(false);
 });
+
+test("an outline written one longhand per rule is read whole; outline: none takes it away", async ({
+  page,
+}) => {
+  const c = await capture(page);
+  const ring = byClass(c, "legacy")?.states?.focus?.outline;
+  expect(ring).toMatchObject({ width: 2, style: "solid", offset: 2 });
+  close(ring?.color, await chrome(page, "#4f46e5"));
+  expect(byClass(c, "no-ring")?.states?.focus?.outline).toBeUndefined();
+});
+
+test("each nested component keeps its own focus target", async ({ page }) => {
+  const c = await capture(page);
+  const inner = all(c.root).filter((n) => n.semantic.className === "inner");
+  expect(inner).toHaveLength(4);
+  for (const b of inner) expect(b.states?.focus?.borderColor).toBeDefined();
+});
