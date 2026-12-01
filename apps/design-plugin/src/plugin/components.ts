@@ -55,6 +55,8 @@ export type ComponentSetOptions = {
   made: Set<string>;
   /** The section's name, when not `<rootName> components`. */
   sectionName?: string;
+  /** Icons kept in another set of the import (the File structure's Icons page), by key. */
+  moreIcons?: () => string[];
 };
 
 /** A variant set, or a plain component with properties: what is made once its mains are in. */
@@ -457,7 +459,8 @@ export function createComponentSet(
 
   /** Every icon definition of the import, which a swap offers first. */
   function preferredIcons(): InstanceSwapPreferredValue[] {
-    return order.flatMap((key) => {
+    const keys = [...new Set([...order, ...(options.moreIcons?.() ?? [])])];
+    return keys.flatMap((key) => {
       const icon = key.startsWith("icon:") ? lookup(key) : undefined;
       return icon ? [{ type: "COMPONENT" as const, key: icon.key }] : [];
     });

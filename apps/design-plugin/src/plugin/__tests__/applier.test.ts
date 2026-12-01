@@ -1832,6 +1832,41 @@ describe("a device set", () => {
       expect(sectionsOn(f, "💻 Laptop")).toHaveLength(1);
     });
 
+    test("a swap property still offers the import's icons, though they sit on the Icons page", async () => {
+      const f = fakeFigma();
+      const BTN = "component:Btn";
+      const A = "icon:a";
+      const btn = frame(`${BTN}/n`, null, {
+        name: "Btn",
+        w: 80,
+        h: 30,
+        childCount: 1,
+        component: {
+          key: BTN,
+          name: "Btn",
+          properties: [{ type: "INSTANCE_SWAP", name: "Icon", path: [0], default: A }],
+        },
+      });
+      const inner = { ...(useOf(A, "btn-i") as object), parent: `${BTN}/n` } as PlanOp;
+      await importDevices(f, {
+        placement: "file-structure",
+        devices: [laptop, phone],
+        shared: [A, BTN],
+        sharedIcons: [A],
+        more: () => [mainOp(A, "Plus"), btn, inner, useOf(BTN, "use0")],
+      });
+      const [mains] = sectionsOn(f, "🧩 Components");
+      const main = ((mains?.children ?? []) as FakeNode[]).find(
+        (n) => n.name === "Btn"
+      ) as FakeNode;
+      const defs = Object.values(main.componentPropertyDefinitions ?? {}) as {
+        type: string;
+        preferredValues?: { key: string }[];
+      }[];
+      const swap = defs.find((d) => d.type === "INSTANCE_SWAP");
+      expect(swap?.preferredValues?.map((v) => v.key)).toEqual([f.frame("Plus").key]);
+    });
+
     test("with only icons there is no Components page", async () => {
       const f = fakeFigma();
       await importDevices(f, withMains([ICON], [ICON]));
@@ -1896,6 +1931,24 @@ describe("a device set", () => {
     test("a cancelled lone capture takes back the pages it made", async () => {
       const f = fakeFigma();
       await lone(f, "Laptop", true);
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a cancel while a lone capture's page is loading takes that page back", async () => {
+      const f = fakeFigma();
+      let release: (() => void) | undefined;
+      f.hold("page.loadAsync", (done) => {
+        release = done;
+      });
+      const a = createApplier(f.figma);
+      const begun = a.begin({ ...meta, name: TITLE, filePage: "Laptop" });
+      for (let i = 0; i < 50 && !release; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(release).toBeDefined();
+      await a.cancel();
+      f.hold("page.loadAsync", null);
+      release?.();
+      await begun.catch(() => {});
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
       expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
     });
 

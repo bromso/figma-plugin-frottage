@@ -635,6 +635,8 @@ export function createApplier(api: PluginAPI) {
     for (const made of [...loneCreated].reverse()) {
       if (back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
     }
+    // In place: an import still waiting on Figma holds this list and drops what it adds later.
+    loneCreated.length = 0;
     loneCreated = [];
   }
 
@@ -848,13 +850,20 @@ export function createApplier(api: PluginAPI) {
     const loneName = !set && meta.filePage ? templateFor(meta.filePage) : null;
     if (loneName) {
       const run = generation;
-      loneStart = api.currentPage;
-      lonePage = await ensurePage(api, loneName, loneCreated);
+      // This import's own list: a cancel empties it in place, and what comes in later stays here.
+      const mine: PageNode[] = [];
+      const start = api.currentPage;
+      loneCreated = mine;
+      loneStart = start;
+      lonePage = await ensurePage(api, loneName, mine);
       const loader = (lonePage as { loadAsync?: () => Promise<void> }).loadAsync;
       if (typeof loader === "function") await loader.call(lonePage);
-      // Cancelled meanwhile: what it made goes, as reset left it.
+      // Cancelled meanwhile: what it made since the cancel goes too.
       if (run !== generation) {
-        dropLone();
+        for (const made of [...mine].reverse()) {
+          cleaning = Promise.all([cleaning, dropPage(made, start)]);
+        }
+        mine.length = 0;
         return;
       }
     }
@@ -917,7 +926,12 @@ export function createApplier(api: PluginAPI) {
             plan.name,
             hoverPaint(device, true),
             mains ?? target,
-            { ...sharedOptions(device), sectionName: `${plan.name} components` }
+            {
+              ...sharedOptions(device),
+              sectionName: `${plan.name} components`,
+              // Its swaps still offer the icons, which sit in the Icons page's set.
+              moreIcons: () => [...iconKeys],
+            }
           ),
           ...(icons
             ? {
