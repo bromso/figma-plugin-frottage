@@ -1908,3 +1908,29 @@ test("a state's stroke and text colours bind to the tokens the dark pass gave th
     .find((x: any) => x.m === "setRangeFills");
   expect(fill.v[0].boundVariables.color.id).toBe(blue.id);
 });
+
+test("a focus ring drawn as a stroke binds to the token the dark pass gave it", async () => {
+  const f = fakeFigma();
+  const a = createApplier(f.figma);
+  const ink = { key: "#0000ff", name: "color/blue", rgba: { ...BLUE, a: 1 }, uses: 3 };
+  await a.begin(meta);
+  await a.importTokens(
+    { textStyles: [], colors: [ink], collection: "example.com" },
+    DEFAULT_IMPORT_OPTIONS
+  );
+  const ops = hovered(1, []);
+  const main = ops[0] as Extract<PlanOp, { op: "frame" }>;
+  (main.component as { focus?: PlanHoverPatch[] }).focus = [
+    {
+      path: [],
+      outline: { color: { ...BLUE, a: 1 }, width: 2, offset: 0 },
+      outlineColorKey: ink.key,
+    },
+  ];
+  await a.applyBatch(ops);
+  await a.end();
+  const [blue] = await f.figma.variables.getLocalVariablesAsync("COLOR");
+  const set = setsOf(f)[0] as FakeNode;
+  const focus = (set.children as FakeNode[]).find((v) => v.name.includes("Focus")) as FakeNode;
+  expect(focus.strokes[0].boundVariables.color.id).toBe(blue.id);
+});

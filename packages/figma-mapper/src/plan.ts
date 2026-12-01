@@ -215,6 +215,8 @@ export type PlanHoverPatch = {
   decoration?: PlanRun["decoration"];
   /** A focus ring drawn with `outline`: an outside stroke, or a spread shadow beside a stroke. */
   outline?: { color: PlanRgb & { a: number }; width: number; offset: number };
+  /** The token the outline's colour binds to, where it follows the mode. */
+  outlineColorKey?: string;
 };
 
 export type PlanOp = (

@@ -231,7 +231,7 @@ function patchLayer(
     const stroked = "strokes" in node && node.strokes.length > 0;
     if (!stroked && "strokes" in node) {
       const shape = node as GeometryMixin & { strokeWeight: number; strokeAlign: string };
-      shape.strokes = [paint.solid(color, a)];
+      shape.strokes = [paint.solid(color, a, patch.outlineColorKey)];
       shape.strokeWeight = outline.width;
       shape.strokeAlign = "OUTSIDE";
     } else if ("effects" in node) {

@@ -25,6 +25,8 @@ export type HoverPatch = {
   decoration?: PlanRun["decoration"];
   /** A ring drawn with `outline`; its offset can't be shown. */
   outline?: { color: Color; width: number; offset: number };
+  /** The token the outline's colour binds to, where it follows the mode. */
+  outlineColorKey?: string;
 };
 
 /** What each state changes on one layer. */
