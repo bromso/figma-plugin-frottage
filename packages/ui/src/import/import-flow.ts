@@ -698,6 +698,8 @@ type SetMember = {
   page?: { index: number; name: string };
   /** An element page of the File structure (`🎨 Palette`, …): no frame of the page, unreported. */
   elementPage?: string;
+  /** A narrower device frame of its page: the widest carries the page's notes, so it has none. */
+  quiet?: true;
   /** The root's name, when not its page's or capture's: an element page's is the site's. */
   rootName?: string;
   /** Set once the frame is in Figma: only those count in the set's report. */
@@ -1133,13 +1135,26 @@ function devicesSpec(
       if (!member.responsive) elsewhere += counted.elsewhere;
     }
   }
-  // Every device frame is annotated with its own notes and contrast; the shared mains and the
-  // responsive frame carry none. Without the option the plans have none to begin with.
+  // Each page's widest device frame is annotated with its notes and contrast: the narrower ones
+  // say the same again. The shared mains and the responsive frame carry none. Without the option
+  // the plans have none to begin with.
   dropA11y(ops);
+  const widestOfPage = new Map<number, SetMember>();
+  for (const member of members) {
+    if (member.responsive || member.elementPage) continue;
+    const index = member.page?.index ?? 0;
+    const best = widestOfPage.get(index);
+    if (!best || rootWidth(member.plan) > rootWidth(best.plan)) widestOfPage.set(index, member);
+  }
   /** Each frame's issues and passes, gathered into its page's once the frame has imported. */
   const a11yFrames: { member: SetMember; index: number; frame: PageA11y }[] = [];
   for (const member of members) {
-    if (member.responsive || member.elementPage || !options.a11yAnnotations) {
+    const narrower =
+      !member.responsive &&
+      !member.elementPage &&
+      widestOfPage.get(member.page?.index ?? 0) !== member;
+    if (narrower) member.quiet = true;
+    if (member.responsive || member.elementPage || narrower || !options.a11yAnnotations) {
       dropA11y(member.plan.ops);
       continue;
     }
@@ -1316,6 +1331,8 @@ async function importSet(
           open = false;
           return cancelled;
         }
+        // A narrower frame has no notes, so no annotation line of its own.
+        if (member.quiet) delete report.a11y;
         // An element page is no frame of the page: it stays out of the report's frames.
         if (!member.elementPage) kept.push(report);
         member.imported = true;

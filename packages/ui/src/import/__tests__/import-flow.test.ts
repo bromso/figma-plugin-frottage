@@ -1672,7 +1672,7 @@ describe("a device set", () => {
   });
 
   describe("accessibility notes", () => {
-    test("each device frame's layers carry notes; the Responsive frame's none", async () => {
+    test("the widest device frame's layers carry notes; the others and the Responsive frame none", async () => {
       const stamp = (node: { id: string; key?: string; children?: unknown[] }) => {
         node.key = node.id;
         for (const child of (node.children ?? []) as (typeof node)[]) stamp(child);
@@ -1690,10 +1690,10 @@ describe("a device set", () => {
         .flat()
         .filter((op) => op.parent === null && !(op.op === "frame" && op.component));
       expect(roots).toHaveLength(3);
-      // A page with no main landmark says so on each device frame, and not on the Responsive one.
+      // A page with no main landmark says so on its widest frame only.
       const issues = roots.map((op) => (op.a11y ?? []).map((n) => n.issue));
       expect(issues[0]).toContain("no-main");
-      expect(issues[1]).toContain("no-main");
+      expect(issues[1]).toEqual([]);
       expect(issues[2]).toEqual([]);
     });
 
@@ -1748,13 +1748,16 @@ describe("a device set", () => {
     const notesOf = (last: ImportState) =>
       last.step === "done" ? (last.sets[0]?.notes ?? []) : [];
 
-    test("a device set reports annotations per frame and each issue once per page", async () => {
+    test("only a page's widest frame is annotated, and each issue is said once per page", async () => {
       const port = fakePort();
       port.endResult = { ...port.endResult, a11y: COUNTS };
       const { last } = await runDevices([devices()], port);
       const notes = notesOf(last);
       expect(notes).toContain("Accessibility: 5 annotations on Laptop.");
-      expect(notes).toContain("Accessibility: 5 annotations on Phone portrait.");
+      // The Phone frame says the same again: it carries none.
+      expect(notes.some((n) => n.includes("on Phone portrait"))).toBe(false);
+      const phone = port.begins.findIndex((b) => b.version?.label === "Phone portrait");
+      expect(port.batches[phone]?.some((op) => op.a11y !== undefined)).toBe(false);
       expect(notes.some((n) => n.includes("on Responsive"))).toBe(false);
       // Both frames lack a main: one issue, the page's.
       expect(notes.filter((n) => n.startsWith("Accessibility issues:"))).toEqual([
@@ -1788,15 +1791,17 @@ describe("a device set", () => {
       expect(both.find((n) => n.startsWith("Accessibility issues:"))).toContain("without alt text");
       const port = fakePort();
       port.failVersion = 0;
+      // The widest frame carries the page's notes: when it fails, the narrower ones have none.
       const phoneOnly = notesOf((await runDevices([file()], port)).last);
-      expect(phoneOnly).toContain("Accessibility issues: no level 1 heading, no main landmark.");
+      expect(phoneOnly.some((n) => n.startsWith("Accessibility issues:"))).toBe(false);
     });
 
     test("refused and failed annotations are reported", async () => {
       const port = fakePort();
       port.endResult = { ...port.endResult, a11y: { annotations: 3, failed: 2, refused: false } };
+      // The widest frame alone is annotated: its 2 failures.
       expect(notesOf((await runDevices([devices()], port)).last)).toContain(
-        "4 annotations couldn't be added in Figma."
+        "2 annotations couldn't be added in Figma."
       );
       const refusing = fakePort();
       refusing.endResult = {
