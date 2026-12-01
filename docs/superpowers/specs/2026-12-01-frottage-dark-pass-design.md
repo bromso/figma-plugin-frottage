@@ -40,7 +40,9 @@ In the file's Dark mode these show their Light look. The real Mainline import sh
 
 ### When the dark pass runs
 
-- Only when the user ticked **Dark** in the popup (`themeChoice.dark`), and the page has a switchable dark context. `readThemes` already finds the page's contexts; a context is switchable when it is a class or an attribute selector on `html` (`.dark`, `[data-theme="dark"]`, `[data-mode=dark]`, …).
+- Only when the user ticked **Dark** in the popup (`themeChoice.dark`), and the page has a switchable dark context. A context is switchable when it is a class or an attribute selector on `html` (`.dark`, `[data-theme="dark"]`, `[data-mode=dark]`, …). It is found in either of two ways:
+  - from the page's theme blocks, which `readThemes` already finds;
+  - from `dark:` rules alone, for a site with no theme variables (Tailwind 3 style, owner's decision 2026-12-01): `.dark .x`, `:is(.dark *)`, `:where(.dark, .dark *)`, and the same with a dark attribute. For such a site the import makes Color Mode's Dark mode from the dark capture alone.
 - A site whose dark mode is only `@media (prefers-color-scheme: dark)` can't be switched without the debugger permission. It keeps today's behaviour, with a report line (`This site switches to dark by the system setting only, so its Dark mode comes from its theme variables alone.`).
 - A page already in dark when captured: the pass switches it to Light instead (removing the context), so both captures exist either way. The page is always put back as it was.
 - **The base is always the Light capture:** frames, geometry, text, images and components are built from it, and Dark is laid on. With a page captured in dark, the pass's Light capture is the base.
