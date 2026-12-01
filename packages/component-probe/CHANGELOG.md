@@ -1,5 +1,12 @@
 # @repo/component-probe
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [[`8158871`](https://github.com/bromso/figma-plugin-frottage/commit/8158871a368b5aa8d088e4d4ea8ce0f1bca7174e)]:
+  - @repo/capture-schema@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 # @repo/ui
 
+## 2.9.0
+
+### Minor Changes
+
+- [#55](https://github.com/bromso/figma-plugin-frottage/pull/55) [`1b48535`](https://github.com/bromso/figma-plugin-frottage/commit/1b48535427c1f1f96dc1e6f6a587e14764a2b403) Thanks [@bromso](https://github.com/bromso)! - Device frames' plans carry accessibility notes worked out from the capture: role and name, images, headings, focus order, states, contrast rated in every Color Mode against everything painted behind each text, and issues (missing alt, no accessible name, failing contrast, clickable non-controls, skipped headings or no h1, positive tabindex, no main landmark). They are written to Figma in the next stage.
+
+### Patch Changes
+
+- Updated dependencies [[`8158871`](https://github.com/bromso/figma-plugin-frottage/commit/8158871a368b5aa8d088e4d4ea8ce0f1bca7174e), [`1b48535`](https://github.com/bromso/figma-plugin-frottage/commit/1b48535427c1f1f96dc1e6f6a587e14764a2b403)]:
+  - @repo/capture-schema@0.14.0
+  - @repo/figma-mapper@0.14.0
+  - @repo/common@2.9.0
+
 ## 2.8.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # @repo/capture-dom
 
+## 0.14.0
+
+### Minor Changes
+
+- [#53](https://github.com/bromso/figma-plugin-frottage/pull/53) [`8158871`](https://github.com/bromso/figma-plugin-frottage/commit/8158871a368b5aa8d088e4d4ea8ce0f1bca7174e) Thanks [@bromso](https://github.com/bromso)! - A capture records each element's accessibility facts: whether it takes focus and its tabindex, its aria-labelledby and aria-describedby texts, a form field's label, its title, an input's type, decorative images, aria-hidden, where a pointer cursor starts, and its states (expanded, checked, pressed, selected, disabled, required, invalid, current). Field values are never read.
+
+### Patch Changes
+
+- Updated dependencies [[`8158871`](https://github.com/bromso/figma-plugin-frottage/commit/8158871a368b5aa8d088e4d4ea8ce0f1bca7174e)]:
+  - @repo/capture-schema@0.14.0
+  - @repo/component-probe@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes
