@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { darkContext, inOtherTheme, readThemes } from "../themes";
+import { darkContext, inOtherTheme, readThemes, SWITCH_HAD_NO_EFFECT } from "../themes";
 
 const isColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\(.*\)|oklch\(.*\)|red)$/i.test(v);
 
@@ -194,9 +194,12 @@ describe("darkContext", () => {
   });
 });
 
+const DARK_CSS = "html{background:#fff}.dark,[data-theme=dark]{background:#000}";
+
 describe("inOtherTheme", () => {
-  const page = (rootClass: string, attrs: Record<string, string> = {}) => {
+  const page = (rootClass: string, attrs: Record<string, string> = {}, css = DARK_CSS) => {
     const doc = new Window().document as unknown as Document;
+    doc.head.innerHTML = `<style>${css}</style>`;
     doc.documentElement.className = rootClass;
     for (const [k, v] of Object.entries(attrs)) doc.documentElement.setAttribute(k, v);
     return doc;
@@ -234,6 +237,26 @@ describe("inOtherTheme", () => {
       })
     ).rejects.toThrow("walk failed");
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+  });
+
+  test("next-themes' light class comes off while dark, and the inline colour scheme follows", async () => {
+    const doc = page("light", { style: "color-scheme: light" });
+    const seen = await inOtherTheme(doc, { kind: "class", name: "dark" }, () => ({
+      cls: doc.documentElement.className,
+      scheme: doc.documentElement.style.colorScheme,
+    }));
+    expect(seen.value).toEqual({ cls: "dark", scheme: "dark" });
+    expect(doc.documentElement.getAttribute("class")).toBe("light");
+    expect(doc.documentElement.getAttribute("style")).toBe("color-scheme: light");
+  });
+
+  test("a switch that changes nothing the page shows is refused, and nothing is left", async () => {
+    const doc = page("", {}, "html{background:#fff}");
+    await expect(
+      inOtherTheme(doc, { kind: "class", name: "dark" }, () => "walked")
+    ).rejects.toThrow(SWITCH_HAD_NO_EFFECT);
+    expect(doc.documentElement.getAttribute("class")).toBe("");
     expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
   });
 });

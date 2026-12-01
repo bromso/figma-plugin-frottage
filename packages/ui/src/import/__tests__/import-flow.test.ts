@@ -1556,6 +1556,20 @@ describe("a device set", () => {
     return { port, states, review, last: states.at(-1) as ImportState };
   }
 
+  test("one size and its dark pair keep their images", async () => {
+    const plain = await imageFile(true);
+    const { captures, assets } = schema.unpackFrottageSet(
+      new Uint8Array(await plain.arrayBuffer())
+    );
+    const [only] = captures as [Capture];
+    const bytes = schema.packFrottageSet(
+      [only, { ...structuredClone(only), pairOf: { theme: "Dark" as const } }],
+      assets
+    );
+    const { port } = await run(new File([bytes as BlobPart], "img.frottage"));
+    expect(port.log).toContain("image");
+  });
+
   test("a file with dark pairs imports as the same file without them, for now", async () => {
     const file = (pairs: boolean) =>
       deviceSetFile({

@@ -314,6 +314,10 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export class ViewportRun {
   private cancelled = false;
+  /** The page in hand has no dark context to switch: no more pairs are asked of it. */
+  private noPairHere = false;
+  /** The file has no room for a pair: none is asked again, and later sizes keep the room. */
+  private pairsFull = false;
   running = false;
   status: RunStatus = { state: "idle" };
 
@@ -340,6 +344,7 @@ export class ViewportRun {
     if (this.running) throw new Error(RUN_BUSY);
     this.running = true;
     this.cancelled = false;
+    this.pairsFull = false;
     this.status = { state: "idle" };
     const items = widths.map((w): RunWidth => (typeof w === "number" ? { width: w } : { ...w }));
     const named = items.some((w) => w.device || w.breakpoint);
@@ -498,6 +503,7 @@ export class ViewportRun {
       } catch (error) {
         // Nothing was saved, so nothing about the file is left to advise on.
         done.saved = [];
+        delete done.darkPass;
         done.mismatched = [];
         done.nodes = 0;
         done.nodeLimit = false;
@@ -552,6 +558,7 @@ export class ViewportRun {
         // A page is kept whole or not at all.
         const mark = this.deps.mark();
         const before = {
+          darkPass: done.darkPass ? { ...done.darkPass } : undefined,
           saved: done.saved.length,
           mismatched: done.mismatched.length,
           skipped: done.skipped.length,
@@ -569,6 +576,8 @@ export class ViewportRun {
           done.nodes = before.nodes;
           done.nodeLimit = before.nodeLimit;
           done.blockedImages = before.blockedImages;
+          if (before.darkPass) done.darkPass = before.darkPass;
+          else delete done.darkPass;
         }
         if (end.stopped) return end.stopped;
         if (end.left === "room") {
@@ -651,6 +660,8 @@ export class ViewportRun {
     site?: { url: string }[]
   ): Promise<SweepEnd> {
     const stop = (stopped: string): SweepEnd => ({ stopped, complete: false });
+    // Each page or language is asked for pairs afresh: one without dark rules says nothing of the next.
+    this.noPairHere = false;
     // Window width to the width its capture really had, to tell which requests are repeats.
     const seen = new Map<number, number>();
     for (const [index, item] of items.entries()) {
@@ -716,7 +727,9 @@ export class ViewportRun {
     done: Final
   ): Promise<void> {
     const themes = done.request.themes;
-    if (!themes?.light || !themes.dark || done.darkPass?.none) return;
+    if (!themes?.light || !themes.dark || this.noPairHere || this.pairsFull) return;
+    // A Cancel during the capture just taken stops here, before a whole other walk.
+    if (this.stopping(done)) return;
     done.darkPass ??= { paired: 0, failed: 0 };
     const pass = done.darkPass;
     const result = await this.deps
@@ -724,8 +737,13 @@ export class ViewportRun {
       .catch((error): CaptureResult => ({ ok: false, message: messageOf(error) }));
     if (result.ok) pass.paired++;
     // The page's error reaches the run inside the capture's own wording.
-    else if (result.message.includes(NO_DARK_CONTEXT)) pass.none = true;
-    else pass.failed++;
+    else if (result.message.includes(NO_DARK_CONTEXT)) {
+      pass.none = true;
+      this.noPairHere = true;
+    } else if (result.message === NO_ROOM) {
+      pass.full = true;
+      this.pairsFull = true;
+    } else pass.failed++;
   }
 
   /**

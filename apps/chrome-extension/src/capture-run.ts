@@ -36,8 +36,11 @@ export type RunStatus =
       nodes: number;
       nodeLimit: boolean;
       blockedImages: number;
-      /** The dark pass: pairs captured, pairs that failed, and `none` when the site has no dark context. */
-      darkPass?: { paired: number; failed: number; none?: true };
+      /**
+       * The dark pass: pairs captured and pairs that failed; `none` when a page had no dark context
+       * to switch, `full` when the file had no room for more pairs.
+       */
+      darkPass?: { paired: number; failed: number; none?: true; full?: true };
       stopped?: string;
       cancelled?: boolean;
       /** A line for each language that couldn't be loaded and was left out. */

@@ -380,10 +380,35 @@ async function twoFrames(win: Window | null): Promise<void> {
   }
 }
 
+/** The switch changed nothing the page shows: the context isn't the site's theme. */
+export const SWITCH_HAD_NO_EFFECT = "Switching the page's theme changed nothing.";
+
+/** How many elements, in document order, tell whether a theme switch took. */
+const LOOK_SAMPLE = 400;
+
+/**
+ * What the page shows: the colours and visibility of its first elements, enough to tell whether a
+ * theme switch took. A site whose `dark:` rules touch one card and not the page still shows it.
+ */
+function look(doc: Document): string {
+  const win = doc.defaultView;
+  if (!win) return "";
+  const parts: string[] = [];
+  for (const el of Array.from(doc.querySelectorAll("*")).slice(0, LOOK_SAMPLE)) {
+    const s = win.getComputedStyle(el);
+    parts.push(
+      `${s.backgroundColor}|${s.color}|${s.borderTopColor}|${s.colorScheme}|${s.display}|${s.opacity}`
+    );
+  }
+  return parts.join("/");
+}
+
 /**
  * Runs `run` with the page in its other theme: the dark context added to `<html>` when it lacks it,
- * removed when it has it. Transitions are stopped meanwhile, so colours are read at their end.
- * Everything is put back in a `finally`, however `run` ends.
+ * removed when it has it. A `light` class beside it (next-themes keeps one) comes off while the page
+ * is dark, and an inline `color-scheme` follows the theme. Transitions are stopped meanwhile, so
+ * colours are read at their end. Throws `SWITCH_HAD_NO_EFFECT` when the page looks the same after
+ * the switch. Everything is put back word for word in a `finally`, however `run` ends.
  */
 export async function inOtherTheme<T>(
   doc: Document,
@@ -391,27 +416,38 @@ export async function inOtherTheme<T>(
   run: () => T
 ): Promise<{ theme: "Light" | "Dark"; value: T }> {
   const html = doc.documentElement;
-  // The attribute's text as it was, put back word for word: a toggled class could move.
-  const attribute = context.kind === "class" ? "class" : context.name;
-  const before = html.getAttribute(attribute);
+  // The attributes' text as it was, put back word for word: a toggled class could move.
+  const touched = [
+    ...new Set(["class", "style", context.kind === "class" ? "class" : context.name]),
+  ];
+  const before = new Map(touched.map((name) => [name, html.getAttribute(name)]));
   const dark =
     context.kind === "class"
       ? html.classList.contains(context.name)
-      : before?.toLowerCase() === context.value;
+      : before.get(context.name)?.toLowerCase() === context.value;
   const style = doc.createElement("style");
   style.setAttribute("data-frottage-pass", "");
   style.textContent =
     "*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}";
   try {
     (doc.head ?? html).appendChild(style);
-    if (context.kind === "class") html.classList.toggle(context.name, !dark);
-    else if (dark) html.removeAttribute(context.name);
+    const was = look(doc);
+    if (context.kind === "class") {
+      html.classList.toggle(context.name, !dark);
+      // The light class next-themes keeps would hold its own tokens over the dark ones.
+      if (!dark) html.classList.remove("light");
+    } else if (dark) html.removeAttribute(context.name);
     else html.setAttribute(context.name, context.value);
+    // An inline colour scheme (next-themes sets one) follows, for form controls and system colours.
+    if (html.style.colorScheme) html.style.colorScheme = dark ? "light" : "dark";
     await twoFrames(doc.defaultView);
+    if (look(doc) === was) throw new Error(SWITCH_HAD_NO_EFFECT);
     return { theme: dark ? "Light" : "Dark", value: run() };
   } finally {
-    if (before === null) html.removeAttribute(attribute);
-    else html.setAttribute(attribute, before);
+    for (const [name, value] of before) {
+      if (value === null) html.removeAttribute(name);
+      else html.setAttribute(name, value);
+    }
     style.remove();
   }
 }

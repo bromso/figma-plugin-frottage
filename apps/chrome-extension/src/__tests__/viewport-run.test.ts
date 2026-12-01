@@ -1524,4 +1524,23 @@ describe("the dark pass", () => {
     expect(t.pairs).toEqual([1440]);
     expect(t.final().darkPass).toEqual({ paired: 0, failed: 0, none: true });
   });
+
+  test("a full file ends the pairs, and later sizes keep the room", async () => {
+    const t = setup({ pair: () => ({ ok: false, message: "This size doesn't fit in the file." }) });
+    await t.run.start([1440, 834, 390], both);
+    expect(t.pairs).toEqual([1440]);
+    expect(t.final().darkPass).toEqual({ paired: 0, failed: 0, full: true });
+    expect(t.final().saved).toHaveLength(3);
+  });
+
+  test("a Cancel during a size's capture takes no pair", async () => {
+    const t = setup({
+      capture: (_label, run) => {
+        run.cancel();
+        return null;
+      },
+    });
+    await t.run.start([1440, 834], both);
+    expect(t.pairs).toEqual([]);
+  });
 });

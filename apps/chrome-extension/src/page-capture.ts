@@ -9,6 +9,7 @@ import type {
   darkContext,
   inOtherTheme,
 } from "@repo/capture-dom";
+import { SWITCH_HAD_NO_EFFECT } from "@repo/capture-dom";
 import { clearComponents } from "@repo/component-probe/attribute";
 import { assetChunks, splitIntoChunks } from "./chunks";
 import { type ClientPort, fetchViaWorker, imagePortName, makeFetchBytes } from "./image-fetch";
@@ -104,9 +105,17 @@ async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void>
       // back before the images are fetched.
       const context = deps.darkContext(doc);
       if (!context) throw new Error(NO_DARK_CONTEXT);
-      const other = await deps.inOtherTheme(doc, context, walk);
+      const other = await deps.inOtherTheme(doc, context, walk).catch((error: unknown) => {
+        // A context whose switch changed nothing isn't the site's theme: as good as none.
+        if (error instanceof Error && error.message === SWITCH_HAD_NO_EFFECT) {
+          throw new Error(NO_DARK_CONTEXT);
+        }
+        throw error;
+      });
       capture = other.value;
       capture.pairOf = { theme: other.theme };
+      // The walk reads the system setting; the pair is in the theme it was switched to.
+      capture.source.colorScheme = other.theme === "Dark" ? "dark" : "light";
     } else {
       capture = walk();
     }
