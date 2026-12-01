@@ -76,7 +76,14 @@ type Group = {
 };
 
 /** A variant as it goes into a set: its main or Hover copy, its values and its definition. */
-type Member = { node: ComponentNode; values: Values; def: Definition; key?: string };
+type Member = {
+  node: ComponentNode;
+  values: Values;
+  def: Definition;
+  key?: string;
+  /** A state copy: the main it was copied from. */
+  of?: string;
+};
 
 const variantName = (values: Values) => values.map(([k, v]) => `${k}=${v}`).join(", ");
 const baseName = (full: string) => full.split("#")[0] as string;
@@ -261,7 +268,15 @@ export function createComponentSet(
   const hoverSets = new Map<string, ComponentSetNode>();
   let section: SectionNode | null = null;
   let hoverVariants = 0;
-  let hoverFailures = 0;
+  /** Components short of a state variant they should have had: each counts once. */
+  const failedComponents = new Set<string>();
+  /** The states each main's variant was made with, by key: what an instance can be set to. */
+  const madeStates = new Map<string, Set<string>>();
+  const noteMade = (key: string, value: string) => {
+    const set = madeStates.get(key) ?? new Set<string>();
+    set.add(value);
+    madeStates.set(key, set);
+  };
   /** Outlines drawn without their offset, which Figma has no place for. */
   let outlineOffsets = 0;
   /** Instances of plain mains to show a state, once their main's State set is made. */
@@ -297,7 +312,11 @@ export function createComponentSet(
   }
 
   /** A copy of `main` with a state's patches, or null when one fails. Leaves the main as it was. */
-  function hoverCopy(main: ComponentNode, patches: PlanHoverPatch[]): ComponentNode | null {
+  function hoverCopy(
+    main: ComponentNode,
+    patches: PlanHoverPatch[],
+    owner: string
+  ): ComponentNode | null {
     let hover: ComponentNode | undefined;
     try {
       hover = main.clone();
@@ -307,7 +326,7 @@ export function createComponentSet(
       }
       return hover;
     } catch {
-      hoverFailures++;
+      failedComponents.add(owner);
       try {
         hover?.remove();
       } catch {
@@ -330,22 +349,26 @@ export function createComponentSet(
    * the variants.
    */
   function addStates(
+    key: string,
     main: ComponentNode,
     def: Definition | undefined
   ): { set: ComponentSetNode; copies: ComponentNode[] } | null {
     const name = main.name;
     const copies: ComponentNode[] = [];
+    const values: string[] = [];
     for (const [value, patches] of statesOf(def)) {
-      const copy = hoverCopy(main, patches);
+      const copy = hoverCopy(main, patches, key);
       if (!copy) continue;
       copy.name = `State=${value}`;
       copies.push(copy);
+      values.push(value);
     }
     if (copies.length === 0) return null;
     try {
       main.name = "State=Default";
       const set = api.combineAsVariants([main, ...copies], section as SectionNode);
       hoverVariants += copies.length;
+      for (const value of values) noteMade(key, value);
       try {
         set.name = name;
       } catch {
@@ -353,7 +376,7 @@ export function createComponentSet(
       }
       return { set, copies };
     } catch {
-      hoverFailures += copies.length;
+      failedComponents.add(key);
       try {
         main.name = name;
       } catch {
@@ -535,17 +558,18 @@ export function createComponentSet(
     const members: Member[] = [];
     for (const { key, node, def } of entries) {
       const own = def.set?.values ?? [];
-      if (isBroken(key)) hoverFailures += statesOf(def).length;
+      if (isBroken(key) && statesOf(def).length > 0) failedComponents.add(key);
       const values: Values = hovered ? [...own, [axis, "Default"]] : own;
       if (values.length > 0) node.name = variantName(values);
       members.push({ node, values, def, key });
       for (const [value, patches] of stated(key)) {
-        const copy = hoverCopy(node, patches);
+        const copy = hoverCopy(node, patches, key);
         if (!copy) continue;
         const state: Values = [...own, [axis, value]];
         copy.name = variantName(state);
         hoverVariants++;
-        members.push({ node: copy, values: state, def });
+        noteMade(key, value);
+        members.push({ node: copy, values: state, def, of: key });
       }
     }
     return members;
@@ -554,7 +578,11 @@ export function createComponentSet(
   /** Takes back a Hover copy that has no set to be a variant of. */
   function dropCopy(member: Member) {
     hoverVariants--;
-    hoverFailures++;
+    if (member.of !== undefined) {
+      failedComponents.add(member.of);
+      const value = member.values.find(([k]) => k === "State" || k === "Interaction")?.[1];
+      if (value) madeStates.get(member.of)?.delete(value);
+    }
     try {
       member.node.remove();
     } catch {
@@ -697,6 +725,16 @@ export function createComponentSet(
     addProperties(group, set, members);
   }
 
+  /** Sets a plain main's instance to a state its State set has. */
+  function showState(key: string, node: InstanceNode, state: string) {
+    if (!hoverSets.has(key) || !madeStates.get(key)?.has(state)) return;
+    try {
+      node.setProperties({ State: state });
+    } catch {
+      // it shows Default
+    }
+  }
+
   /** Makes every group not made yet, and the plain mains' Hover variants. */
   function finishAll() {
     if (finished) return;
@@ -708,10 +746,10 @@ export function createComponentSet(
       const states = statesOf(defs.get(key));
       if (states.length === 0) continue;
       if (isBroken(key)) {
-        hoverFailures += states.length;
+        failedComponents.add(key);
         continue;
       }
-      const made = addStates(node, defs.get(key));
+      const made = addStates(key, node, defs.get(key));
       if (!made) continue;
       hoverSets.set(key, made.set);
       // One component that cannot be sized does not stop the rest.
@@ -729,14 +767,7 @@ export function createComponentSet(
       }
     }
     // Instances of those mains that show a state, now that their set has it.
-    for (const { key, node, state } of pendingStates.splice(0)) {
-      if (!hoverSets.has(key)) continue;
-      try {
-        node.setProperties({ State: state });
-      } catch {
-        // it shows Default
-      }
-    }
+    for (const { key, node, state } of pendingStates.splice(0)) showState(key, node, state);
   }
 
   /** What the section holds, in the order the mains came. */
@@ -812,18 +843,23 @@ export function createComponentSet(
       const group = groupOf.get(key);
       const def = defs.get(key);
       // A state its set has a variant for: Disabled, where the page showed this one disabled.
-      const shows = state !== undefined && statesOf(def).some(([value]) => value === state);
       if (!group) {
-        if (shows) pendingStates.push({ key, node, state: state as string });
+        if (state !== undefined) {
+          // A set made already, by an earlier frame of a device set, takes it now.
+          if (finished) showState(key, node, state);
+          else pendingStates.push({ key, node, state });
+        }
         if (Object.keys(values).length === 0) return;
       }
+      // Only a state whose variant was made: a copy Figma refused has none to switch to.
+      const shows = state !== undefined && madeStates.get(key)?.has(state) === true;
       const own = def?.set?.values ?? [];
       const variant: Values = shows && group ? [...own, [group.axis, state as string]] : own;
       const ok = setInstanceProperties(node, values, variant, lookup);
       if (!ok && group) group.propertyFailed = true;
     },
 
-    hoverCounts: () => ({ hoverVariants, hoverFailures }),
+    hoverCounts: () => ({ hoverVariants, hoverFailures: failedComponents.size }),
     /** Outlines drawn without their offset. */
     outlineOffsets: () => outlineOffsets,
 

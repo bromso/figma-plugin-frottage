@@ -373,6 +373,8 @@ export type PlanOp = (
    * takes `state: "Disabled"`. Never on a definition's layers.
    */
   disabledState?: true;
+  /** The opacity such an occurrence's layer had, taken off to compare it: a plain layer gets it back. */
+  disabledFrom?: number;
   /** The node's token refs, while tokens are extracted; never in a finished plan. */
   refs?: TokenRefs;
   /**

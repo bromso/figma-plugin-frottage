@@ -29,7 +29,7 @@ import type {
   PlanRun,
   PlanStroke,
 } from "./plan";
-import { foldDisabled, stateLines } from "./states";
+import { foldDisabled, settleDisabled, stateLines } from "./states";
 import { extractTokens } from "./tokens";
 import { readMotion } from "./transform";
 import { unrotateTree } from "./unrotate";
@@ -884,8 +884,8 @@ export function mapCaptureParts(
     const lines = componentLines(sets);
     for (const line of lines) warn(line);
     if (options.hoverComponents) for (const line of stateLines(pageRoot, finished)) warn(line);
-    // Whether an occurrence was disabled is on its instance now; plain layers keep none.
-    for (const op of finished) delete op.disabledState;
+    // Whether an occurrence was disabled is on its instance now; a plain layer keeps its look.
+    finished = settleDisabled(finished);
     if (named.size > 0) {
       const made = { sets: sets.sets, plain: sets.plain };
       input = { ops, named, tags, ...(hovers ? { hovers } : {}), sources, lines, ...made };

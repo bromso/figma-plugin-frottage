@@ -25,6 +25,7 @@ import {
   unifyPages,
   WIDTH_KEY,
 } from "./responsive";
+import { settleDisabled } from "./states";
 import {
   type ComponentInput,
   componentLines,
@@ -1152,11 +1153,10 @@ function shareComponents(
     );
     const lines = new Set(input.lines);
     const made = shared.definitions.filter((d) => d.owner === k).length;
-    // Whether an occurrence was disabled is on its instance now; plain layers keep none.
-    for (const op of found.ops) delete op.disabledState;
     next[i] = {
       ...plan,
-      ops: found.ops.filter((op) => !own.has(op)),
+      // Whether an occurrence was disabled is on its instance now; a plain layer keeps its look.
+      ops: settleDisabled(found.ops.filter((op) => !own.has(op))),
       report: {
         ...plan.report,
         warnings: plan.report.warnings.filter((line) => !lines.has(line)),

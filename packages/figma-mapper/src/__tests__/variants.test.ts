@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CaptureComponent, CaptureNode, ElementNode } from "@repo/capture-schema";
-import { mapCapture } from "../map";
+import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp } from "../plan";
 import { extractVariantSets, type FoundComponent } from "../variants";
@@ -865,5 +865,71 @@ describe("states as variants", () => {
     expect(mains(p).find((m) => m.component?.name === "Button")?.component?.focus).toBeDefined();
     // Hovering reaches in, as it does on the page.
     expect(cardMain?.component?.hover).toBeDefined();
+  });
+
+  test("a disabled button that stays a plain layer keeps its dimming", () => {
+    const lone = plan([stated("a", { variant: "outline" }, { disabled: true })], states);
+    expect(lone.ops.find((o) => o.id === "a")).toMatchObject({ op: "frame", opacity: 0.5 });
+    const apart = plan(
+      [
+        stated("a", { variant: "outline" }),
+        stated("x", { variant: "outline" }),
+        stated("b", { variant: "outline" }, { disabled: true, bg: black }),
+      ],
+      states
+    );
+    expect(apart.ops.find((o) => o.id === "b")).toMatchObject({ opacity: 0.5 });
+    expect(apart.ops.some((o) => "disabledFrom" in o || "disabledState" in o)).toBe(false);
+  });
+
+  test("a disabled button inside a repeated card is neither lost nor spread to every card", () => {
+    const card = (id: string, inner: ElementNode): ElementNode =>
+      el(
+        id,
+        [0, 0],
+        [inner],
+        { semantic: { tag: "div" }, component: { source: "react", name: "Card", props: {} } },
+        [200, 100]
+      );
+    const p = plan(
+      [
+        card("k1", stated("a", { variant: "outline" })),
+        card("k2", stated("b", { variant: "outline" }, { disabled: true })),
+      ],
+      states
+    );
+    const dimmed = p.ops.find((o) => o.id === "b");
+    expect(dimmed).toMatchObject({ opacity: 0.5 });
+    expect(p.ops.some((o) => o.op === "instance" && o.state)).toBe(false);
+  });
+
+  test("an element disabled beside the one the rules sit on doesn't disable the component", () => {
+    const field = (id: string, submitDisabled: boolean): ElementNode => {
+      const base = stated(id, { variant: "outline" });
+      const submit = el(`${id}-s`, [0, 0], [], {
+        semantic: {
+          tag: "button",
+          ...(submitDisabled ? { a11y: { states: { disabled: true } } } : {}),
+        },
+      });
+      return { ...base, children: [...base.children, submit] };
+    };
+    const p = plan([field("a", false), field("b", true)], states);
+    expect(p.ops.some((o) => o.op === "instance" && o.state)).toBe(false);
+  });
+
+  test("the device merge's input keeps which occurrences were disabled", () => {
+    const capture = cap(
+      el(
+        "root",
+        [0, 0],
+        [
+          stated("a", { variant: "outline" }),
+          stated("b", { variant: "outline" }, { disabled: true }),
+        ]
+      )
+    );
+    const parts = mapCaptureParts(capture, inter, states);
+    expect(parts.components?.ops.find((o) => o.id === "b")?.disabledState).toBe(true);
   });
 });

@@ -15,25 +15,34 @@ const INTERACTIVE_ROLES = new Set([
   "option",
 ]);
 
-/** Each component occurrence, by its code name, with the elements it holds (not nested ones). */
-function occurrencesOf(
-  root: CaptureNode
-): Map<string, { top: ElementNode; inside: ElementNode[] }[]> {
-  const out = new Map<string, { top: ElementNode; inside: ElementNode[] }[]>();
-  const stack: CaptureNode[] = [root];
-  for (let node = stack.pop(); node; node = stack.pop()) {
+type Occurrence = {
+  top: ElementNode;
+  /** The elements it holds, not those of a component inside it. */
+  inside: ElementNode[];
+  /** It sits inside another component's occurrence. */
+  nested: boolean;
+};
+
+/** Each component occurrence, by its code name. */
+function occurrencesOf(root: CaptureNode): Map<string, Occurrence[]> {
+  const out = new Map<string, Occurrence[]>();
+  const stack: { node: CaptureNode; within: boolean }[] = [{ node: root, within: false }];
+  for (let at = stack.pop(); at; at = stack.pop()) {
+    const { node, within } = at;
     if (node.kind !== "element") continue;
-    stack.push(...node.children);
+    for (const child of node.children) {
+      stack.push({ node: child, within: within || node.component !== undefined });
+    }
     if (!node.component) continue;
     const inside: ElementNode[] = [];
     const down: CaptureNode[] = [...node.children];
-    for (let at = down.pop(); at; at = down.pop()) {
-      if (at.kind !== "element" || at.component) continue;
-      inside.push(at);
-      down.push(...at.children);
+    for (let next = down.pop(); next; next = down.pop()) {
+      if (next.kind !== "element" || next.component) continue;
+      inside.push(next);
+      down.push(...next.children);
     }
     const list = out.get(node.component.name) ?? [];
-    list.push({ top: node, inside });
+    list.push({ top: node, inside, nested: within });
     out.set(node.component.name, list);
   }
   return out;
@@ -43,10 +52,14 @@ const disabledFact = (n: ElementNode) => n.semantic.a11y?.states?.disabled === t
 
 /**
  * Folds Disabled into State, for each component whose occurrences have Disabled rules: its
- * `disabled` prop leaves its props in `named`, so it is no variant property; a disabled
- * occurrence's root op is marked `disabledState`, for its instance; and the captured disabled
- * opacity is taken off its layers, so it looks like, and joins, the enabled occurrences. Another
- * difference in its look still keeps it apart.
+ * `disabled` prop leaves its props in `named`, so it is no variant property.
+ *
+ * An occurrence the page showed disabled (the element its disabled rules sit on is disabled, by
+ * its prop or its markup, and looks it) is marked `disabledState`, for its instance, and the
+ * captured disabled opacity comes off its layers so it looks like, and joins, the enabled ones.
+ * The opacity it had stays in `disabledFrom`: `settleDisabled` gives it back to a layer that did not
+ * become an instance. Only an occurrence on the page itself folds: one inside another component
+ * keeps its look, which that component's occurrences then differ by.
  */
 export function foldDisabled(
   root: CaptureNode,
@@ -54,28 +67,51 @@ export function foldDisabled(
   named: Map<string, FoundComponent>
 ): void {
   const byId = new Map(ops.map((op) => [op.id, op]));
+  const carriersOf = ({ top, inside }: Occurrence) =>
+    [top, ...inside].filter((n) => n.states?.disabled);
+  const looks = (n: ElementNode) => {
+    const opacity = n.states?.disabled?.opacity;
+    return opacity === undefined || Math.abs(n.opacity - opacity) < 0.001;
+  };
   for (const list of occurrencesOf(root).values()) {
-    const ruled = list.some(({ top, inside }) => [top, ...inside].some((n) => n.states?.disabled));
-    if (!ruled) continue;
-    for (const { top, inside } of list) {
+    if (!list.some((o) => carriersOf(o).length > 0)) continue;
+    for (const occurrence of list) {
+      const { top, nested } = occurrence;
       const found = named.get(top.id);
+      const prop = found?.props.disabled === true;
       if (found && "disabled" in found.props) {
         const { disabled: _folded, ...props } = found.props;
         named.set(top.id, { ...found, props });
       }
-      const all = [top, ...inside];
-      const disabled = found?.props.disabled === true || all.some(disabledFact);
-      if (!disabled) continue;
+      if (nested) continue;
+      const carriers = carriersOf(occurrence);
+      // Disabled where the rules sit, and showing it: a disabled submit beside an enabled field
+      // does not make the field disabled.
+      const shown = carriers.length > 0 && carriers.every(looks);
+      if (!shown || !(prop || carriers.some(disabledFact))) continue;
       const own = byId.get(top.id);
       if (own) own.disabledState = true;
-      for (const node of all) {
-        const opacity = node.states?.disabled?.opacity;
+      for (const node of carriers) {
         const op = byId.get(node.id);
-        if (opacity === undefined || !op || !("opacity" in op)) continue;
-        if (node.opacity < 1 && Math.abs(node.opacity - opacity) < 0.001) op.opacity = 1;
+        if (!op || !("opacity" in op) || node.opacity >= 1) continue;
+        op.disabledFrom = op.opacity;
+        op.opacity = 1;
       }
     }
   }
+}
+
+/**
+ * Ops as the plan keeps them once components are made: a layer that stayed plain gets back the
+ * opacity its disabled occurrence had, and the fold's marks go. Changed ops are copies, as the
+ * ops may be shared with a device merge's input.
+ */
+export function settleDisabled(ops: PlanOp[]): PlanOp[] {
+  return ops.map((op) => {
+    if (op.disabledFrom === undefined && op.disabledState === undefined) return op;
+    const { disabledFrom, disabledState: _instanceOnly, ...rest } = op;
+    return (disabledFrom !== undefined ? { ...rest, opacity: disabledFrom } : rest) as PlanOp;
+  });
 }
 
 /** The report's lines on states: how many components got each, and which look interactive without. */

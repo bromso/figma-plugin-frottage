@@ -76,7 +76,7 @@ const PLACEMENT = [
   "a11yAt",
   // Disabled is a state of the instance, not a look of the component.
   "disabledState",
-  "state",
+  "disabledFrom",
 ];
 const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
   text: ["text", "runs"], // the runs' looks are added back by `runLooks`
@@ -514,9 +514,7 @@ export function flatten(top: Tree, rename: (id: string) => string, sources: bool
       out.push(...instanceOps(node, id, parent as string, rename, sources));
       continue;
     }
-    // A definition's layers are no occurrence: whether one was disabled goes on its instance.
-    const { disabledState: _instanceOnly, ...rest } = op;
-    out.push({ ...rest, id, parent } as PlanOp);
+    out.push({ ...op, id, parent } as PlanOp);
     for (let i = node.children.length - 1; i >= 0; i--) stack.push(childAt(node.children, i));
   }
   return out;
@@ -555,13 +553,13 @@ function hoverOf(
   for (let at = stack.pop(); at; at = stack.pop()) {
     const { node, path } = at;
     let { base } = at;
+    // A component inside has its own Focus and Disabled: focusing or disabling this one is not
+    // focusing or disabling that one, so they stop there. Hover reaches in, as hovering does.
+    if (node !== top && node.component && state !== "hover") continue;
     if (node.component && base.component !== node.component) {
       out.swapped += hoversBelow(node, hovers, state);
       continue;
     }
-    // A component inside has its own Focus and Disabled: focusing or disabling this one is not
-    // focusing or disabling that one, so they stop there. Hover reaches in, as hovering does.
-    if (node !== top && node.component && state !== "hover") continue;
     if (node !== top && node.component?.named) base = node.component.occurrences[0] as Tree;
     const hover = hovers.get(node.op.id)?.[state];
     const patch = hover && forMain(hover, path, base);
@@ -661,7 +659,12 @@ export function definition(
 ): PlanOp[] {
   const { key, name } = component;
   const first = component.occurrences[0] as Tree;
-  const flat = flatten(first, (id) => `${key}/${id}`, sources);
+  // A definition's layers are no occurrence: whether one was disabled goes on its instance, and
+  // the main keeps the enabled look.
+  const flat = flatten(first, (id) => `${key}/${id}`, sources).map((op) => {
+    const { disabledState: _instanceOnly, disabledFrom: _enabled, ...rest } = op;
+    return rest as PlanOp;
+  });
   const holder = component.slot && nodeAt(first, component.slot);
   const [root, ...rest] = holder ? withSlot(flat, `${key}/${holder.op.id}`) : flat;
   const { childLayout: _placedByInstances, ...own } = root as Extract<PlanOp, { op: "frame" }>;
