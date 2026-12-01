@@ -62,6 +62,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     responsive?: { checks: ResponsiveCheck[] };
     /** In a site, the page this frame is of; a new page opens a section of its own. */
     page?: { index: number; name: string };
+    /** A lone capture's device, whose page the File structure puts it on. */
+    filePage?: string;
   }): void;
   importTokens(tokens: PlanTokens, options: ImportOptions): void;
   importModes(tokens: PlanVersionTokens, options: ImportOptions): { droppedVersions: number[] };

@@ -2243,6 +2243,13 @@ describe("a device set", () => {
     expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
   });
 
+  test("a lone capture of one device names its device's page for the File structure", async () => {
+    const file = deviceSetFile({ devices: [{ name: "Laptop", width: 1512, height: 982 }] });
+    const { port } = await runDevices([file]);
+    expect(port.begins).toHaveLength(1);
+    expect(port.begins[0]?.filePage).toBe("Laptop");
+  });
+
   test("an unknown placement from the review is File structure; the other two stay", async () => {
     const placed = async (placement: string) => {
       const { port } = await runDevices([devicesFile()], fakePort(), (_, d) => ({

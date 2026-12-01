@@ -1868,6 +1868,46 @@ describe("a device set", () => {
       expect(f.pages.filter((x: FakeNode) => x.name === "🧩 Components")).toHaveLength(1);
     });
 
+    /** A lone import of one frame, with `filePage` when given. */
+    const lone = async (f: ReturnType<typeof fakeFigma>, filePage?: string, cancel = false) => {
+      const a = createApplier(f.figma);
+      await a.begin({ ...meta, name: TITLE, ...(filePage ? { filePage } : {}) });
+      await a.applyBatch([frame("a", null, { w: 300, h: 400, fills })]);
+      if (cancel) {
+        await a.cancel();
+        for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+        return null;
+      }
+      return a.end();
+    };
+
+    test("a lone capture goes on its device's page, a second one below it", async () => {
+      const f = fakeFigma();
+      const r = await lone(f, "Laptop");
+      const p = pageNamed(f, "💻 Laptop");
+      expect(f.page.children).toHaveLength(0);
+      expect(f.node(r?.rootId as string).parent).toBe(p);
+      expect(f.node(r?.rootId as string).y).toBe(0);
+      const second = await lone(f, "Laptop");
+      expect(f.node(second?.rootId as string).y).toBe(400 + 200);
+      expect(f.figma.currentPage as unknown).toBe(f.page);
+    });
+
+    test("a cancelled lone capture takes back the pages it made", async () => {
+      const f = fakeFigma();
+      await lone(f, "Laptop", true);
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a lone capture of a device with no page, or with none named, stays on the open page", async () => {
+      for (const filePage of ["Kiosk", undefined]) {
+        const f = fakeFigma();
+        const r = await lone(f, filePage);
+        expect(f.node(r?.rootId as string).parent).toBe(f.page);
+        expect(f.pages).toHaveLength(1);
+      }
+    });
+
     test("a frame whose kind has no page of its own stays on the page that was open", async () => {
       const f = fakeFigma();
       await importDevices(f, {

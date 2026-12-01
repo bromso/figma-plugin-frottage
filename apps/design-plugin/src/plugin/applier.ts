@@ -81,6 +81,11 @@ export type ImportMeta = {
    * its own, named `name`, to the right of the last.
    */
   page?: { index: number; name: string };
+  /**
+   * A lone capture's device: in the File structure placement its frame goes on that device's page,
+   * below what the page holds. A device with no page of its own stays on the page open now.
+   */
+  filePage?: string;
 };
 
 /** A top layer of a responsive frame that came out more than the tolerance from the page. */
@@ -305,6 +310,9 @@ const startsWith = (path: number[], prefix: number[]) => prefix.every((n, i) => 
 export function createApplier(api: PluginAPI) {
   let active = false;
   let page: PageNode | null = null;
+  /** The pages a lone import made for its device, which go if it does, and the page before them. */
+  let loneCreated: PageNode[] = [];
+  let loneStart: PageNode | null = null;
   let root: FrameNode | null = null;
   let rootName = "";
   let rootX = 0;
@@ -457,6 +465,7 @@ export function createApplier(api: PluginAPI) {
     // The File structure's pages this import made go too, the latest first.
     const plan = held?.fileStructure;
     if (plan) dropCreated(plan);
+    dropLone();
     held = null;
     linkFailures = 0;
     annotator.forget();
@@ -618,6 +627,15 @@ export function createApplier(api: PluginAPI) {
     };
     await own.resolve(plan, meta.options, tokenRuntime());
     if (held !== set) return;
+  }
+
+  /** Takes back the pages a lone import made for its device. */
+  function dropLone(): void {
+    const back = loneStart;
+    for (const made of [...loneCreated].reverse()) {
+      if (back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
+    }
+    loneCreated = [];
   }
 
   /** Where this import's row starts on `target`: below what the page held when it first came. */
@@ -826,7 +844,21 @@ export function createApplier(api: PluginAPI) {
       await routeFrame(set, meta);
       if (held !== set) return;
     }
-    page = set?.page ?? api.currentPage;
+    let lonePage: PageNode | null = null;
+    const loneName = !set && meta.filePage ? templateFor(meta.filePage) : null;
+    if (loneName) {
+      const run = generation;
+      loneStart = api.currentPage;
+      lonePage = await ensurePage(api, loneName, loneCreated);
+      const loader = (lonePage as { loadAsync?: () => Promise<void> }).loadAsync;
+      if (typeof loader === "function") await loader.call(lonePage);
+      // Cancelled meanwhile: what it made goes, as reset left it.
+      if (run !== generation) {
+        dropLone();
+        return;
+      }
+    }
+    page = lonePage ?? set?.page ?? api.currentPage;
     const target = page;
     const hoverPaint = (device: ImportMeta["device"] | null, shared = false): HoverPaint => {
       const as = <T>(paint: () => T): T => {
@@ -930,8 +962,11 @@ export function createApplier(api: PluginAPI) {
     fallbackOk = loadedFonts.has(fontKey(FALLBACK));
     if (set?.section && meta.page && !set.fileStructure) openPage(set, meta.page);
     container = set?.section ?? page;
-    rootX = set ? set.x : clearOf(page);
+    rootX = set ? set.x : lonePage ? 0 : clearOf(page);
     rootY = set ? set.y : 0;
+    if (lonePage && lonePage.children.length > 0) {
+      rootY = lonePage.children.reduce((b, n) => Math.max(b, n.y + n.height), 0) + VERSION_GAP;
+    }
   }
 
   /**
@@ -2364,6 +2399,7 @@ export function createApplier(api: PluginAPI) {
         held.x = done.x + done.width + VERSION_GAP;
       } else {
         tokens = null; // keep the tokens the layers use
+        loneCreated = []; // and the page it went on
       }
       root = null; // keep the layers; reset() would remove them
       components = null; // and the mains

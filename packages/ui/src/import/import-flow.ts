@@ -244,6 +244,8 @@ export type ImportPort = {
     responsive?: { checks: ResponsiveCheck[] };
     /** In a site, the page this frame is of; a new page opens a section of its own. */
     page?: { index: number; name: string };
+    /** A lone capture's device, whose page the File structure puts it on. */
+    filePage?: string;
   }): Promise<void>;
   tokens(tokens: PlanTokens, options: ImportOptions): Promise<void>;
   /** A set's tokens. Gives the versions that got no mode, which must lose their tokens. */
@@ -501,6 +503,8 @@ export type PreparedVersion = {
   components?: { keys: string[]; device: DeviceModes; icons?: string[] };
   /** The set's responsive frame: what the sandbox checks it against. */
   responsive?: { checks: ResponsiveCheck[] };
+  /** A lone capture's device, whose page the File structure puts it on. */
+  filePage?: string;
   /** In a site, the page this frame is of. */
   page?: { index: number; name: string };
 };
@@ -573,7 +577,8 @@ export async function importVersion(
   ctx: VersionContext
 ): Promise<VersionReport | null> {
   const { port, onState, signal, file } = ctx;
-  const { plan, assets, version, setIndex, device, components, responsive, page } = prepared;
+  const { plan, assets, version, setIndex, device, components, responsive, page, filePage } =
+    prepared;
   const inSet = setIndex !== undefined;
   const before = ctx.progress?.done ?? 0;
   let begun = false;
@@ -599,6 +604,7 @@ export async function importVersion(
       ...(components ? { components } : {}),
       ...(responsive ? { responsive } : {}),
       ...(page ? { page } : {}),
+      ...(filePage ? { filePage } : {}),
     });
     // A Cancel pressed while begin ran waits for it to return, then undoes what it made.
     if (signal?.aborted) return await stop();
@@ -1823,6 +1829,9 @@ export async function runImports(
             assets: await assetsOf(version),
             rootName: importName(version.capture.source),
             version: { name: version.name, label: version.capture.version?.label ?? "" },
+            ...(placement === "file-structure" && version.capture.version?.device?.name
+              ? { filePage: version.capture.version.device.name }
+              : {}),
           },
           {
             port,
