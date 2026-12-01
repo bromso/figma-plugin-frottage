@@ -1556,6 +1556,25 @@ describe("a device set", () => {
     return { port, states, review, last: states.at(-1) as ImportState };
   }
 
+  test("a file with dark pairs imports as the same file without them, for now", async () => {
+    const file = (pairs: boolean) =>
+      deviceSetFile({
+        devices: [
+          { name: "Laptop", width: 1512, height: 982 },
+          { name: "Phone portrait", width: 390, height: 844 },
+        ],
+        breakpoints: [640],
+        pairs,
+      });
+    const plain = await runDevices([file(false)]);
+    const paired = await runDevices([file(true)]);
+    expect(paired.port.begins.map((b) => b.version?.label)).toEqual(
+      plain.port.begins.map((b) => b.version?.label)
+    );
+    const report = (r: typeof plain) => (r.last.step === "done" ? r.last.sets[0]?.notes : []);
+    expect(report(paired)).toEqual(report(plain));
+  });
+
   describe("accessibility notes", () => {
     test("each device frame's layers carry notes; the Responsive frame's none", async () => {
       const stamp = (node: { id: string; key?: string; children?: unknown[] }) => {

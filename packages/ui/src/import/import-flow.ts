@@ -1446,6 +1446,9 @@ export async function runImports(
       try {
         const loaded = await loadFile(file, files.length === 1);
         for (const [index, one] of loaded.entries()) {
+          // A capture of the page in its other theme pairs with its twin; the import doesn't use
+          // it yet, so it is no version of its own.
+          if (one.capture.pairOf) continue;
           sources.set(one.capture.source, { file, index });
           assetKeys.set(one.capture.source, new Set(one.assets.keys()));
           light.push(one);
