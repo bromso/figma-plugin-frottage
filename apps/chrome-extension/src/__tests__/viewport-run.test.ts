@@ -59,6 +59,8 @@ type Over = {
   /** The loaded page's `<html lang>`, given the tab's address; it throws to fail the read. */
   pageLanguage?: (url: string) => string | null;
   capture?: (label: string, run: ViewportRun, count: number) => Promise<CaptureResult> | null;
+  /** What a pair capture (the page in its other theme) gives; ok by default. */
+  pair?: (count: number) => CaptureResult;
   /** Width lost to something beside the page, such as a classic scrollbar. */
   scrollbar?: number;
   /** The page's width for a window width; by default the page fills the window. */
@@ -88,6 +90,7 @@ function setup(over: Over = {}) {
   const events: string[] = [];
   const announced: boolean[] = [];
   for (const width of over.refuse ?? []) fake.refuse.add(width);
+  const pairs: number[] = [];
   const run: ViewportRun = new ViewportRun({
     origin: async () => (over.origin ? over.origin(tab.url) : ORIGIN),
     address: async () => (over.address ? over.address() : tab.url),
@@ -125,7 +128,21 @@ function setup(over: Over = {}) {
       events.push(`rollback ${to}`);
       kept.length = to;
     },
-    capture: async (item, language, site) => {
+    capture: async (item, language, site, pair) => {
+      if (pair) {
+        events.push(`pair ${fake.win.width}`);
+        pairs.push(fake.win.width);
+        return (
+          over.pair?.(pairs.length) ?? {
+            ok: true,
+            label: String(fake.win.width),
+            width: fake.win.width,
+            nodes: 0,
+            nodeLimit: false,
+            blockedImages: 0,
+          }
+        );
+      }
       items.push(item);
       languages.push(language?.code);
       records.push(language);
@@ -166,6 +183,7 @@ function setup(over: Over = {}) {
   };
   return {
     run,
+    pairs,
     fake,
     tab,
     statuses,
@@ -1460,5 +1478,69 @@ describe("loadTab", () => {
       "No tab with id: 7."
     );
     expect(tabs.listeners.size).toBe(0);
+  });
+});
+
+describe("the dark pass", () => {
+  const both = { themes: { light: true, dark: true } };
+
+  test("with Light and Dark ticked, each size gets its pair right after it", async () => {
+    const t = setup();
+    await t.run.start([1440, 834], both);
+    const order = t.events.filter((e) => e.startsWith("resize") || e.startsWith("pair"));
+    expect(order.filter((e) => e.startsWith("pair"))).toEqual(["pair 1440", "pair 834"]);
+    expect(order.indexOf("pair 1440")).toBeLessThan(order.indexOf("resize 834"));
+    expect(t.final().darkPass).toEqual({ paired: 2, failed: 0 });
+    expect(t.final().saved).toHaveLength(2);
+  });
+
+  test("with one theme ticked, or none asked, no pair is taken", async () => {
+    for (const options of [{ themes: { light: true, dark: false } }, {}]) {
+      const t = setup();
+      await t.run.start([1440, 834], options);
+      expect(t.pairs).toEqual([]);
+      expect(t.final().darkPass).toBeUndefined();
+    }
+  });
+
+  test("a failed pair is counted and the run goes on", async () => {
+    const t = setup({
+      pair: (n) => (n === 1 ? { ok: false, message: "The page broke" } : (undefined as never)),
+    });
+    await t.run.start([1440, 834], both);
+    expect(t.final().darkPass).toEqual({ paired: 1, failed: 1 });
+    expect(t.final().saved).toHaveLength(2);
+  });
+
+  test("a page with no dark context is asked once", async () => {
+    const t = setup({
+      pair: () => ({
+        ok: false,
+        message:
+          "The page could not be captured: This page has no dark mode the capture can switch.",
+      }),
+    });
+    await t.run.start([1440, 834, 390], both);
+    expect(t.pairs).toEqual([1440]);
+    expect(t.final().darkPass).toEqual({ paired: 0, failed: 0, none: true });
+  });
+
+  test("a full file ends the pairs, and later sizes keep the room", async () => {
+    const t = setup({ pair: () => ({ ok: false, message: "This size doesn't fit in the file." }) });
+    await t.run.start([1440, 834, 390], both);
+    expect(t.pairs).toEqual([1440]);
+    expect(t.final().darkPass).toEqual({ paired: 0, failed: 0, full: true });
+    expect(t.final().saved).toHaveLength(3);
+  });
+
+  test("a Cancel during a size's capture takes no pair", async () => {
+    const t = setup({
+      capture: (_label, run) => {
+        run.cancel();
+        return null;
+      },
+    });
+    await t.run.start([1440, 834], both);
+    expect(t.pairs).toEqual([]);
   });
 });

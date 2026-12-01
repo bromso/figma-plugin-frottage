@@ -1446,12 +1446,17 @@ export async function runImports(
       try {
         const loaded = await loadFile(file, files.length === 1);
         for (const [index, one] of loaded.entries()) {
+          // A capture of the page in its other theme pairs with its twin; the import doesn't use
+          // it yet, so it is no version of its own.
+          if (one.capture.pairOf) continue;
           sources.set(one.capture.source, { file, index });
           assetKeys.set(one.capture.source, new Set(one.assets.keys()));
           light.push(one);
         }
-        // Only a drop of one capture keeps its images; they are read again for any other.
-        if (!(files.length === 1 && loaded.length === 1)) {
+        // Only a drop of one capture keeps its images; they are read again for any other. A dark
+        // pair is no capture of its own here, so a size and its pair keep theirs.
+        const own = loaded.filter((one) => !one.capture.pairOf).length;
+        if (!(files.length === 1 && own === 1)) {
           for (const one of loaded) {
             one.assets.clear();
             one.assets = new Map();

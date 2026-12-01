@@ -6,6 +6,8 @@ import {
   browserNormalise,
   captureDocument,
   collectAssets,
+  darkContext,
+  inOtherTheme,
 } from "@repo/capture-dom";
 import pkg from "../package.json";
 import { capturePage, type RunWindow } from "./page-capture";
@@ -15,6 +17,8 @@ void capturePage(window as RunWindow, document, {
   connect: (name) => chrome.runtime.connect({ name }),
   captureDocument,
   collectAssets,
+  darkContext,
+  inOtherTheme,
   pageFetch: browserFetchBytes,
   normalise: browserNormalise,
   shadowRoot: (el) => (el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : null),

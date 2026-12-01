@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { readThemes } from "../themes";
+import { darkContext, inOtherTheme, readThemes, SWITCH_HAD_NO_EFFECT } from "../themes";
 
 const isColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\(.*\)|oklch\(.*\)|red)$/i.test(v);
 
@@ -155,5 +155,108 @@ describe("readThemes", () => {
     const body = Array.from({ length: 2100 }, (_, i) => `--p${i}:1px`).join(";");
     const found = themes(`.dark{${body}}`);
     expect(Object.keys(found?.[0]?.properties ?? {})).toHaveLength(2000);
+  });
+});
+
+describe("darkContext", () => {
+  const page = (css: string, rootClass = "") => {
+    const doc = new Window().document as unknown as Document;
+    doc.head.innerHTML = `<style>${css}</style>`;
+    doc.documentElement.className = rootClass;
+    return doc;
+  };
+  const found = (css: string) => darkContext(page(css));
+
+  test("a theme block gives its class or attribute", () => {
+    expect(found(".dark{--background:#000}")).toEqual({ kind: "class", name: "dark" });
+    expect(found(':root[data-theme="dark"]{--bg:#000}')).toEqual({
+      kind: "attribute",
+      name: "data-theme",
+      value: "dark",
+    });
+  });
+
+  test("dark utilities alone give it too", () => {
+    expect(found(".dark .card{background:#111}")).toEqual({ kind: "class", name: "dark" });
+    expect(found(":is(.dark *){color:#fff}")).toEqual({ kind: "class", name: "dark" });
+    expect(found("[data-mode=dark] *{color:#fff}")).toEqual({
+      kind: "attribute",
+      name: "data-mode",
+      value: "dark",
+    });
+  });
+
+  test("other names and a page without dark rules give nothing", () => {
+    expect(found(".darkness .x{color:red}")).toBeNull();
+    expect(found("[data-theme=dim] .x{color:red}")).toBeNull();
+    expect(found(".dark\\:bg-x{color:red}")).toBeNull();
+    expect(found("body{color:red}")).toBeNull();
+  });
+});
+
+const DARK_CSS = "html{background:#fff}.dark,[data-theme=dark]{background:#000}";
+
+describe("inOtherTheme", () => {
+  const page = (rootClass: string, attrs: Record<string, string> = {}, css = DARK_CSS) => {
+    const doc = new Window().document as unknown as Document;
+    doc.head.innerHTML = `<style>${css}</style>`;
+    doc.documentElement.className = rootClass;
+    for (const [k, v] of Object.entries(attrs)) doc.documentElement.setAttribute(k, v);
+    return doc;
+  };
+
+  test("adds the context to a light page, and puts the page back word for word", async () => {
+    const doc = page("a b", { style: "color-scheme: light" });
+    const seen = await inOtherTheme(doc, { kind: "class", name: "dark" }, () => ({
+      cls: doc.documentElement.className,
+      styles: doc.querySelectorAll("style[data-frottage-pass]").length,
+    }));
+    expect(seen).toEqual({ theme: "Dark", value: { cls: "a b dark", styles: 1 } });
+    expect(doc.documentElement.getAttribute("class")).toBe("a b");
+    expect(doc.documentElement.getAttribute("style")).toBe("color-scheme: light");
+    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+  });
+
+  test("a dark page is captured in Light; the class keeps its place after", async () => {
+    const doc = page("dark a");
+    const seen = await inOtherTheme(
+      doc,
+      { kind: "class", name: "dark" },
+      () => doc.documentElement.className
+    );
+    expect(seen).toEqual({ theme: "Light", value: "a" });
+    expect(doc.documentElement.getAttribute("class")).toBe("dark a");
+  });
+
+  test("an attribute context, and a run that throws, put everything back", async () => {
+    const doc = page("", { "data-theme": "light" });
+    await expect(
+      inOtherTheme(doc, { kind: "attribute", name: "data-theme", value: "dark" }, () => {
+        expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
+        throw new Error("walk failed");
+      })
+    ).rejects.toThrow("walk failed");
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+  });
+
+  test("next-themes' light class comes off while dark, and the inline colour scheme follows", async () => {
+    const doc = page("light", { style: "color-scheme: light" });
+    const seen = await inOtherTheme(doc, { kind: "class", name: "dark" }, () => ({
+      cls: doc.documentElement.className,
+      scheme: doc.documentElement.style.colorScheme,
+    }));
+    expect(seen.value).toEqual({ cls: "dark", scheme: "dark" });
+    expect(doc.documentElement.getAttribute("class")).toBe("light");
+    expect(doc.documentElement.getAttribute("style")).toBe("color-scheme: light");
+  });
+
+  test("a switch that changes nothing the page shows is refused, and nothing is left", async () => {
+    const doc = page("", {}, "html{background:#fff}");
+    await expect(
+      inOtherTheme(doc, { kind: "class", name: "dark" }, () => "walked")
+    ).rejects.toThrow(SWITCH_HAD_NO_EFFECT);
+    expect(doc.documentElement.getAttribute("class")).toBe("");
+    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
   });
 });

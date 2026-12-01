@@ -154,7 +154,7 @@ const viewport: ViewportRun = new ViewportRun({
   },
   mark: () => captured.mark(),
   rollback: (to) => captured.rollback(to),
-  capture: (item, language, site) =>
+  capture: (item, language, site, pair) =>
     gate.run(() =>
       chrome.runtime.sendMessage({
         target: "sw",
@@ -167,6 +167,7 @@ const viewport: ViewportRun = new ViewportRun({
         ...(item.breakpoint ? { breakpoint: item.breakpoint } : {}),
         ...(language ? { language } : {}),
         ...(site ? { site } : {}),
+        ...(pair ? { pair: true as const } : {}),
       } satisfies SwMessage)
     ),
   pageWidth: async () => {

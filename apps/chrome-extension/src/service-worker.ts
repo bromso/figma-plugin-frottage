@@ -110,7 +110,8 @@ async function startCapture(
   named: { device?: RunWidth["device"]; breakpoint?: string },
   themes?: { light: boolean; dark: boolean },
   language?: PageLanguage,
-  site?: SiteRecord
+  site?: SiteRecord,
+  pair = false
 ): Promise<Reply> {
   const runId = crypto.randomUUID();
   const started = await toOffscreen({
@@ -132,7 +133,8 @@ async function startCapture(
         breakpoint: string | null,
         themes: { light: boolean; dark: boolean } | null,
         language: PageLanguage | null,
-        site: SiteRecord | null
+        site: SiteRecord | null,
+        pairPass: boolean
       ) => {
         const win = window as unknown as {
           __frottageRunId?: string;
@@ -144,6 +146,7 @@ async function startCapture(
           __frottageThemes?: { light: boolean; dark: boolean };
           __frottageLanguage?: PageLanguage;
           __frottageSite?: SiteRecord;
+          __frottagePair?: boolean;
         };
         win.__frottageRunId = id;
         win.__frottageCollapse = collapse;
@@ -154,6 +157,7 @@ async function startCapture(
         win.__frottageThemes = themes ?? undefined;
         win.__frottageLanguage = language ?? undefined;
         win.__frottageSite = site ?? undefined;
+        win.__frottagePair = pairPass;
       },
       // `null`, not undefined: the arguments are sent as JSON.
       args: [
@@ -166,6 +170,7 @@ async function startCapture(
         themes ?? null,
         language ?? null,
         site ?? null,
+        pair,
       ],
     });
     await injectCapture(chrome.scripting, tabId);
@@ -218,7 +223,8 @@ chrome.runtime.onMessage.addListener((message: SwMessage, _sender, sendResponse)
       },
       cleanThemes(message.themes),
       cleanLanguage(message.language),
-      cleanSite(message.site)
+      cleanSite(message.site),
+      message.pair === true
     ).then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
     return true;
   }

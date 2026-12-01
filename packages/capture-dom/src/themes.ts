@@ -300,3 +300,154 @@ export function readThemes(
   if (count > 0) out.base = values;
   return out;
 }
+
+// ---------- The dark pass
+
+/** A site's own dark context on `<html>`: a class, or an attribute and its value. */
+export type DarkContext =
+  | { kind: "class"; name: string }
+  | { kind: "attribute"; name: string; value: string };
+
+/** `.dark`, `html.dark` or `:root.dark` as a whole selector: a theme block. */
+const ROOT_CLASS = /^(?:html|:root)?\.(dark)$/i;
+/** `[data-theme="dark"]` and the like, alone or on `html` / `:root`: a theme block. */
+const ROOT_ATTRIBUTE = /^(?:html|:root)?\[\s*([\w-]+)\s*=\s*["']?(dark)["']?\s*\]$/i;
+/** `.dark` used as an ancestor or in a group: `.dark .x`, `:is(.dark *)`, `:where(.dark, .dark *)`. */
+const ANCESTOR_CLASS = /(?:^|[\s(,>])\.(dark)(?=[\s*),>]|$)/;
+/** A dark attribute used the same way: `[data-theme=dark] .x`. */
+const ANCESTOR_ATTRIBUTE = /\[\s*([\w-]+)\s*=\s*["']?(dark)["']?\s*\](?=[\s*),>]|$)/i;
+
+const keyOf = (c: DarkContext) => (c.kind === "class" ? `.${c.name}` : `[${c.name}=${c.value}]`);
+
+/**
+ * The context the site turns dark mode on with: from its theme blocks first, else from the rules
+ * that style elements inside it (a site with `dark:` utilities and no theme variables). Only a
+ * class named `dark` or an attribute valued `dark` counts. Null when the page has neither.
+ */
+export function darkContext(doc: Document): DarkContext | null {
+  const blocks = new Map<string, { context: DarkContext; count: number }>();
+  const uses = new Map<string, { context: DarkContext; count: number }>();
+  const note = (into: typeof blocks, context: DarkContext) => {
+    const key = keyOf(context);
+    const known = into.get(key);
+    if (known) known.count++;
+    else into.set(key, { context, count: 1 });
+  };
+  try {
+    walkStyleRules(doc, (rule) => {
+      for (const raw of splitSelectors(rule.selectorText)) {
+        const selector = raw.trim();
+        const rootClass = ROOT_CLASS.exec(selector);
+        if (rootClass) {
+          note(blocks, { kind: "class", name: (rootClass[1] as string).toLowerCase() });
+          continue;
+        }
+        const rootAttr = ROOT_ATTRIBUTE.exec(selector);
+        if (rootAttr) {
+          const [, name, value] = rootAttr as unknown as [string, string, string];
+          note(blocks, { kind: "attribute", name: name.toLowerCase(), value: value.toLowerCase() });
+          continue;
+        }
+        const cls = ANCESTOR_CLASS.exec(selector);
+        if (cls) note(uses, { kind: "class", name: (cls[1] as string).toLowerCase() });
+        const attr = ANCESTOR_ATTRIBUTE.exec(selector);
+        if (attr) {
+          const [, name, value] = attr as unknown as [string, string, string];
+          note(uses, { kind: "attribute", name: name.toLowerCase(), value: value.toLowerCase() });
+        }
+      }
+    });
+  } catch {
+    return null;
+  }
+  const most = (from: typeof blocks) =>
+    [...from.values()].sort((a, b) => b.count - a.count)[0]?.context ?? null;
+  return most(blocks) ?? most(uses);
+}
+
+/** Two animation frames, or two turns where the page has none (a hidden tab). */
+async function twoFrames(win: Window | null): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    await new Promise<void>((resolve) => {
+      const fallback = setTimeout(resolve, 50);
+      if (win?.requestAnimationFrame) {
+        win.requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          resolve();
+        });
+      }
+    });
+  }
+}
+
+/** The switch changed nothing the page shows: the context isn't the site's theme. */
+export const SWITCH_HAD_NO_EFFECT = "Switching the page's theme changed nothing.";
+
+/** How many elements, in document order, tell whether a theme switch took. */
+const LOOK_SAMPLE = 400;
+
+/**
+ * What the page shows: the colours and visibility of its first elements, enough to tell whether a
+ * theme switch took. A site whose `dark:` rules touch one card and not the page still shows it.
+ */
+function look(doc: Document): string {
+  const win = doc.defaultView;
+  if (!win) return "";
+  const parts: string[] = [];
+  for (const el of Array.from(doc.querySelectorAll("*")).slice(0, LOOK_SAMPLE)) {
+    const s = win.getComputedStyle(el);
+    parts.push(
+      `${s.backgroundColor}|${s.color}|${s.borderTopColor}|${s.colorScheme}|${s.display}|${s.opacity}`
+    );
+  }
+  return parts.join("/");
+}
+
+/**
+ * Runs `run` with the page in its other theme: the dark context added to `<html>` when it lacks it,
+ * removed when it has it. A `light` class beside it (next-themes keeps one) comes off while the page
+ * is dark, and an inline `color-scheme` follows the theme. Transitions are stopped meanwhile, so
+ * colours are read at their end. Throws `SWITCH_HAD_NO_EFFECT` when the page looks the same after
+ * the switch. Everything is put back word for word in a `finally`, however `run` ends.
+ */
+export async function inOtherTheme<T>(
+  doc: Document,
+  context: DarkContext,
+  run: () => T
+): Promise<{ theme: "Light" | "Dark"; value: T }> {
+  const html = doc.documentElement;
+  // The attributes' text as it was, put back word for word: a toggled class could move.
+  const touched = [
+    ...new Set(["class", "style", context.kind === "class" ? "class" : context.name]),
+  ];
+  const before = new Map(touched.map((name) => [name, html.getAttribute(name)]));
+  const dark =
+    context.kind === "class"
+      ? html.classList.contains(context.name)
+      : before.get(context.name)?.toLowerCase() === context.value;
+  const style = doc.createElement("style");
+  style.setAttribute("data-frottage-pass", "");
+  style.textContent =
+    "*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}";
+  try {
+    (doc.head ?? html).appendChild(style);
+    const was = look(doc);
+    if (context.kind === "class") {
+      html.classList.toggle(context.name, !dark);
+      // The light class next-themes keeps would hold its own tokens over the dark ones.
+      if (!dark) html.classList.remove("light");
+    } else if (dark) html.removeAttribute(context.name);
+    else html.setAttribute(context.name, context.value);
+    // An inline colour scheme (next-themes sets one) follows, for form controls and system colours.
+    if (html.style.colorScheme) html.style.colorScheme = dark ? "light" : "dark";
+    await twoFrames(doc.defaultView);
+    if (look(doc) === was) throw new Error(SWITCH_HAD_NO_EFFECT);
+    return { theme: dark ? "Light" : "Dark", value: run() };
+  } finally {
+    for (const [name, value] of before) {
+      if (value === null) html.removeAttribute(name);
+      else html.setAttribute(name, value);
+    }
+    style.remove();
+  }
+}

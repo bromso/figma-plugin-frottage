@@ -116,6 +116,17 @@
       "required": ["label", "kind"],
       "additionalProperties": false
     },
+    "pairOf": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": ["Light", "Dark"]
+        }
+      },
+      "required": ["theme"],
+      "additionalProperties": false
+    },
     "themeChoice": {
       "type": "object",
       "properties": {

@@ -399,6 +399,11 @@ export const captureSchema = z.object({
       width: z.number().int().min(1).max(100000).optional(),
     })
     .optional(),
+  /**
+   * This capture is the other theme of the capture beside it with the same version and site: the
+   * site switched into it for a moment. The import pairs the two. Older files have none.
+   */
+  pairOf: z.object({ theme: z.enum(["Light", "Dark"]) }).optional(),
   /** Which of the page's themes to import: what the user ticked when capturing. Older files lack it. */
   themeChoice: z.object({ light: z.boolean(), dark: z.boolean() }).optional(),
   /** The language the page was captured in, when the run captured several. Older files lack it. */
