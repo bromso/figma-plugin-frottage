@@ -98,3 +98,8 @@ export async function ensurePage(
   created.push(made);
   return made;
 }
+
+/** Whether the file still has a page PROTOTYPE labels, which keeps an otherwise empty PROTOTYPE. */
+export function labelsSomething(api: PluginAPI): boolean {
+  return [...UNDER_PROTOTYPE].some((name) => findPage(api, name) !== null);
+}

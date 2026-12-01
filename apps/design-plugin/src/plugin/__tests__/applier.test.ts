@@ -1516,6 +1516,8 @@ describe("a device set", () => {
     links?: (number | undefined)[];
     /** Per device, ops to build after its own: mains first, then what uses them. */
     more?: (index: number) => PlanOp[];
+    /** Shared mains every device brings, by key, made once on the widest frame's modes. */
+    shared?: string[];
   };
   async function importDevices(f: ReturnType<typeof fakeFigma>, run_: Run = {}) {
     const plan = run_.plan ?? layers;
@@ -1534,6 +1536,9 @@ describe("a device set", () => {
         version: { index, label: ("label" in d && d.label) || d.device },
         device: { mode: d.device, breakpoint: d.breakpoint },
         ...(onPage ? { page: onPage } : {}),
+        ...(run_.shared
+          ? { components: { keys: run_.shared, device: { mode: "Desktop", breakpoint: "lg" } } }
+          : {}),
       });
       await a.importTokens(
         { textStyles: [], colors: [], collection: "example.com", layers: plan },
@@ -1697,6 +1702,67 @@ describe("a device set", () => {
       expect(p.children).toEqual([mine]);
       expect(p.flowStartingPoints).toEqual([{ nodeId: mine.id, name: "Mine" }]);
       expect(f.figma.currentPage as unknown).toBe(f.page);
+    });
+
+    test("a cancel while a page it makes is loading takes that page back too", async () => {
+      const f = fakeFigma();
+      let release: (() => void) | undefined;
+      f.hold("page.loadAsync", (done) => {
+        release = done;
+      });
+      const a = createApplier(f.figma);
+      await a.beginDeviceSet({
+        name: TITLE,
+        layers,
+        options: DEFAULT_IMPORT_OPTIONS,
+        placement: "file-structure",
+      });
+      const begun = a.begin({
+        ...meta,
+        name: TITLE,
+        version: { index: 0, label: "Laptop" },
+        device: { mode: "Desktop", breakpoint: "lg" },
+      });
+      for (let i = 0; i < 50 && !release; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(release).toBeDefined();
+      await a.cancel();
+      f.hold("page.loadAsync", null);
+      release?.();
+      await begun.catch(() => {});
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1"]);
+    });
+
+    test("a device whose frame failed leaves no page of its own", async () => {
+      const f = fakeFigma();
+      await importDevices(f, {
+        placement: "file-structure",
+        devices: [laptop, phone],
+        failing: [1],
+      });
+      expect(f.pages.map((x: FakeNode) => x.name)).toEqual(["Page 1", "PROTOTYPE", "💻 Laptop"]);
+    });
+
+    test("when the first frame fails, the shared mains still go below what its page held", async () => {
+      const f = fakeFigma();
+      const { p, mine } = await existing(f, "💻 Laptop");
+      const key = "component:Tile";
+      const main = frame(`${key}/n`, null, {
+        name: "Tile",
+        w: 80,
+        h: 80,
+        component: { key, name: "Tile" },
+      });
+      await importDevices(f, {
+        placement: "file-structure",
+        devices: [laptop, phone],
+        failing: [0],
+        shared: [key],
+        more: () => [main],
+      });
+      const others = (p.children as FakeNode[]).filter((n) => n !== mine);
+      expect(others.length).toBeGreaterThan(0);
+      for (const n of others) expect(n.y).toBeGreaterThanOrEqual(700);
     });
 
     test("a frame whose kind has no page of its own stays on the page that was open", async () => {

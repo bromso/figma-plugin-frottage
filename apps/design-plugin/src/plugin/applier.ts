@@ -24,7 +24,7 @@ import {
   type HoverPaint,
   setInstanceProperties,
 } from "./components";
-import { ensurePage, templateFor } from "./file-pages";
+import { ensurePage, labelsSomething, templateFor } from "./file-pages";
 import {
   alignedX,
   type Built,
@@ -443,9 +443,7 @@ export function createApplier(api: PluginAPI) {
     if (made && back) cleaning = Promise.all([cleaning, dropPage(made, back)]);
     // The File structure's pages this import made go too, the latest first.
     const plan = held?.fileStructure;
-    for (const page of [...(plan?.created ?? [])].reverse()) {
-      cleaning = Promise.all([cleaning, dropPage(page, (plan as { start: PageNode }).start)]);
-    }
+    if (plan) dropCreated(plan);
     held = null;
     linkFailures = 0;
     annotator.forget();
@@ -610,6 +608,17 @@ export function createApplier(api: PluginAPI) {
   }
 
   /**
+   * Takes back the pages a File structure import made, the latest first. A page made later, by a
+   * `routeFrame` still waiting on Figma when the import stopped, is taken back when it returns.
+   */
+  function dropCreated(plan: NonNullable<HeldSet["fileStructure"]>): void {
+    for (const made of [...plan.created].reverse()) {
+      cleaning = Promise.all([cleaning, dropPage(made, plan.start)]);
+    }
+    plan.created.length = 0;
+  }
+
+  /**
    * In the File structure placement, puts the set on the page this frame goes on: its device's
    * page, or the Responsive page, found by name or made; a label with no page of its own stays on
    * the page that was open. Opens the section of the frame's site page there, in this import's row
@@ -621,10 +630,11 @@ export function createApplier(api: PluginAPI) {
     if (set.section) plan.next.set(set.section, set.x);
     const name = templateFor(meta.version?.label ?? "");
     const target = name ? await ensurePage(api, name, plan.created) : plan.start;
-    if (held !== set) return;
+    // Stopped while Figma made the page: what it made since goes as what it made before did.
+    if (held !== set) return dropCreated(plan);
     const loader = (target as { loadAsync?: () => Promise<void> }).loadAsync;
     if (typeof loader === "function") await loader.call(target);
-    if (held !== set) return;
+    if (held !== set) return dropCreated(plan);
     let row = plan.rows.get(target);
     if (row === undefined) {
       const bottom = target.children.reduce((b, n) => Math.max(b, n.y + n.height), 0);
@@ -2463,6 +2473,17 @@ export function createApplier(api: PluginAPI) {
     const plan = held.fileStructure;
     if (plan) {
       // Each page's frames and mains are laid out on that page, under its own sections.
+      // Shared mains made on a page whose frame failed go there below what the page held.
+      const sharedOn = plan.sharedPage;
+      if (held.shared && sharedOn && !finished.some((f) => f.on === sharedOn)) {
+        const at = { x: 0, y: plan.rows.get(sharedOn) ?? 0 };
+        try {
+          held.shared.components.layOut({ ...at, width: 0 }, at);
+          held.shared.components.moveTo(at.x, at.y);
+        } catch {
+          layoutFailures++;
+        }
+      }
       for (const on of new Set(finished.map((f) => f.on))) {
         const own = finished.filter((f) => f.on === on);
         const boxes = kept.filter((b) => own.some((f) => f.section === b));
@@ -2482,6 +2503,14 @@ export function createApplier(api: PluginAPI) {
     const links = await addInteractions(set);
     // A cancel while the interactions were added took the set back already.
     if (held !== set) return NO_SET;
+    if (plan) {
+      // A page made for a device whose frame failed goes; PROTOTYPE stays while it labels a page.
+      for (const made of [...plan.created].reverse()) {
+        const empty = made.children.length === 0;
+        if (!empty || (made.name === "PROTOTYPE" && labelsSomething(api))) continue;
+        cleaning = Promise.all([cleaning, dropPage(made, plan.start)]);
+      }
+    }
     api.commitUndo();
     if (plan) {
       // The user stays where they were; what landed there is selected.
