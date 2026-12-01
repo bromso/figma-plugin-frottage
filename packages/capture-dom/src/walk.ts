@@ -13,7 +13,14 @@ import type { Rgba } from "./color";
 import { readComponents } from "./component";
 import { flatChildren, insideEditable, isEditable, shadowRootOf } from "./flatten";
 import { authoredTracksReader } from "./grid";
-import { type Hover, type HoverDeps, hoverCandidates, readHover, resolveVars } from "./hover";
+import {
+  type Hover,
+  type HoverDeps,
+  readStates,
+  resolveVars,
+  type States,
+  stateCandidates,
+} from "./hover";
 import { keysOf } from "./keys";
 import {
   collapse,
@@ -861,6 +868,9 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
             append("\n", inherit(runOf(cs(e), 0, 0, up.clipped), up));
           } else {
             if (hovers.has(e) && !liftedHovers.has(e)) reportHover("hover-partial", 1);
+            // A merged element's focus or disabled look has no layer to go on.
+            const own = stateMap.get(e);
+            if (own?.focus || own?.disabled) reportHover("hover-partial", 1);
             addNodes(inlineItems(e), e, inside(e, cs(e), up));
           }
         }
@@ -1252,7 +1262,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   /** The one element a collapsible wrapper holds, or null when `el` is not such a wrapper. */
   function wrappedChild(el: Element, s: CSSStyleDeclaration): Element | null {
     if (el === root || el === doc.body || el.namespaceURI !== XHTML) return null;
-    if (KEPT_WRAPPER_TAGS.has(el.localName) || isEditable(el) || hovers.has(el)) return null;
+    if (KEPT_WRAPPER_TAGS.has(el.localName) || isEditable(el) || stateMap.has(el)) return null;
     // The root of a component that can become a set is that set's frame.
     if (components.repeats(el)) return null;
     if (!/^(block|flex|grid|flow-root)$/.test(s.display)) return null;
@@ -1445,11 +1455,19 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     };
     // Overflow on these two propagates to the viewport instead of clipping the element itself.
     if (el === root || el === doc.body) element.style.overflow = "visible";
-    const stored = hovers.get(el);
+    const read = stateMap.get(el);
     // What text inherits at rest, so the mapper can tell it from text with a color of its own.
-    const hover = stored?.color ? { ...stored, restingColor: colorOf(s.color) } : stored;
+    const resting = <T extends { color?: unknown }>(look: T | undefined) =>
+      look?.color ? { ...look, restingColor: colorOf(s.color) } : look;
+    const hover = resting(read?.hover);
     const lifted = liftedHover(el);
-    if (hover || lifted) element.hover = { ...hover, ...lifted };
+    const states: States = {};
+    if (hover || lifted) states.hover = { ...hover, ...lifted };
+    const focus = resting(read?.focus);
+    if (focus) states.focus = focus;
+    const disabled = resting(read?.disabled);
+    if (disabled) states.disabled = disabled;
+    if (Object.keys(states).length > 0) element.states = states;
     const refs = refsOf(el);
     if (refs) element.tokenRefs = refs;
     const component = components.of(el);
@@ -1491,7 +1509,9 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   };
 
   // Hover differences are read once, up front, from the stylesheets; the walk only looks them up.
-  let hovers = new Map<Element, Hover>();
+  const hovers = new Map<Element, Hover>();
+  /** What each state changes, per element: hover, focus and disabled. */
+  let stateMap = new Map<Element, States>();
   let repeatedTags = new Set<string>();
   const liftedHovers = new WeakSet<Element>();
   const reportHover: HoverDeps["report"] = (code, count) =>
@@ -1500,22 +1520,23 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       code,
       "",
       code === "hover-unreadable"
-        ? "A stylesheet could not be read, so its :hover rules were left out"
+        ? "A stylesheet could not be read, so its state rules (:hover, :focus-visible, :disabled) were left out"
         : code === "hover-stopped"
-          ? "Reading :hover rules stopped at its time or rule limit, so later ones were left out"
-          : "A :hover rule was only partly read, so part of it was left out"
+          ? "Reading state rules (:hover, :focus-visible, :disabled) stopped at its time or rule limit, so later ones were left out"
+          : "A state rule (:hover, :focus-visible, :disabled) was only partly read, so part of it was left out"
     );
   try {
-    const found = hoverCandidates(doc, env);
+    const found = stateCandidates(doc, env, (el) => components.of(el) !== undefined);
     repeatedTags = found.repeatedTags;
-    hovers = readHover(found.roots, found.candidates, {
+    stateMap = readStates(found.roots, found.candidates, found.targets, {
       win,
       computed: cs,
       now: () => win.performance.now(),
       report: reportHover,
     });
+    for (const [el, states] of stateMap) if (states.hover) hovers.set(el, states.hover);
   } catch {
-    warn("hover-unreadable", undefined, "Hover styles could not be read");
+    warn("hover-unreadable", undefined, "State styles (hover, focus, disabled) could not be read");
   }
 
   // Which token each property used, read from the stylesheets like hovers.

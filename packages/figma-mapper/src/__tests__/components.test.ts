@@ -927,6 +927,17 @@ describe("hover patches", () => {
     ]);
   });
 
+  test("a capture's states.hover patches as the older hover does", () => {
+    const node = { ...painted(tagged("x-btn", "a", [label("ta", "Buy")]), red) };
+    const p = plan(
+      [{ ...node, states: { hover: { backgroundColor: blue } } }, button("b")],
+      hoverOn
+    );
+    expect(hoverOf(p)).toEqual([
+      { path: [], fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 1 }, opacity: 1 }] },
+    ]);
+  });
+
   test("a hover that clears the background drops the solid fill and keeps the rest", () => {
     const p = plan(
       [button("a", { backgroundColor: { r: 0, g: 0, b: 0, a: 0 } }), button("b")],

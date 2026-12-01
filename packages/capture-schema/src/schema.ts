@@ -81,6 +81,28 @@ const hover = hoverBase.extend({
   boxShadows: z.array(boxShadow).max(MAX_HOVER_SHADOWS).optional(),
 });
 
+/** A focus ring drawn with `outline`: its colour, width, style and offset in px. */
+const outline = z.object({
+  color,
+  width: z.number().min(0).max(1000),
+  style: z.string().max(20),
+  offset: z.number().min(-1000).max(1000),
+});
+/** What a state (hover, focus, disabled) changes on an element: the hover shape, and an outline. */
+const stateLookBase = hoverBase.extend({ outline: outline.optional() });
+const stateLook = hover.extend({ outline: outline.optional() });
+/** What each state changes, read from the page's rules. Supersedes `hover`, which older files hold. */
+const states = z.object({
+  hover: stateLook.optional(),
+  focus: stateLook.optional(),
+  disabled: stateLook.optional(),
+});
+const statesBase = z.object({
+  hover: stateLookBase.optional(),
+  focus: stateLookBase.optional(),
+  disabled: stateLookBase.optional(),
+});
+
 /** `--name`, or `--name*n` for `calc(var(--name) * n)`. */
 const ref = z
   .string()
@@ -307,7 +329,9 @@ const elementBase = z.object({
   kind: z.literal("element"),
   style,
   layout,
+  /** What `:hover` changes, in files captured before `states`. */
   hover: hover.optional(),
+  states: states.optional(),
   tokenRefs: tokenRefs.optional(),
   component: component.optional(),
 });
@@ -508,6 +532,7 @@ export const parts = {
   element: elementBase.omit({ component: true }).extend({
     style: style.omit({ backgroundImages: true, boxShadows: true, filters: true }),
     hover: hoverBase.optional(),
+    states: statesBase.optional(),
   }),
   text: textNode.omit({ lines: true, runs: true }),
   image: imageNode,

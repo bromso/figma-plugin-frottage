@@ -113,7 +113,8 @@ export function hoverPatches(
     let { inherited } = at;
     const op = byId.get(node.id);
     if (node.kind === "element") {
-      const { hover } = node;
+      // A file captured before `states` holds its hover as `hover`.
+      const hover = node.states?.hover ?? node.hover;
       if (hover) {
         inherited = {
           color: hover.color ?? inherited.color,

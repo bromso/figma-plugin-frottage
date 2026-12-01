@@ -78,29 +78,43 @@ function checkNode(raw: Record<string, unknown>, where: string): Record<string, 
   switch (raw.kind) {
     case "element": {
       const style = isRecord(raw.style) ? raw.style : undefined;
-      // A hover that is not an object stays as it is, for the schema to refuse.
+      // A hover or state that is not an object stays as it is, for the schema to refuse. Their shadow
+      // lists are checked apart, bounded first, as the style's are.
       const hover = isRecord(raw.hover) ? raw.hover : undefined;
+      const states = isRecord(raw.states) ? raw.states : undefined;
+      const looks = (["hover", "focus", "disabled"] as const).flatMap((name) => {
+        const look = states?.[name];
+        return isRecord(look) ? [{ name, look }] : [];
+      });
+      const shallowStates = states
+        ? Object.fromEntries(
+            Object.entries(states).map(([k, v]) => [k, isRecord(v) ? rest(v, "boxShadows") : v])
+          )
+        : raw.states;
       const out = check<Record<string, unknown>>(
         parts.element,
         {
-          ...rest(raw, "children", "hover", "component"),
+          ...rest(raw, "children", "hover", "states", "component"),
           style: style && rest(style, "backgroundImages", "boxShadows", "filters"),
           ...(raw.hover === undefined
             ? {}
             : { hover: hover ? rest(hover, "boxShadows") : raw.hover }),
+          ...(raw.states === undefined ? {} : { states: shallowStates }),
         },
         where
       );
-      if (hover?.boxShadows !== undefined) {
-        const list = hover.boxShadows;
+      const shadowsOf = (list: unknown, into: Record<string, unknown>, at: string) => {
+        if (list === undefined) return;
         if (!Array.isArray(list) || list.length > parts.maxHoverShadows) {
-          throw new Reject("invalid", `${where}.hover.boxShadows: expected a short array`);
+          throw new Reject("invalid", `${at}.boxShadows: expected a short array`);
         }
-        (out.hover as Record<string, unknown>).boxShadows = checkList(
-          parts.boxShadow,
-          list,
-          `${where}.hover.boxShadows`
-        );
+        into.boxShadows = checkList(parts.boxShadow, list, `${at}.boxShadows`);
+      };
+      if (hover)
+        shadowsOf(hover.boxShadows, out.hover as Record<string, unknown>, `${where}.hover`);
+      for (const { name, look } of looks) {
+        const into = (out.states as Record<string, Record<string, unknown>>)[name];
+        if (into) shadowsOf(look.boxShadows, into, `${where}.states.${name}`);
       }
       if (raw.component !== undefined) out.component = checkComponent(raw.component, where);
       const styleOut = out.style as Record<string, unknown>;
