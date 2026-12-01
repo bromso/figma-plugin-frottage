@@ -8,6 +8,7 @@
     "dev": "bun build.ts --watch",
     "types": "tsc --noEmit",
     "analyze": "NODE_ENV=production bun build.ts --analyze",
+    "package": "bun run build && bun package.ts",
     "lint": "biome check .",
     "test": "bun test src"
   },

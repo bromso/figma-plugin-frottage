@@ -62,3 +62,6 @@ apps/docs/public/sw.js.map
 # Playwright
 test-results/
 playwright-report/
+
+# The Chrome Web Store upload, made by `bun run --filter @repo/chrome-extension package`
+apps/chrome-extension/tracer-chrome-*.zip
