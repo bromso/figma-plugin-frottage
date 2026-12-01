@@ -286,7 +286,12 @@ describe("notes in slots", () => {
         ...extra.map((e, i) => words(`${id}-x${i}`, e, 0, LINE * (i + 1))),
       ],
       {
-        semantic: { tag: "a", href: `https://mainline.example.com/${label.toLowerCase()}` },
+        // Named other than its words, so it carries a note to keep.
+        semantic: {
+          tag: "a",
+          href: `https://mainline.example.com/${label.toLowerCase()}`,
+          ariaLabel: `${label} page`,
+        },
       },
       [80, LINE * (extra.length + 1)]
     );

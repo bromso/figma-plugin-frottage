@@ -152,6 +152,14 @@ function contentOf(node: CaptureNode): string {
   return node.children.map(contentOf).join(" ");
 }
 
+/** The words a node shows on screen: its texts only, no alt or aria-label. */
+function visibleText(node: CaptureNode): string {
+  if (node.semantic.a11y?.ariaHidden) return "";
+  if (node.kind === "text") return node.text;
+  if (node.kind !== "element") return "";
+  return node.children.map(visibleText).join(" ");
+}
+
 /**
  * The accessible name, in the order browsers look: `aria-labelledby`, `aria-label`, a field's
  * label, an image's alt, the content for roles named by it, then `title`.
@@ -272,6 +280,41 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
     .sort((a, b) => (a.node.semantic.a11y?.tabIndex ?? 0) - (b.node.semantic.a11y?.tabIndex ?? 0));
   const order = [...positive, ...focusable.filter((s) => !positive.includes(s))];
   const focusAt = new Map(order.map((s, i) => [s.node, i + 1]));
+  /**
+   * Where focus goes back against reading order: to a layer above the last one, or to its left on
+   * the same line. Only those are noted; a focus order that reads as the page does needs no note.
+   */
+  const boxOf = (node: CaptureNode): { x: number; y: number; w: number; h: number } | null => {
+    let op = byId.get(node.id);
+    if (!op && node.kind === "element") {
+      const stack = [...node.children];
+      for (let at = stack.shift(); at && !op; at = stack.shift()) {
+        op = byId.get(at.id);
+        if (!op && at.kind === "element") stack.push(...at.children);
+      }
+    }
+    if (!op || !("w" in op)) return null;
+    let x = op.x;
+    let y = op.y;
+    for (let up = op.parent === null ? undefined : byId.get(op.parent); up; ) {
+      if ("x" in up) {
+        x += up.x;
+        y += up.y;
+      }
+      up = up.parent === null ? undefined : byId.get(up.parent);
+    }
+    return { x, y, w: op.w, h: op.h };
+  };
+  const jumps = new Set<CaptureNode>();
+  for (let i = 1; i < order.length; i++) {
+    const a = boxOf((order[i - 1] as Seen).node);
+    const b = boxOf((order[i] as Seen).node);
+    if (!a || !b) continue;
+    const above = b.y + b.h <= a.y + 1;
+    const sameLine = b.y < a.y + a.h && a.y < b.y + b.h;
+    const left = sameLine && b.x + b.w <= a.x + 1;
+    if (above || left) jumps.add((order[i] as Seen).node);
+  }
 
   let hasH1 = false;
   let hasMain = false;
@@ -291,7 +334,12 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
             ? (s.href ?? (node.kind === "text" ? node.runs.find((r) => r.href)?.href : undefined))
             : undefined;
         const to = href ? ` → ${targetOf(href, page)}` : "";
-        add(node, { category: "role", label: name ? `${said}: ${name}${to}` : `${said}${to}` });
+        // A control named by the words it shows says nothing a designer can't see: only an icon,
+        // a name other than its words, or none is noted.
+        const shows = tidy(visibleText(node)).toLowerCase();
+        if (!name || shows !== name.toLowerCase()) {
+          add(node, { category: "role", label: name ? `${said}: ${name}${to}` : `${said}${to}` });
+        }
         if (!name) {
           add(node, issue("no-name", `${said} has no accessible name. Add one.`, element));
         }
@@ -318,7 +366,8 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
     }
     if (role === "heading") {
       const level = s.headingLevel ?? 2;
-      add(node, { category: "heading", label: `Heading ${level}` });
+      // The outline shows in the layer names; the page's own title and what is wrong are noted.
+      if (level === 1) add(node, { category: "heading", label: "Heading 1" });
       if (level === 1) hasH1 = true;
       if (lastLevel > 0 && level > lastLevel + 1) {
         add(
@@ -334,7 +383,12 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
     }
     for (const state of statesOf(node)) add(node, { category: "state", label: state });
     const focus = focusAt.get(node);
-    if (focus !== undefined) add(node, { category: "focus", label: `Focus ${focus}` });
+    if (focus !== undefined && jumps.has(node)) {
+      add(node, {
+        category: "focus",
+        label: `Focus ${focus}: out of reading order, after focus ${focus - 1}`,
+      });
+    }
     if ((s.a11y?.tabIndex ?? 0) > 0) {
       add(
         node,

@@ -35,6 +35,10 @@ const shown = (ratio: number) => {
 /** What one layer behind a text paints, and how much shows through its and its parents' opacity. */
 type Layer = { fills: PlanPaint[]; alpha: number };
 
+/** A text left to a person; counted on the layer behind it rather than said on each. */
+const OVER_GRADIENT = "Contrast: over a gradient, check by hand";
+const OVER_IMAGE = "Contrast: over an image, check by hand";
+
 /** A layer as it is painted: what it fills with, and where it sits on the frame. */
 type Painted = {
   op: PlanOp;
@@ -257,7 +261,7 @@ export function rateContrast(
   ): A11yNote[] => {
     if (runs.length === 0 || text.trim() === "") return [];
     if (fills === null) {
-      return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
+      return [{ category: "contrast", label: OVER_IMAGE }];
     }
     const needs = runs.every(large) ? AA_LARGE : AA;
     // A colour that stays the same over a background that changes by mode: the site may theme the
@@ -290,7 +294,7 @@ export function rateContrast(
       if (low < needs && high >= needs) mixed = true;
       worst.push(low);
     }
-    if (mixed) return [{ category: "contrast", label: "Contrast: over a gradient, check by hand" }];
+    if (mixed) return [{ category: "contrast", label: OVER_GRADIENT }];
     const failing = rated.filter((_, i) => (worst[i] ?? 0) < needs);
     if (failing.length === 0) {
       passes++;
@@ -311,14 +315,11 @@ export function rateContrast(
     // Where the text's colour doesn't follow the mode, only the captured mode is the site's.
     const named = unseen ? [captured as string] : failing;
     const where = named.join(" and ");
+    // Said once, as the issue, with its ratios.
     return [
       {
-        category: "contrast",
-        label: `Contrast: ${values}, fails AA in ${where} (needs ${needs}:1)`,
-      },
-      {
         category: "issue",
-        label: `Text contrast fails AA in ${where}. Darken or lighten the text or its background.`,
+        label: `Text contrast fails AA in ${where} (${values}, needs ${needs}:1). Darken or lighten the text or its background.`,
         issue: "contrast",
         element: `contrast:${text}`,
       },
@@ -326,6 +327,23 @@ export function rateContrast(
   };
 
   const pageOps = new Map(ops.map((op) => [op.id, op]));
+  /** Texts left to a person, by the page layer that paints what is behind them: said once there. */
+  const byHand = new Map<PlanOp, { gradient: number; image: number }>();
+  /** The page layer in `path`, nearest the text, whose own fills hold what `wanted` asks for. */
+  const painterOf = (path: Painted[], wanted: "GRADIENT" | "IMAGE"): PlanOp | undefined => {
+    for (let i = path.length - 2; i >= 0; i--) {
+      const op = (path[i] as Painted).op;
+      const fills = "fills" in op ? ((op.fills as PlanPaint[] | undefined) ?? []) : [];
+      const paints =
+        wanted === "IMAGE"
+          ? op.op === "image" || fills.some((f) => f.type === "IMAGE")
+          : fills.some((f) => f.type.startsWith("GRADIENT"));
+      if (paints) return pageOps.get(op.id) === op ? op : undefined;
+    }
+    // A sibling painted it: the layer that holds both.
+    const parent = path[path.length - 2]?.op;
+    return parent && pageOps.get(parent.id) === parent ? parent : undefined;
+  };
   const roots = ops.filter((op) => op.parent === null && !(op.op === "frame" && op.component));
   for (const root of roots) {
     const tree = paint(root, -boxOf(root).x, -boxOf(root).y);
@@ -356,6 +374,18 @@ export function rateContrast(
           alpha
         );
         if (found.length === 0) return;
+        // Over a gradient or an image: counted on the layer that paints it, said once there.
+        const left = found[0]?.label;
+        if (!holder && found.length === 1 && (left === OVER_GRADIENT || left === OVER_IMAGE)) {
+          const painter = painterOf(here, left === OVER_GRADIENT ? "GRADIENT" : "IMAGE");
+          if (painter) {
+            const seen = byHand.get(painter) ?? { gradient: 0, image: 0 };
+            if (left === OVER_GRADIENT) seen.gradient++;
+            else seen.image++;
+            byHand.set(painter, seen);
+            return;
+          }
+        }
         if (holder) {
           const list = holder.a11yAt ?? [];
           const entry = list.find((e) => e.path.join("/") === at.join("/"));
@@ -372,6 +402,23 @@ export function rateContrast(
       });
     };
     walk(tree, [], null, []);
+  }
+  for (const [op, { gradient, image }] of byHand) {
+    const said: A11yNote[] = [];
+    const texts = (n: number) => `${n} text${n === 1 ? "" : "s"}`;
+    if (gradient > 0) {
+      said.push({
+        category: "contrast",
+        label: `Contrast: ${texts(gradient)} over this gradient, check by hand`,
+      });
+    }
+    if (image > 0) {
+      said.push({
+        category: "contrast",
+        label: `Contrast: ${texts(image)} over this image, check by hand`,
+      });
+    }
+    op.a11y = [...(op.a11y ?? []), ...said];
   }
   return { passes, passed, unthemed };
 }
