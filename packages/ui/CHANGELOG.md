@@ -1,5 +1,15 @@
 # @repo/ui
 
+## 2.11.2
+
+### Patch Changes
+
+- [#67](https://github.com/bromso/figma-plugin-frottage/pull/67) [`40ac662`](https://github.com/bromso/figma-plugin-frottage/commit/40ac6624d7f5e28559709922e211b1737bddc952) Thanks [@bromso](https://github.com/bromso)! - A several-page import no longer gives link text a web address when it leads to one of the imported pages, so pressing it in Present follows the prototype link instead of opening the browser.
+- Updated dependencies []:
+  - @repo/common@2.11.2
+  - @repo/capture-schema@0.16.2
+  - @repo/figma-mapper@0.16.2
+
 ## 2.11.1
 
 ### Patch Changes
