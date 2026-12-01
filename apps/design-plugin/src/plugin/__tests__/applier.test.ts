@@ -2212,6 +2212,57 @@ describe("a device set", () => {
       expect(r?.links).toEqual({ made: 1, failed: 1 });
     });
 
+    test("an instance link survives Figma copying the instance's layers again", async () => {
+      // Measured in Figma: a note or a mode set on a layer nested in an instance's content makes
+      // Figma copy that content again, after the link's layer was found: the link goes on the copy.
+      const f = fakeFigma({ recopiesNested: true });
+      const more = (index: number): PlanOp[] =>
+        index === 0
+          ? [
+              frame("n/n", null, { fills, childCount: 1, component: { key: "n", name: "n" } }),
+              frame("n/c", "n/n", { fills, layout: { mode: "NONE" } }),
+              frame("m/n", null, { fills, childCount: 1, component: { key: "m", name: "m" } }),
+              {
+                op: "instance",
+                id: "m/i",
+                parent: "m/n",
+                name: "n",
+                x: 0,
+                y: 0,
+                w: 100,
+                h: 100,
+                key: "n",
+                resize: false,
+                overrides: [],
+              },
+              {
+                op: "instance",
+                id: "i",
+                parent: "a",
+                name: "i",
+                x: 0,
+                y: 0,
+                w: 100,
+                h: 100,
+                key: "m",
+                resize: false,
+                overrides: [],
+                links: [{ path: [0, 0], url: "https://site.test/pricing", page: 1 }],
+                a11yAt: [{ path: [0], notes: [{ category: "role", label: "Link: Pricing" }] }],
+              },
+            ]
+          : [];
+      const { r } = await importDevices(f, {
+        devices: SITE_DEVICES,
+        pages: [HOME, HOME, PRICING, PRICING],
+        more,
+      });
+      const [home] = sections(f);
+      const instance = home.children[0].children.find((n: FakeNode) => n.type === "INSTANCE");
+      expect(instance?.children[0].children[0].reactions).toHaveLength(1);
+      expect(r?.links).toEqual({ made: 1, failed: 0 });
+    });
+
     test("cancel on a later page takes back every section", async () => {
       const f = fakeFigma();
       await importDevices(f, {
