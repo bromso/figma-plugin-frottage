@@ -15,6 +15,7 @@ import type {
   PlanVersionTokens,
   ResponsiveCheck,
 } from "@repo/figma-mapper";
+import { type A11yCounts, createAnnotator } from "./annotations";
 import {
   type ComponentSet,
   childAt,
@@ -125,6 +126,8 @@ export type EndResult = TokenCounts & {
   layoutFailures: number;
   /** Components given a Hover variant. */
   hoverVariants: number;
+  /** The version's accessibility annotations, when its plan had notes. */
+  a11y?: A11yCounts;
   /** Components whose Hover variant could not be made, which stay as they were. */
   hoverFailures: number;
   /** Frames that lost their fills or effects to a paint Figma refused; the layers stay. */
@@ -342,6 +345,8 @@ export function createApplier(api: PluginAPI) {
   let skipped = new Set<string>();
   /** Set while a shared set's Hover variant is painted, which binds as the shared mains do. */
   let paintingShared = false;
+  /** Writes layers' accessibility notes; its categories outlive any one import. */
+  const annotator = createAnnotator(api);
 
   /** Clears the version in hand and removes what it left. The set around it, if any, stays. */
   function clearVersion() {
@@ -391,6 +396,7 @@ export function createApplier(api: PluginAPI) {
     deviceModes = null;
     buildsShared = false;
     skipped = new Set();
+    annotator.reset();
   }
 
   function reset() {
@@ -1798,6 +1804,8 @@ export function createApplier(api: PluginAPI) {
       noteLinks(node, op);
       nodes.set(op.id, node);
       tracker.track(op, node, fillFit);
+      // In the batch that builds the layer, so annotations count against the same time slices.
+      await annotator.write(node, op);
     } catch {
       // A cancel landed in the build: what follows belongs to the import after it.
       if (run !== generation) return;
@@ -2055,6 +2063,7 @@ export function createApplier(api: PluginAPI) {
     resizedFallbacks,
     ...(components?.hoverCounts() ?? { hoverVariants: 0, hoverFailures: 0 }),
     componentNotes: components?.notes() ?? [],
+    ...(annotator.counts() ? { a11y: { ...(annotator.counts() as A11yCounts) } } : {}),
   });
 
   /** Makes the shared sets once the frame that brought them is done, before the next uses them. */
