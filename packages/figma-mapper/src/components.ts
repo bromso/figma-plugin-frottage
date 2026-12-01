@@ -559,6 +559,9 @@ function hoverOf(
       out.swapped += hoversBelow(node, hovers, state);
       continue;
     }
+    // A component inside has its own Focus and Disabled: focusing or disabling this one is not
+    // focusing or disabling that one, so they stop there. Hover reaches in, as hovering does.
+    if (node !== top && node.component && state !== "hover") continue;
     if (node !== top && node.component?.named) base = node.component.occurrences[0] as Tree;
     const hover = hovers.get(node.op.id)?.[state];
     const patch = hover && forMain(hover, path, base);

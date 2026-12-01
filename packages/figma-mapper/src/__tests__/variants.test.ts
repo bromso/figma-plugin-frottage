@@ -839,4 +839,31 @@ describe("states as variants", () => {
       "No state rules were found for Tab; their states may be drawn by script."
     );
   });
+
+  test("a component holding a stated one doesn't take its Focus or Disabled", () => {
+    const card = (id: string, inner: ElementNode): ElementNode =>
+      el(
+        id,
+        [0, 0],
+        [inner],
+        {
+          semantic: { tag: "div" },
+          component: { source: "react", name: "Card", props: {} },
+        },
+        [200, 100]
+      );
+    const p = plan(
+      [
+        card("k1", stated("a", { variant: "outline" })),
+        card("k2", stated("b", { variant: "outline" })),
+      ],
+      states
+    );
+    const cardMain = mains(p).find((m) => m.component?.name === "Card");
+    expect(cardMain?.component?.focus).toBeUndefined();
+    expect(cardMain?.component?.disabled).toBeUndefined();
+    expect(mains(p).find((m) => m.component?.name === "Button")?.component?.focus).toBeDefined();
+    // Hovering reaches in, as it does on the page.
+    expect(cardMain?.component?.hover).toBeDefined();
+  });
 });
