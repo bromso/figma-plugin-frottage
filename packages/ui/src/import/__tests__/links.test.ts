@@ -63,3 +63,60 @@ describe("resolveLinks", () => {
     ]);
   });
 });
+
+describe("a text's own web link", () => {
+  const linked = (id: string, href: string, parent = "root"): PlanOp =>
+    ({
+      op: "text",
+      id,
+      parent,
+      name: id,
+      runs: [{ start: 0, end: 4, href }],
+    }) as unknown as PlanOp;
+  const hrefs = (op: PlanOp | undefined) =>
+    op?.op === "text" ? op.runs.map((r) => r.href ?? null) : [];
+
+  test("goes when it points at an imported page, so Present follows the prototype link", () => {
+    const main = {
+      op: "frame",
+      id: "m",
+      parent: null,
+      name: "m",
+      component: { key: "k", name: "k" },
+    } as unknown as PlanOp;
+    const instance = {
+      op: "instance",
+      id: "i",
+      parent: "root",
+      name: "i",
+      overrides: [
+        {
+          path: [0],
+          kind: "text",
+          text: "Plan",
+          runs: [{ start: 0, end: 4, href: "https://site.test/pricing" }],
+        },
+      ],
+    } as unknown as PlanOp;
+    const ops = [
+      main,
+      linked("mt", "https://site.test/pricing/", "m"),
+      root,
+      linked("a", "https://site.test/pricing?ref=nav"),
+      // Its own page is an imported page too: no browser for it either.
+      linked("self", "https://site.test/"),
+      linked("other", "https://other.test/"),
+      linked("faq", "https://site.test/faq"),
+      instance,
+    ];
+    resolveLinks(ops, PAGES, RUN, 0);
+    expect(hrefs(ops[1])).toEqual([null]);
+    expect(hrefs(ops[3])).toEqual([null]);
+    expect(hrefs(ops[4])).toEqual([null]);
+    // Another site and a page not imported still open in the browser.
+    expect(hrefs(ops[5])).toEqual(["https://other.test/"]);
+    expect(hrefs(ops[6])).toEqual(["https://site.test/faq"]);
+    const over = (instance as { overrides: { runs: { href?: string }[] }[] }).overrides[0];
+    expect(over?.runs[0]?.href).toBeUndefined();
+  });
+});
