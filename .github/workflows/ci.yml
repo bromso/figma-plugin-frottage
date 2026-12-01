@@ -30,6 +30,16 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Turborepo's cache from earlier runs: lint, types, tests and Storybook skip the packages a
+      # change didn't touch. Saved under this commit, restored from the newest one before it.
+      - name: Restore the Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
       - name: Lint
         run: bun run lint
 
@@ -39,8 +49,28 @@ jobs:
       - name: Test
         run: bun run test
 
+      # Chromium is downloaded once per Playwright version, not on every run.
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: packages/capture-dom
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: bun run --filter @repo/capture-dom e2e:install
+
+      # A cached browser still needs the system libraries it runs on.
+      - name: Install the browser's system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: packages/capture-dom
+        run: bunx playwright install-deps chromium
 
       - name: End-to-end tests (DOM walker)
         run: bun run --filter @repo/capture-dom test:e2e
