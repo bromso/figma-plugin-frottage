@@ -25,6 +25,10 @@ import {
   setInstanceProperties,
 } from "./components";
 import { ensurePage, labelsSomething, templateFor } from "./file-pages";
+
+const COMPONENTS_PAGE = "🧩 Components";
+const ICONS_PAGE = "⚛️ Icons";
+
 import {
   alignedX,
   type Built,
@@ -200,8 +204,6 @@ type HeldSet = {
     rows: Map<PageNode, number>;
     /** Where the next frame goes in each section. */
     next: Map<SectionNode, number>;
-    /** The page the shared mains were made on. */
-    sharedPage?: PageNode;
   };
   /** The page the user was on before it, which a cancelled set goes back to. */
   previousPage?: PageNode;
@@ -210,6 +212,11 @@ type HeldSet = {
   /** A device set's shared definitions, made by its first version and used by every frame. */
   shared?: {
     components: ComponentSet;
+    /** In the File structure placement, the icons among them, made on the Icons page. */
+    icons?: ComponentSet;
+    iconKeys: Set<string>;
+    /** The pages the two sets are made on, in the File structure placement. */
+    pages?: { mains: PageNode | null; icons: PageNode | null };
     keys: Set<string>;
     device: NonNullable<ImportMeta["device"]>;
     /** Shared mains that lost layers. */
@@ -435,6 +442,7 @@ export function createApplier(api: PluginAPI) {
       section.discard();
     }
     held?.shared?.components.discard();
+    held?.shared?.icons?.discard();
     for (const box of held?.sections ?? (held?.section ? [held.section] : [])) {
       try {
         box.remove(); // emptied above
@@ -612,6 +620,36 @@ export function createApplier(api: PluginAPI) {
     if (held !== set) return;
   }
 
+  /** Where this import's row starts on `target`: below what the page held when it first came. */
+  function rowOn(plan: NonNullable<HeldSet["fileStructure"]>, target: PageNode): number {
+    let row = plan.rows.get(target);
+    if (row === undefined) {
+      const bottom = target.children.reduce((b, n) => Math.max(b, n.y + n.height), 0);
+      row = target.children.length > 0 ? bottom + VERSION_GAP : 0;
+      plan.rows.set(target, row);
+    }
+    return row;
+  }
+
+  /** An element page of the File structure, found or made, loaded, with this import's row on it. */
+  async function elementPage(set: HeldSet, name: string): Promise<PageNode | null> {
+    const plan = set.fileStructure;
+    if (!plan) return null;
+    const target = await ensurePage(api, name, plan.created);
+    if (held !== set) {
+      dropCreated(plan);
+      return null;
+    }
+    const loader = (target as { loadAsync?: () => Promise<void> }).loadAsync;
+    if (typeof loader === "function") await loader.call(target);
+    if (held !== set) {
+      dropCreated(plan);
+      return null;
+    }
+    rowOn(plan, target);
+    return target;
+  }
+
   /**
    * Takes back the pages a File structure import made, the latest first. A page made later, by a
    * `routeFrame` still waiting on Figma when the import stopped, is taken back when it returns.
@@ -640,12 +678,7 @@ export function createApplier(api: PluginAPI) {
     const loader = (target as { loadAsync?: () => Promise<void> }).loadAsync;
     if (typeof loader === "function") await loader.call(target);
     if (held !== set) return dropCreated(plan);
-    let row = plan.rows.get(target);
-    if (row === undefined) {
-      const bottom = target.children.reduce((b, n) => Math.max(b, n.y + n.height), 0);
-      row = target.children.length > 0 ? bottom + VERSION_GAP : 0;
-      plan.rows.set(target, row);
-    }
+    const row = rowOn(plan, target);
     const boxes = plan.boxes.get(target) ?? new Map<number, SectionNode>();
     plan.boxes.set(target, boxes);
     const index = meta.page?.index ?? -1;
@@ -836,6 +869,42 @@ export function createApplier(api: PluginAPI) {
     // only those not made yet are made.
     if (set?.section && meta.components) {
       const { keys, device } = meta.components;
+      const plan = set.fileStructure;
+      if (plan && !set.shared) {
+        // The File structure's mains go on the Components page, its icons on the Icons page; a
+        // page that would hold nothing isn't made.
+        const iconKeys = new Set(meta.components.icons ?? []);
+        const plain = keys.some((k) => !iconKeys.has(k));
+        const mains = plain ? await elementPage(set, COMPONENTS_PAGE) : null;
+        if (held !== set) return;
+        const icons = iconKeys.size > 0 ? await elementPage(set, ICONS_PAGE) : null;
+        if (held !== set) return;
+        set.shared = {
+          components: createComponentSet(
+            api,
+            plan.name,
+            hoverPaint(device, true),
+            mains ?? target,
+            { ...sharedOptions(device), sectionName: `${plan.name} components` }
+          ),
+          ...(icons
+            ? {
+                icons: createComponentSet(api, plan.name, hoverPaint(device, true), icons, {
+                  ...sharedOptions(device),
+                  sectionName: `${plan.name} icons`,
+                }),
+              }
+            : {}),
+          iconKeys: icons ? iconKeys : new Set(),
+          pages: { mains, icons },
+          keys: new Set(),
+          device,
+          broken: new Set(),
+          modeRefused: false,
+          sectionModes: false,
+          laid: new Map(),
+        };
+      }
       set.shared ??= {
         components: createComponentSet(
           api,
@@ -844,6 +913,7 @@ export function createApplier(api: PluginAPI) {
           target,
           sharedOptions(device)
         ),
+        iconKeys: new Set(),
         keys: new Set(),
         device,
         broken: new Set(),
@@ -852,7 +922,6 @@ export function createApplier(api: PluginAPI) {
         laid: new Map(),
       };
       for (const key of keys) set.shared.keys.add(key);
-      if (set.fileStructure) set.fileStructure.sharedPage ??= target;
       buildsShared = true;
     }
     // A later frame's instances of the shared mains hold text as those mains do.
@@ -1708,12 +1777,19 @@ export function createApplier(api: PluginAPI) {
 
   /** A main of this version's, or of its device set's shared definitions. */
   function mainOf(key: string): ComponentNode | undefined {
-    return components?.main(key) ?? held?.shared?.components.main(key);
+    return (
+      components?.main(key) ?? held?.shared?.components.main(key) ?? held?.shared?.icons?.main(key)
+    );
   }
 
   /** The mains that hold `key`. */
   const holderOf = (key: string): ComponentSet | null =>
-    held?.shared?.keys.has(key) ? held.shared.components : components;
+    held?.shared?.keys.has(key) ? sharedHolder(held.shared, key) : components;
+
+  /** The shared set a shared main goes in: the icons' own, in the File structure placement. */
+  function sharedHolder(shared: NonNullable<HeldSet["shared"]>, key: string): ComponentSet {
+    return shared.icons && shared.iconKeys.has(key) ? shared.icons : shared.components;
+  }
 
   function isBroken(key: string): boolean {
     return broken.has(key) || (held?.shared?.broken.has(key) ?? false);
@@ -1800,7 +1876,7 @@ export function createApplier(api: PluginAPI) {
     definition = key;
     const shared = held?.shared?.keys.has(key) ? held.shared : null;
     const node = buildFrame(op, null, shared ? shared.device : deviceModes);
-    const holder = shared?.components ?? (components as ComponentSet);
+    const holder = shared ? sharedHolder(shared, key) : (components as ComponentSet);
     holder.adopt(key, node as unknown as ComponentNode, op.component as Definition);
     // Built on its own modes, so it is measured right before it has a section; in one that
     // carries them it gives them up, and its instances read the frame they are in.
@@ -1910,7 +1986,10 @@ export function createApplier(api: PluginAPI) {
   async function applyOp(op: PlanOp): Promise<void> {
     // A shared definition an earlier frame made, brought again by this one: passed over, whole.
     const again =
-      op.op === "frame" && op.component && held?.shared?.components.has(op.component.key);
+      op.op === "frame" &&
+      op.component &&
+      (held?.shared?.components.has(op.component.key) ||
+        held?.shared?.icons?.has(op.component.key));
     if (again || (op.parent !== null && skipped.has(op.parent))) {
       skipped.add(op.id);
       // What an instance puts in its slots goes with it.
@@ -2210,6 +2289,7 @@ export function createApplier(api: PluginAPI) {
     if (!buildsShared) return;
     try {
       held?.shared?.components.finish();
+      held?.shared?.icons?.finish();
     } catch {
       layoutFailures++;
     }
@@ -2478,13 +2558,28 @@ export function createApplier(api: PluginAPI) {
     const plan = held.fileStructure;
     if (plan) {
       // Each page's frames and mains are laid out on that page, under its own sections.
-      // Shared mains made on a page whose frame failed go there below what the page held.
-      const sharedOn = plan.sharedPage;
-      if (held.shared && sharedOn && !finished.some((f) => f.on === sharedOn)) {
-        const at = { x: 0, y: plan.rows.get(sharedOn) ?? 0 };
+      // The shared mains and icons sit on their own pages, in this import's row there.
+      const shared = held.shared;
+      const pages = shared?.pages;
+      const toLay = shared
+        ? [
+            { set: shared.components, on: pages ? pages.mains : null },
+            ...(shared.icons ? [{ set: shared.icons, on: pages?.icons ?? null }] : []),
+          ]
+        : [];
+      for (const { set: mains, on } of toLay) {
+        const fallback = finished[0]?.on;
+        const page_ = on ?? fallback;
+        if (!page_) continue;
+        const at = { x: 0, y: on ? rowOn(plan, on) : (plan.rows.get(page_) ?? 0) };
+        if (!on) {
+          // Mains made beside the frames (a set without a Components page) go under them.
+          const boxes = kept.filter((b) => b.parent === page_);
+          if (boxes.length > 0) at.y = Math.max(...boxes.map((b) => b.y + b.height)) + VERSION_GAP;
+        }
         try {
-          held.shared.components.layOut({ ...at, width: 0 }, at);
-          held.shared.components.moveTo(at.x, at.y);
+          mains.layOut({ ...at, width: 0 }, at);
+          mains.moveTo(at.x, at.y);
         } catch {
           layoutFailures++;
         }
@@ -2496,9 +2591,7 @@ export function createApplier(api: PluginAPI) {
           ...held,
           finished: own,
           sections: boxes,
-          ...(held.shared && plan.sharedPage === on
-            ? { shared: held.shared }
-            : { shared: undefined }),
+          shared: undefined,
         });
       }
     } else {
@@ -2512,7 +2605,7 @@ export function createApplier(api: PluginAPI) {
       // A page made for a device whose frame failed goes; PROTOTYPE stays while it labels a page.
       for (const made of [...plan.created].reverse()) {
         const empty = made.children.length === 0;
-        if (!empty || (made.name === "PROTOTYPE" && labelsSomething(api))) continue;
+        if (!empty || labelsSomething(api, made.name)) continue;
         cleaning = Promise.all([cleaning, dropPage(made, plan.start)]);
       }
     }
@@ -2525,12 +2618,28 @@ export function createApplier(api: PluginAPI) {
       select(target, kept.length > 0 ? kept : frames);
     }
     const shared = held.shared?.components;
+    const icons = held.shared?.icons;
+    const sharedCounts = () => {
+      const a = (shared as ComponentSet).hoverCounts();
+      const b = icons?.hoverCounts() ?? { hoverVariants: 0, hoverFailures: 0 };
+      return {
+        hoverVariants: a.hoverVariants + b.hoverVariants,
+        hoverFailures: a.hoverFailures + b.hoverFailures,
+      };
+    };
     const result = {
       ...(tokens?.counts() ?? NO_TOKENS),
       rootIds: frames.map((f) => f.id),
       layoutFailures,
       plainVersions: [...held.plain],
-      ...(shared ? { components: { notes: shared.notes(), ...shared.hoverCounts() } } : {}),
+      ...(shared
+        ? {
+            components: {
+              notes: [...shared.notes(), ...(icons?.notes() ?? [])],
+              ...sharedCounts(),
+            },
+          }
+        : {}),
       ...(links ? { links } : {}),
     };
     held = null; // keep the frames and the sections

@@ -29,6 +29,8 @@ export const TEMPLATE_PAGES: readonly string[] = [
 const PROTOTYPE = "PROTOTYPE";
 /** The pages PROTOTYPE labels: from the Responsive page to the Watch page. */
 const UNDER_PROTOTYPE = new Set(TEMPLATE_PAGES.slice(1, TEMPLATE_PAGES.indexOf("---")));
+/** The pages `---` and ELEMENTS set apart: from the Components page on. */
+const UNDER_ELEMENTS = new Set(TEMPLATE_PAGES.slice(TEMPLATE_PAGES.indexOf("ELEMENTS") + 1));
 
 /** A page's name to match by: letters, digits and single spaces, lower case. `---` stays as it is. */
 export function pageKey(name: string): string {
@@ -70,6 +72,10 @@ export async function ensurePage(
   const found = findPage(api, name);
   if (found) return found;
   if (UNDER_PROTOTYPE.has(name)) await ensurePage(api, PROTOTYPE, created);
+  if (UNDER_ELEMENTS.has(name)) {
+    await ensurePage(api, "---", created);
+    await ensurePage(api, "ELEMENTS", created);
+  }
   const own = templateIndex.get(pageKey(name)) ?? TEMPLATE_PAGES.length;
   const pages = api.root.children;
   let after = -1;
@@ -99,7 +105,17 @@ export async function ensurePage(
   return made;
 }
 
-/** Whether the file still has a page PROTOTYPE labels, which keeps an otherwise empty PROTOTYPE. */
-export function labelsSomething(api: PluginAPI): boolean {
-  return [...UNDER_PROTOTYPE].some((name) => findPage(api, name) !== null);
+/**
+ * Whether `label` (PROTOTYPE, `---` or ELEMENTS) still sets apart a page the file has, which keeps
+ * it though it is empty. Any other page is never a label.
+ */
+export function labelsSomething(api: PluginAPI, label: string): boolean {
+  const key = pageKey(label);
+  const under =
+    key === pageKey(PROTOTYPE)
+      ? UNDER_PROTOTYPE
+      : key === "---" || key === "elements"
+        ? UNDER_ELEMENTS
+        : null;
+  return under !== null && [...under].some((name) => findPage(api, name) !== null);
 }
