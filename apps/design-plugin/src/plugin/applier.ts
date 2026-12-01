@@ -190,7 +190,7 @@ type HeldSet = {
     /** In a site, the page the frame is of, its label, and its layers that link to another page. */
     page?: { index: number; name: string };
     label?: string;
-    links?: { node: SceneNode; page: number }[];
+    links?: NotedLink[];
   }[];
   /** A device set's section, which holds its frames: the open page's, in a site. */
   section?: SectionNode;
@@ -245,6 +245,40 @@ type HeldSet = {
     laid: LaidMains;
   };
 };
+
+/**
+ * A layer that links to another page of the site, and its place in its frame by child index, for
+ * when Figma has replaced it.
+ */
+type NotedLink = { node: SceneNode; page: number; at: number[] | null };
+
+/** `layer`'s child-index path from `top`, or null when it isn't below it. */
+function pathIn(top: BaseNode, layer: BaseNode): number[] | null {
+  const path: number[] = [];
+  for (let at: BaseNode = layer; at !== top; ) {
+    const parent = at.parent;
+    if (!parent || !("children" in parent)) return null;
+    path.unshift(parent.children.indexOf(at as SceneNode));
+    at = parent;
+  }
+  return path;
+}
+
+/**
+ * A noted link's layer as it is now. Measured in Figma: a note or a mode set on a layer nested in
+ * an instance's content makes Figma copy that content again, which removes the layers found before.
+ * The copy stands at the same place in the frame.
+ */
+function current(link: NotedLink, top: BaseNode): SceneNode {
+  if (!link.node.removed || !link.at) return link.node;
+  let at: BaseNode = top;
+  for (const i of link.at) {
+    const next = "children" in at ? (at.children as readonly SceneNode[])[i] : undefined;
+    if (!next) throw new Error("the linked layer is gone");
+    at = next;
+  }
+  return at as SceneNode;
+}
 
 type Corners = [number, number, number, number];
 type FrameOp = Extract<PlanOp, { op: "frame" }>;
@@ -375,7 +409,7 @@ export function createApplier(api: PluginAPI) {
   let versionPage: { index: number; name: string } | null = null;
   let versionLabel = "";
   /** The version's layers that link to another page of the site. */
-  let versionLinks: { node: SceneNode; page: number }[] = [];
+  let versionLinks: NotedLink[] = [];
   /** The version under way is an element page of the File structure. */
   let versionElement = false;
   /** Instance links whose layer could not be found: counted with the set's failed links. */
@@ -2181,14 +2215,16 @@ export function createApplier(api: PluginAPI) {
    */
   function noteLinks(node: SceneNode, op: PlanOp) {
     if (versionPage === null) return;
-    if (op.linkPage !== undefined) versionLinks.push({ node, page: op.linkPage });
+    const keep = (layer: SceneNode, page: number) =>
+      versionLinks.push({ node: layer, page, at: root ? pathIn(root, layer) : null });
+    if (op.linkPage !== undefined) keep(node, op.linkPage);
     if (op.op !== "instance" || !op.links) return;
     for (const link of op.links) {
       if (link.page === undefined) continue;
       // A layer the instance doesn't have, as after a swap Figma refused, costs the link only.
       try {
         const inner = link.path.length === 0 ? node : childAt(node as InstanceNode, link.path);
-        versionLinks.push({ node: inner as SceneNode, page: link.page });
+        keep(inner, link.page);
       } catch {
         linkFailures++;
       }
@@ -2539,8 +2575,9 @@ export function createApplier(api: PluginAPI) {
               } as unknown as Action, // DOM's Navigation type shadows Figma's here
             ],
           };
-          if (!("setReactionsAsync" in link.node)) throw new Error("no reactions");
-          await (link.node as SceneNode & ReactionMixin).setReactionsAsync([reaction]);
+          const node = current(link, from.root);
+          if (!("setReactionsAsync" in node)) throw new Error("no reactions");
+          await (node as SceneNode & ReactionMixin).setReactionsAsync([reaction]);
           made++;
         } catch {
           failed++;

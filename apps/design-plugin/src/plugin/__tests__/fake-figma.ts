@@ -51,6 +51,12 @@ type Options = LayoutOptions &
     categoriesThrow?: boolean;
     /** Setting `annotations` throws on nodes of these types. */
     annotationsThrow?: string[];
+    /**
+     * Measured in Figma: annotating, or setting a mode on, a layer in an instance nested in
+     * another's content makes Figma copy the outer instance's layers again. The old ones are
+     * removed, new ones take their places.
+     */
+    recopiesNested?: boolean;
   };
 
 const AUTO_LAYOUT_FIELDS = [
@@ -357,6 +363,7 @@ export function fakeFigma(opts: Options = {}) {
           if (!categories.has(a.categoryId)) throw new Error(`no category ${a.categoryId}`);
         }
         annotations = v;
+        recopy(node);
       },
       async setReactionsAsync(reactions: unknown[]) {
         if (opts.reactionsThrow) throw new Error("reaction refused");
@@ -419,6 +426,7 @@ export function fakeFigma(opts: Options = {}) {
           throw new Error("mode refused");
         }
         node.explicitModes[collection.id] = modeId;
+        recopy(node);
         resolveWidths();
       },
       clearExplicitVariableModeForCollection(collection: FakeNode | string) {
@@ -608,6 +616,33 @@ export function fakeFigma(opts: Options = {}) {
     return from.type === "FRAME" || from.type === "SLOT"
       ? copyBody(from, n)
       : Object.assign(n, sizeOf(from));
+  }
+
+  /** With `recopiesNested`: the outermost instance a nested layer is in gets new layers. */
+  function recopy(node: FakeNode) {
+    if (!opts.recopiesNested) return;
+    const around: FakeNode[] = [];
+    for (let at = node.parent; at && at.type !== "PAGE"; at = at.parent) {
+      if (at.type === "INSTANCE") around.push(at);
+    }
+    const nested = around.length > 1 || (around.length === 1 && node.type === "INSTANCE");
+    if (!nested) return;
+    const outer = around[around.length - 1] as FakeNode;
+    const gone = (n: FakeNode) => {
+      n.removed = true;
+      for (const kid of n.kids ?? []) gone(kid);
+    };
+    const old = [...(outer.kids as FakeNode[])];
+    const fresh = old.map((kid) => copyNode(kid));
+    for (const kid of old) gone(kid);
+    outer.kids.splice(0, outer.kids.length);
+    for (const [i, copy] of fresh.entries()) {
+      detachFromPage(copy);
+      copy.parent = outer;
+      outer.kids.push(copy);
+      copy.moveTo("x", (old[i] as FakeNode).x);
+      copy.moveTo("y", (old[i] as FakeNode).y);
+    }
   }
 
   /** The page a node sits on. */
