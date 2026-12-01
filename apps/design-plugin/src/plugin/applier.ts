@@ -24,7 +24,7 @@ import {
   type HoverPaint,
   setInstanceProperties,
 } from "./components";
-import { ensurePage, labelsSomething, templateFor } from "./file-pages";
+import { ensurePage, isElementPage, labelsSomething, templateFor } from "./file-pages";
 
 const COMPONENTS_PAGE = "🧩 Components";
 const ICONS_PAGE = "⚛️ Icons";
@@ -86,6 +86,11 @@ export type ImportMeta = {
    * below what the page holds. A device with no page of its own stays on the page open now.
    */
   filePage?: string;
+  /**
+   * In the File structure placement, an element page this frame shows (`🎨 Palette`, …): it goes on
+   * that page and takes part in no flow.
+   */
+  elementPage?: string;
 };
 
 /** A top layer of a responsive frame that came out more than the tolerance from the page. */
@@ -180,6 +185,8 @@ type HeldSet = {
     section?: SectionNode;
     /** The Figma page the frame was built on, in the File structure placement. */
     on?: PageNode;
+    /** An element page's frame, which no flow starts at. */
+    element?: true;
     /** In a site, the page the frame is of, its label, and its layers that link to another page. */
     page?: { index: number; name: string };
     label?: string;
@@ -369,6 +376,8 @@ export function createApplier(api: PluginAPI) {
   let versionLabel = "";
   /** The version's layers that link to another page of the site. */
   let versionLinks: { node: SceneNode; page: number }[] = [];
+  /** The version under way is an element page of the File structure. */
+  let versionElement = false;
   /** Instance links whose layer could not be found: counted with the set's failed links. */
   let linkFailures = 0;
   /** Figma refused this version's mode, so its values wouldn't be what its frames should read. */
@@ -392,6 +401,7 @@ export function createApplier(api: PluginAPI) {
   function clearVersion() {
     generation++;
     versionLinks = [];
+    versionElement = false;
     if (root) {
       try {
         root.remove();
@@ -691,7 +701,8 @@ export function createApplier(api: PluginAPI) {
     const plan = set.fileStructure;
     if (!plan) return;
     if (set.section) plan.next.set(set.section, set.x);
-    const name = templateFor(meta.version?.label ?? "");
+    const element = meta.elementPage && isElementPage(meta.elementPage) ? meta.elementPage : null;
+    const name = element ?? templateFor(meta.version?.label ?? "");
     const target = name ? await ensurePage(api, name, plan.created) : plan.start;
     // Stopped while Figma made the page: what it made since goes as what it made before did.
     if (held !== set) return dropCreated(plan);
@@ -834,6 +845,7 @@ export function createApplier(api: PluginAPI) {
     active = true;
     versionIndex = set ? (meta.version?.index ?? null) : null;
     versionPage = set ? (meta.page ?? null) : null;
+    versionElement = set?.fileStructure !== undefined && meta.elementPage !== undefined;
     versionLabel = meta.version?.label ?? "";
     deviceModes = set ? (meta.device ?? null) : null;
     responsive = set ? (meta.responsive ?? null) : null;
@@ -1062,6 +1074,27 @@ export function createApplier(api: PluginAPI) {
     const own = held?.language;
     const text = own === undefined ? null : (tokens?.layerMode("language", own) ?? null);
     return [tokens?.layerMode("device", mode) ?? null, range, text];
+  }
+
+  /**
+   * Puts a frame on the modes its op names, such as an element page's column on Dark. A mode the
+   * file lacks leaves it on its default, counted.
+   */
+  function setOwnModes(node: FrameNode, modes: NonNullable<FrameOp["modes"]>): void {
+    const own = bindable();
+    if (!own) return;
+    for (const { collection, mode } of modes) {
+      const target = own.layerMode(collection, mode);
+      if (!target) {
+        own.failed();
+        continue;
+      }
+      try {
+        node.setExplicitVariableModeForCollection(target.collection, target.modeId);
+      } catch {
+        own.failed();
+      }
+    }
   }
 
   /** The tokens this version may bind to: none once its mode was refused. */
@@ -1607,6 +1640,7 @@ export function createApplier(api: PluginAPI) {
     const node = createFrame(parent, op, name);
     if (!parent) setMode(node, device);
     if (!parent && !op.component) setOpeningMode(node);
+    if (op.modes) setOwnModes(node, op.modes);
     setLayout(node, op);
     node.clipsContent = op.clips;
     // A refused paint costs that paint, not the frame and all that is under it.
@@ -2406,6 +2440,7 @@ export function createApplier(api: PluginAPI) {
           components: components as ComponentSet,
           ...(held.section ? { section: held.section } : {}),
           ...(held.fileStructure ? { on: held.page, label: versionLabel } : {}),
+          ...(versionElement ? { element: true as const } : {}),
           ...(versionPage ? { page: versionPage, label: versionLabel } : {}),
           ...(versionLinks.length > 0 ? { links: versionLinks } : {}),
         });
@@ -2548,7 +2583,9 @@ export function createApplier(api: PluginAPI) {
   function setPageFlows(set: HeldSet, name: string): void {
     for (const on of new Set(set.finished.map((f) => f.on))) {
       if (!on) continue;
-      const own = set.finished.filter((f) => f.on === on);
+      // An element page is no view of the site: no flow starts there.
+      const own = set.finished.filter((f) => f.on === on && !f.element);
+      if (own.length === 0) continue;
       const first = own.reduce((best, f) =>
         (f.page?.index ?? 0) < (best.page?.index ?? 0) ? f : best
       );

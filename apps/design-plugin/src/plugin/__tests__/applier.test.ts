@@ -1961,6 +1961,75 @@ describe("a device set", () => {
       }
     });
 
+    /** A File structure set: one Laptop frame, then the Palette page with a column on Dark. */
+    async function withPalette(f: ReturnType<typeof fakeFigma>, cancel = false) {
+      const a = createApplier(f.figma);
+      await a.beginDeviceSet({
+        name: TITLE,
+        layers,
+        options: DEFAULT_IMPORT_OPTIONS,
+        placement: "file-structure",
+      });
+      const members = [
+        { label: "Laptop", elementPage: undefined },
+        { label: "🎨 Palette", elementPage: "🎨 Palette" },
+      ];
+      for (const [index, m] of members.entries()) {
+        await a.begin({
+          ...meta,
+          name: TITLE,
+          version: { index, label: m.label },
+          device: { mode: "Desktop", breakpoint: "lg" },
+          ...(m.elementPage ? { elementPage: m.elementPage } : {}),
+        });
+        await a.importTokens(
+          { textStyles: [], colors: [], collection: "example.com", layers },
+          DEFAULT_IMPORT_OPTIONS
+        );
+        await a.applyBatch([
+          frame("a", null, { w: 300, h: 300, fills, childCount: 1 }),
+          frame("b", "a", {
+            fills,
+            layout: { mode: "NONE" },
+            ...(m.elementPage ? { modes: [{ collection: "colorMode", mode: "Dark" }] } : {}),
+          }),
+        ]);
+        if (cancel && m.elementPage) {
+          await a.cancel();
+          for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+          return null;
+        }
+        await a.end();
+      }
+      return a.endSet();
+    }
+
+    test("an element page builds on its page, gets no flow, and a column takes its own mode", async () => {
+      const f = fakeFigma();
+      await withPalette(f);
+      expect(f.pages.map((p: FakeNode) => p.name)).toEqual([
+        "Page 1",
+        "PROTOTYPE",
+        "💻 Laptop",
+        "---",
+        "ELEMENTS",
+        "🎨 Palette",
+      ]);
+      const palette = pageNamed(f, "🎨 Palette");
+      const box = (palette.children as FakeNode[]).find((n) => n.type === "SECTION") as FakeNode;
+      const column = (box.children[0] as FakeNode).children[0] as FakeNode;
+      const colorMode = collectionNamed(f, "Color Mode");
+      expect(column.explicitModes[colorMode.id]).toBe(modeIn(colorMode, "Dark"));
+      expect(palette.flowStartingPoints).toEqual([]);
+      expect(pageNamed(f, "💻 Laptop").flowStartingPoints).toHaveLength(1);
+    });
+
+    test("a cancel during an element page takes back its page and labels", async () => {
+      const f = fakeFigma();
+      await withPalette(f, true);
+      expect(f.pages.map((p: FakeNode) => p.name)).toEqual(["Page 1"]);
+    });
+
     test("a frame whose kind has no page of its own stays on the page that was open", async () => {
       const f = fakeFigma();
       await importDevices(f, {
