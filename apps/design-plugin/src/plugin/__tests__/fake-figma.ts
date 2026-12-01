@@ -47,6 +47,10 @@ type Options = LayoutOptions &
     combineThrows?: boolean;
     /** `addComponentProperty` throws for a property of this name. */
     failProperty?: string;
+    /** `addAnnotationCategoryAsync` rejects, as on a plan or file that refuses annotations. */
+    categoriesThrow?: boolean;
+    /** Setting `annotations` throws on nodes of these types. */
+    annotationsThrow?: string[];
   };
 
 const AUTO_LAYOUT_FIELDS = [
@@ -166,6 +170,9 @@ export function fakeFigma(opts: Options = {}) {
     return p;
   }
   const storage = new Map<string, unknown>();
+  /** The file's annotation categories, by id. */
+  const categories = new Map<string, { id: string; label: string; color: string }>();
+  const rootData = new Map<string, string>();
   let current: FakeNode = page;
   /** Calls a test holds open, to act while they are pending: each gets the callback that ends it. */
   const holds = new Map<string, (done: () => void) => void>();
@@ -298,6 +305,7 @@ export function fakeFigma(opts: Options = {}) {
     const kids: FakeNode[] = [];
     const pluginData = new Map<string, string>();
     let shows = true;
+    let annotations: { label: string; categoryId: string }[] = [];
     const node: FakeNode = {
       id,
       type,
@@ -322,6 +330,17 @@ export function fakeFigma(opts: Options = {}) {
       width: 100,
       height: 100,
       reactions: [],
+      get annotations() {
+        return annotations;
+      },
+      set annotations(v: { label: string; categoryId: string }[]) {
+        calls.push("annotations");
+        if (opts.annotationsThrow?.includes(type)) throw new Error("annotations refused");
+        for (const a of v) {
+          if (!categories.has(a.categoryId)) throw new Error(`no category ${a.categoryId}`);
+        }
+        annotations = v;
+      },
       async setReactionsAsync(reactions: unknown[]) {
         if (opts.reactionsThrow) throw new Error("reaction refused");
         node.reactions = reactions;
@@ -728,6 +747,27 @@ export function fakeFigma(opts: Options = {}) {
       get children() {
         return [...pages];
       },
+      getPluginData: (key: string) => rootData.get(key) ?? "",
+      setPluginData(key: string, value: string) {
+        calls.push("root.setPluginData");
+        rootData.set(key, value);
+      },
+    },
+    annotations: {
+      async getAnnotationCategoriesAsync() {
+        return [...categories.values()];
+      },
+      async getAnnotationCategoryByIdAsync(id: string) {
+        calls.push("getAnnotationCategoryByIdAsync");
+        return categories.get(id) ?? null;
+      },
+      async addAnnotationCategoryAsync(input: { label: string; color: string }) {
+        calls.push("addAnnotationCategoryAsync");
+        if (opts.categoriesThrow) throw new Error("annotations are not available");
+        const made = { id: `cat${categories.size + 1}:${seq++}`, ...input };
+        categories.set(made.id, made);
+        return made;
+      },
     },
     createPage() {
       calls.push("createPage");
@@ -1057,6 +1097,8 @@ export function fakeFigma(opts: Options = {}) {
       else holds.delete(name);
     },
     storage,
+    categories,
+    rootData,
     tokens,
     raw_createText: () => figma.createText() as FakeNode,
   };

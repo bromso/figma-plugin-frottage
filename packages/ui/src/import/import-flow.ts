@@ -25,6 +25,15 @@ import {
   rateContrast,
   stripTokens,
 } from "@repo/figma-mapper";
+import {
+  type A11yCounts,
+  frameLines,
+  hasA11yFacts,
+  noteFrame,
+  type PageA11y,
+  pageA11y,
+  pageLines,
+} from "./a11y-report";
 import { resolveLinks, type SitePage } from "./links";
 import { messageForError } from "./messages";
 import { groupVersions, isExtra, type LoadedFile, siteOrder, type VersionSet } from "./versions";
@@ -74,6 +83,10 @@ export type VersionResult = {
   tokenFailures: number;
   /** What the theme import did, for a page imported on its own with layers. */
   theme?: ThemeReport;
+  /** The version's accessibility annotations, as the sandbox made them. */
+  a11y?: A11yCounts;
+  /** A page imported on its own: its accessibility lines. A set's are in its notes. */
+  a11yLines?: string[];
 };
 
 /** The theme side of a layered import: the plan's notes and what the sandbox did about them. */
@@ -263,6 +276,7 @@ export type ImportPort = {
     componentNotes?: string[];
     layers?: { variablesRenamed: number; modesDropped: string[]; legacyCollections?: boolean };
     responsive?: ResponsiveResult;
+    a11y?: A11yCounts;
   }>;
   endSet(): Promise<SetResult>;
   /** Takes back the import in hand: a whole set, when one is open. */
@@ -509,6 +523,7 @@ function versionResult(
   const notes = result.componentNotes ?? [];
   return {
     ...(result.responsive ? { responsive: result.responsive } : {}),
+    ...(result.a11y ? { a11y: result.a11y } : {}),
     report: notes.length > 0 ? { ...report, warnings: [...report.warnings, ...notes] } : report,
     ...(layers
       ? {
@@ -657,6 +672,8 @@ type SetMember = {
   responsive?: { checks: ResponsiveCheck[] };
   /** In a site, the page the frame is of. */
   page?: { index: number; name: string };
+  /** Set once the frame is in Figma: only those count in the set's report. */
+  imported?: boolean;
 };
 
 /** A device set's definitions every frame shares, which the first frame that imports brings. */
@@ -882,11 +899,17 @@ function dropMainA11y(ops: PlanOp[]): void {
   dropA11y(ops.filter(isIn));
 }
 
-/** A page imported on its own, its texts rated for contrast as a device frame's are. */
-function annotated(plan: Plan): Plan {
+/**
+ * A page imported on its own, its texts rated for contrast as a device frame's are, and its page's
+ * issues and passes gathered for the report. Without the option its plan has no notes to rate.
+ */
+function annotated(plan: Plan, capture: Capture, on: boolean): { plan: Plan; page?: PageA11y } {
+  if (!on) return { plan };
   dropMainA11y(plan.ops);
-  rateContrast(plan.ops, [], plan.tokens.layers);
-  return plan;
+  const page = pageA11y();
+  page.facts = hasA11yFacts(capture);
+  noteFrame(page, plan.ops, rateContrast(plan.ops, [], plan.tokens.layers).passed);
+  return { plan, page };
 }
 const MAX_RESPONSIVE_LINES = 10;
 
@@ -1050,18 +1073,27 @@ function devicesSpec(
     }
   }
   // Every device frame is annotated with its own notes and contrast; the shared mains and the
-  // responsive frame carry none.
+  // responsive frame carry none. Without the option the plans have none to begin with.
   dropA11y(ops);
+  /** Each frame's issues and passes, gathered into its page's once the frame has imported. */
+  const a11yFrames: { member: SetMember; index: number; frame: PageA11y }[] = [];
   for (const member of members) {
-    if (member.responsive) dropA11y(member.plan.ops);
-    else {
-      // A frame's own mains are made once for all its copies, so they carry none either.
-      dropMainA11y(member.plan.ops);
-      rateContrast(member.plan.ops, ops, member.plan.tokens.layers, {
-        device: member.device?.mode ?? null,
-        breakpoint: member.device?.breakpoint ?? null,
-      });
+    if (member.responsive || !options.a11yAnnotations) {
+      dropA11y(member.plan.ops);
+      continue;
     }
+    // A frame's own mains are made once for all its copies, so they carry none either.
+    dropMainA11y(member.plan.ops);
+    const { passed } = rateContrast(member.plan.ops, ops, member.plan.tokens.layers, {
+      device: member.device?.mode ?? null,
+      breakpoint: member.device?.breakpoint ?? null,
+    });
+    const index = member.page?.index ?? 0;
+    // A later page's lines say which page they are about, as the merge's do.
+    const frame = pageA11y(index > 0 ? `${pathOf(member.version.capture.source.url)}: ` : "");
+    frame.facts = hasA11yFacts(member.version.capture);
+    noteFrame(frame, member.plan.ops, passed);
+    a11yFrames.push({ member, index, frame });
   }
   return {
     members,
@@ -1100,6 +1132,26 @@ function devicesSpec(
       lines.push(...sharedLines(result.components));
       const plain = result.plainVersions?.length ?? 0;
       if (plain > 0) lines.push(plainFramesLine(plain));
+      if (options.a11yAnnotations) {
+        const frames = kept.filter((v) => v.label !== RESPONSIVE_LABEL);
+        lines.push(...frameLines(frames.map((v) => ({ label: v.label, counts: v.a11y }))));
+        // Only the frames that are in Figma: a failed frame's issues are nowhere to be seen.
+        const pages = new Map<number, PageA11y>();
+        for (const { member, index, frame } of a11yFrames) {
+          if (!member.imported) continue;
+          const page = pages.get(index) ?? pageA11y(frame.prefix);
+          page.facts ||= frame.facts;
+          for (const [kind, elements] of frame.issues) {
+            const seen = page.issues.get(kind) ?? new Set<string>();
+            for (const element of elements) seen.add(element);
+            page.issues.set(kind, seen);
+          }
+          for (const element of frame.passed) page.passed.add(element);
+          pages.set(index, page);
+        }
+        for (const index of [...pages.keys()].sort((a, b) => a - b))
+          lines.push(...pageLines(pages.get(index) as PageA11y));
+      }
       return lines;
     },
     modesOwnFrames: false,
@@ -1189,6 +1241,7 @@ async function importSet(
           return cancelled;
         }
         kept.push(report);
+        member.imported = true;
         carry = undefined;
         if (dropped.has(i)) plainFrames += 1;
       } catch (error) {
@@ -1445,7 +1498,7 @@ export async function runImports(
     // A page imported on its own, or on devices, gets the layered collections; a set of themes or
     // languages keeps one.
     // Its layers carry their accessibility notes, which device frames and pages are annotated with.
-    const alone = (o: ImportOptions) => ({ ...o, layers: true, a11y: true });
+    const alone = (o: ImportOptions) => ({ ...o, layers: true, a11y: o.a11yAnnotations });
     // A site's pages are device sets, even one captured at a single size.
     const layered = new Set(sets.filter((s) => site || isDeviceSet(s)).flatMap((s) => s.versions));
     /** The review shows the first device set's contents, from these plans: a site's first page's. */
@@ -1690,9 +1743,14 @@ export async function runImports(
       const version = set.versions[0] as LoadedFile;
       onState(working(firstFile, version.name));
       try {
+        const { plan, page } = annotated(
+          plans[0] as Plan,
+          version.capture,
+          options.a11yAnnotations
+        );
         const report = await importVersion(
           {
-            plan: annotated(plans[0] as Plan),
+            plan,
             assets: await assetsOf(version),
             rootName: importName(version.capture.source),
             version: { name: version.name, label: version.capture.version?.label ?? "" },
@@ -1706,6 +1764,10 @@ export async function runImports(
           }
         );
         if (!report) return cancelled();
+        if (page) {
+          const lines = [...frameLines([{ label: "", counts: report.a11y }]), ...pageLines(page)];
+          if (lines.length > 0) report.a11yLines = lines;
+        }
         versions.push(report);
       } catch (error) {
         fail(version.name, error);

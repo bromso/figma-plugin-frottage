@@ -113,7 +113,10 @@ describe("rateContrast", () => {
       text("ok", "root", "#000000"),
       text("grey", "root", "#999999"),
     ];
-    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 1 });
+    const rated = rateContrast(ops, [], undefined);
+    expect(rated.passes).toBe(1);
+    // Keyed as its issue would be, so a page counts a text once over its frames.
+    expect([...rated.passed]).toEqual([`contrast:${(ops[1] as { text: string }).text}`]);
     expect(notes(ops[1])).toEqual([]);
     expect(notes(ops[2])).toEqual([
       "Contrast: Light 2.8:1, fails AA in Light (needs 4.5:1)",
@@ -128,7 +131,7 @@ describe("rateContrast", () => {
       text("big", "root", "#888888", 24),
       text("bold", "root", "#888888", 19, undefined, 700),
     ];
-    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 2 });
+    expect(rateContrast(ops, [], undefined).passes).toBe(2);
   });
 
   test("a text that passes in Light and fails in Dark is rated in both, through its tokens", () => {
@@ -148,7 +151,7 @@ describe("rateContrast", () => {
       frame("hero", "root", [{ type: "IMAGE", hash: "h", fit: "FILL" }]),
       text("t", "hero", "#ffffff"),
     ];
-    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 0 });
+    expect(rateContrast(ops, [], undefined).passes).toBe(0);
     expect(notes(ops[2])).toEqual(["Contrast: over an image, check by hand"]);
   });
 
@@ -198,7 +201,7 @@ describe("rateContrast", () => {
       frame("dark", "root", [solid("#000000")], { x: 200, y: 0, w: 100, h: 100 }),
       { ...text("t", "root", "#000000"), x: 10, y: 10, w: 50, h: 20 } as unknown as PlanOp,
     ];
-    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 1 });
+    expect(rateContrast(ops, [], undefined).passes).toBe(1);
   });
 
   test("a gradient is rated against every stop: all pass, all fail, or left to a person", () => {
@@ -243,7 +246,7 @@ describe("rateContrast", () => {
     const t = text("t", "root", "#000000", 16, "colorMode:ink");
     (t as unknown as { runs: { opacity: number }[] }).runs[0]!.opacity = 0.6;
     const ops = [frame("root", null, [solid("#ffffff")]), t];
-    expect(rateContrast(ops, [], layers)).toEqual({ passes: 1 });
+    expect(rateContrast(ops, [], layers).passes).toBe(1);
   });
 
   test("a layer's opacity fades the text inside it", () => {
@@ -252,7 +255,7 @@ describe("rateContrast", () => {
       frame("faded", "root", [], { opacity: 0.25 }),
       text("t", "faded", "#000000"),
     ];
-    expect(rateContrast(ops, [], undefined)).toEqual({ passes: 0 });
+    expect(rateContrast(ops, [], undefined).passes).toBe(0);
     expect(notes(ops[2])[0]).toMatch(/^Contrast: Light 1\.\d:1, fails AA/);
   });
 
@@ -312,6 +315,6 @@ describe("rateContrast", () => {
       frame("root", null, [solid("#ffffff")]),
       text("t", "root", "#000000", 16, "device:ink"),
     ];
-    expect(rateContrast(ops, [], layers, { device: "Phone" })).toEqual({ passes: 0 });
+    expect(rateContrast(ops, [], layers, { device: "Phone" }).passes).toBe(0);
   });
 });

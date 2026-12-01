@@ -59,7 +59,7 @@ export function rateContrast(
   layers: PlanLayers | undefined,
   /** The frame's own modes in collections other than Color Mode, as `{ device: "Phone" }`. */
   frameModes: Record<string, string | null> = {}
-): { passes: number } {
+): { passes: number; passed: Set<string> } {
   const modes = layers && layers.modes.length > 0 ? layers.modes : ["Light"];
   const variables = new Map((layers?.variables ?? []).map((v) => [v.key, v]));
   const modesOf = new Map((layers?.collections ?? []).map((c) => [c.kind as string, c.modes]));
@@ -190,6 +190,8 @@ export function rateContrast(
   const large = (run: PlanRun) => run.fontSize >= 24 || (run.fontSize >= 18.66 && bold(run));
 
   let passes = 0;
+  /** The texts that passed, by the element key their issue would have, to count them per page. */
+  const passed = new Set<string>();
   /** Rates one text against what is behind it; gives its notes, or none when it passes. */
   const rate = (
     runs: PlanRun[],
@@ -225,6 +227,7 @@ export function rateContrast(
     const failing = modes.filter((_, i) => (worst[i] ?? 0) < needs);
     if (failing.length === 0) {
       passes++;
+      passed.add(`contrast:${text}`);
       return [];
     }
     const values = modes.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
@@ -289,5 +292,5 @@ export function rateContrast(
     };
     walk(tree, [], null, []);
   }
-  return { passes };
+  return { passes, passed };
 }

@@ -105,7 +105,7 @@ function Report({
           </div>
         ))}
       </dl>
-      {themeLines(state).map((line) => (
+      {[...themeLines(state), ...(state.a11yLines ?? [])].map((line) => (
         <p key={line} className="text-figma-text-secondary">
           {line}
         </p>

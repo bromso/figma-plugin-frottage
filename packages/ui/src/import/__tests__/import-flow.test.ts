@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as schema from "@repo/capture-schema";
-import { type CaptureNode, FrottageFileError, packFrottage } from "@repo/capture-schema";
+import {
+  type Capture,
+  type CaptureNode,
+  FrottageFileError,
+  packFrottage,
+} from "@repo/capture-schema";
 import * as mapper from "@repo/figma-mapper";
-import { DEFAULT_IMPORT_OPTIONS, type PlanOp } from "@repo/figma-mapper";
+import { DEFAULT_IMPORT_OPTIONS, type ImportOptions, type PlanOp } from "@repo/figma-mapper";
 import {
   failureHeading,
   failuresHeading,
@@ -539,6 +544,12 @@ describe("sanitizeOptions", () => {
 
   test("a stored components: false is respected", () => {
     expect(sanitizeOptions({ components: false }).components).toBe(false);
+  });
+
+  test("accessibility annotations are on by default, and for a domain stored before them", () => {
+    expect(DEFAULT_IMPORT_OPTIONS.a11yAnnotations).toBe(true);
+    expect(sanitizeOptions({ autoLayout: false }).a11yAnnotations).toBe(true);
+    expect(sanitizeOptions({ a11yAnnotations: false }).a11yAnnotations).toBe(false);
   });
 });
 
@@ -1598,6 +1609,124 @@ describe("a device set", () => {
       await runImports([versionFile({ name: "one", width: 1280 })], port, (s) => states.push(s));
       const root = port.batches.flat().find((op) => op.parent === null);
       expect(root?.a11y?.some((n) => n.issue === "no-main")).toBe(true);
+    });
+
+    /** A capture that records accessibility facts, as one made since stage 1 does. */
+    const withFacts = (capture: Capture) => {
+      capture.root.semantic = { tag: "div", a11y: { title: "Page" } };
+    };
+    const COUNTS = { annotations: 5, failed: 0, refused: false };
+    const devices = () =>
+      deviceSetFile({
+        devices: [
+          { name: "Laptop", width: 1512, height: 982 },
+          { name: "Phone portrait", width: 390, height: 844 },
+        ],
+        breakpoints: [640],
+        edit: withFacts,
+      });
+    const notesOf = (last: ImportState) =>
+      last.step === "done" ? (last.sets[0]?.notes ?? []) : [];
+
+    test("a device set reports annotations per frame and each issue once per page", async () => {
+      const port = fakePort();
+      port.endResult = { ...port.endResult, a11y: COUNTS };
+      const { last } = await runDevices([devices()], port);
+      const notes = notesOf(last);
+      expect(notes).toContain("Accessibility: 5 annotations on Laptop.");
+      expect(notes).toContain("Accessibility: 5 annotations on Phone portrait.");
+      expect(notes.some((n) => n.includes("on Responsive"))).toBe(false);
+      // Both frames lack a main: one issue, the page's.
+      expect(notes.filter((n) => n.startsWith("Accessibility issues:"))).toEqual([
+        expect.stringMatching(/no main landmark\.$/),
+      ]);
+    });
+
+    test("a frame that failed to import adds no issues to its page", async () => {
+      // The Laptop frame alone holds an image without alt text.
+      const noAlt = (capture: Capture) => {
+        withFacts(capture);
+        if (capture.root.kind !== "element" || capture.source.viewport.w < 1000) return;
+        capture.root.children.push({
+          ...capture.root,
+          id: "pic",
+          key: "pic",
+          children: [],
+          semantic: { tag: "img" },
+        } as CaptureNode);
+      };
+      const file = () =>
+        deviceSetFile({
+          devices: [
+            { name: "Laptop", width: 1512, height: 982 },
+            { name: "Phone portrait", width: 390, height: 844 },
+          ],
+          breakpoints: [640],
+          edit: noAlt,
+        });
+      const both = notesOf((await runDevices([file()])).last);
+      expect(both.find((n) => n.startsWith("Accessibility issues:"))).toContain("without alt text");
+      const port = fakePort();
+      port.failVersion = 0;
+      const phoneOnly = notesOf((await runDevices([file()], port)).last);
+      expect(phoneOnly).toContain("Accessibility issues: no level 1 heading, no main landmark.");
+    });
+
+    test("refused and failed annotations are reported", async () => {
+      const port = fakePort();
+      port.endResult = { ...port.endResult, a11y: { annotations: 3, failed: 2, refused: false } };
+      expect(notesOf((await runDevices([devices()], port)).last)).toContain(
+        "4 annotations couldn't be added in Figma."
+      );
+      const refusing = fakePort();
+      refusing.endResult = {
+        ...refusing.endResult,
+        a11y: { annotations: 0, failed: 0, refused: true },
+      };
+      const notes = notesOf((await runDevices([devices()], refusing)).last);
+      expect(notes).toContain("Accessibility annotations couldn't be added in this file.");
+      expect(notes.some((n) => n.startsWith("Accessibility: "))).toBe(false);
+    });
+
+    test("with the option off, no layer carries notes and nothing is reported", async () => {
+      const port = fakePort();
+      const off = (_: Review, d: ReviewDecision): ReviewDecision => ({
+        ...d,
+        options: { ...d.options, a11yAnnotations: false },
+      });
+      const { last } = await runDevices([devices()], port, off);
+      const ops = port.batches.flat();
+      expect(ops.some((op) => op.a11y || (op.op === "instance" && op.a11yAt))).toBe(false);
+      expect(notesOf(last).some((n) => /ccessibility|Contrast/.test(n))).toBe(false);
+    });
+
+    test("a page on its own reports its lines; a capture without facts says so", async () => {
+      const run = async (file: File, options?: Partial<ImportOptions>) => {
+        const states: ImportState[] = [];
+        const port = fakePort();
+        port.endResult = { ...port.endResult, a11y: COUNTS };
+        if (options)
+          port.prefs.set("options:example.com", { ...DEFAULT_IMPORT_OPTIONS, ...options });
+        await runImports([file], port, (s) => states.push(s));
+        const last = states.at(-1) as ImportState;
+        return { port, lines: last.step === "done" ? (last.versions[0]?.a11yLines ?? []) : [] };
+      };
+      const capture = captureWithTexts(1);
+      withFacts(capture);
+      const facts = new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+      const { lines } = await run(facts);
+      expect(lines).toEqual([
+        "Accessibility: 5 annotations.",
+        "Accessibility issues: no level 1 heading, no main landmark.",
+        "Contrast: 1 text passes AA in every mode.",
+      ]);
+      const old = await run(versionFile({ name: "one", width: 1280 }));
+      expect(old.lines).toContain(
+        "This capture has no accessibility facts, so only contrast is annotated. Capture the page again for the rest."
+      );
+      const off = await run(facts, { a11yAnnotations: false });
+      expect(off.lines).toEqual([]);
+      expect(off.port.batches.flat().some((op) => op.a11y)).toBe(false);
     });
   });
 

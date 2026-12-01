@@ -21,6 +21,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { key: "components", label: "Components" },
       { key: "hoverComponents", label: "Hover components (slower)" },
       { key: "responsiveFrame", label: "Responsive frame" },
+      { key: "a11yAnnotations", label: "Accessibility annotations" },
     ],
   },
 ];
