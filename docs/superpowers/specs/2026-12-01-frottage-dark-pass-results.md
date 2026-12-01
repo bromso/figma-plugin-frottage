@@ -32,3 +32,23 @@ An independent review found 7 issues, all fixed with tests:
 - A site that turns dark only through `prefers-color-scheme` gets no pass. The run records `darkPass.none`, and stage 2 reports it.
 - The popup doesn't show the pass's counts yet (`darkPass` in the run's result). Stage 2's import report covers them.
 - The import leaves pair captures out until stage 2.
+
+## Stage 2: pairing (Mainline debug merge, Laptop)
+
+The stage 1 captures of `/` and `/privacy` with their dark pairs, mapped on the layered path.
+
+| Page | Layers that follow Dark | New pair tokens | Only in Dark, added | Inverted images reported |
+|---|---|---|---|---|
+| `/privacy` | 146 | 5 colour, 2 show | 1 (the theme toggle's moon) | 1 |
+| `/` | 12 | 4 colour, 2 show | 1 (the moon) | 10 |
+
+- **Privacy body text:** about 140 paragraphs share one new token, `color/last-updated-april/text` (Light grey, Dark light grey). They were dark on dark before.
+- **Outline buttons:** fill and border bound to new pair tokens; the primary button keeps `theme:color/primary`, already right in Dark.
+- **Theme toggle:** the sun is shown in Light only (`show/icon`); the moon, absent from the Light capture (scaled to 0), is added hidden in Light (`show/icon-2`).
+- **Names:** a shared token is named after the first layer that needed it, cut to three words.
+
+## Not in this stage
+
+- **Component state patches in Dark** (`dark:hover:bg-input/50`): Hover in Dark still shows the Light hover colour.
+- **Images that differ in Dark** (a `<picture>` dark source), and images only in Dark: counted, not added.
+- **A value that differs by breakpoint and by mode:** the device merge keeps the widest breakpoint's Dark value, as it does for any Color Mode value.
