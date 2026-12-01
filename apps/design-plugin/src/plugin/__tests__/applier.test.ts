@@ -1643,6 +1643,8 @@ describe("a device set", () => {
 
     test("a link navigates to the target page's frame of the same kind; pages are flows", async () => {
       const f = fakeFigma();
+      // A flow the file had stays; the ones Figma gives the new frames for their clicks give way.
+      f.page.flowStartingPoints = [{ nodeId: "old", name: "Mine" }];
       const { r } = await importDevices(f, {
         devices: SITE_DEVICES,
         pages: [HOME, HOME, PRICING, PRICING],
@@ -1670,6 +1672,7 @@ describe("a device set", () => {
       expect(linkIn(homePhone).reactions).toEqual([]);
       expect(r?.links).toEqual({ made: 2, failed: 0 });
       expect(f.page.flowStartingPoints).toEqual([
+        { nodeId: "old", name: "Mine" },
         { nodeId: homeDesktop.id, name: "Home" },
         { nodeId: pricingDesktop.id, name: "Pricing" },
       ]);
