@@ -1,0 +1,120 @@
+import type { Capture, CaptureNode } from "@repo/capture-schema";
+import type { A11yIssue, A11yNote, PlanOp } from "@repo/figma-mapper";
+
+/** What the sandbox made of one frame's notes. */
+export type A11yCounts = { annotations: number; failed: number; refused: boolean };
+
+/** One page's issues and contrast passes, gathered over its device frames. */
+export type PageA11y = {
+  /** Its lines' prefix: a later page of a site names its path. */
+  prefix: string;
+  /** Per kind, the page elements that have it: one element counts once however many frames show it. */
+  issues: Map<A11yIssue, Set<string>>;
+  /** Texts that pass in every mode, by element. */
+  passed: Set<string>;
+  /** Whether its captures record accessibility facts at all. */
+  facts: boolean;
+};
+
+export function pageA11y(prefix = ""): PageA11y {
+  return { prefix, issues: new Map(), passed: new Set(), facts: false };
+}
+
+/** Whether a capture records accessibility facts: one made before they were captured has none. */
+export function hasA11yFacts(capture: Capture): boolean {
+  const stack: CaptureNode[] = [capture.root];
+  while (stack.length > 0) {
+    const node = stack.pop() as CaptureNode;
+    if (node.semantic?.a11y) return true;
+    if (node.kind === "element") stack.push(...node.children);
+  }
+  return false;
+}
+
+/** Adds a frame's issues and passes to its page's. */
+export function noteFrame(page: PageA11y, ops: PlanOp[], passed: Set<string>): void {
+  const add = (notes: A11yNote[] | undefined) => {
+    for (const note of notes ?? []) {
+      if (!note.issue) continue;
+      const seen = page.issues.get(note.issue) ?? new Set<string>();
+      seen.add(note.element ?? note.label);
+      page.issues.set(note.issue, seen);
+    }
+  };
+  for (const op of ops) {
+    add(op.a11y);
+    if (op.op === "instance") for (const at of op.a11yAt ?? []) add(at.notes);
+  }
+  for (const element of passed) page.passed.add(element);
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** How each kind of issue is counted in the report, in the order it lists them. */
+const ISSUE_WORDS: [A11yIssue, (n: number) => string][] = [
+  ["missing-alt", (n) => `${plural(n, "image", "images")} without alt text`],
+  ["no-name", (n) => `${plural(n, "control", "controls")} without a name`],
+  ["contrast", (n) => `${plural(n, "text", "texts")} below AA contrast`],
+  [
+    "not-a-control",
+    (n) =>
+      `${plural(n, "clickable element", "clickable elements")} that ${n === 1 ? "isn't" : "aren't"} a control`,
+  ],
+  ["heading-skip", (n) => `${plural(n, "skipped heading level", "skipped heading levels")}`],
+  ["no-h1", () => "no level 1 heading"],
+  ["tabindex", (n) => `${plural(n, "positive tabindex", "positive tabindexes")}`],
+  ["no-main", () => "no main landmark"],
+];
+
+/**
+ * The annotations per frame kind, summed over a site's pages: `label` is the frame's, or empty for
+ * a page imported on its own. A file that refused them is said once, in place of the counts.
+ */
+export function frameLines(frames: { label: string; counts?: A11yCounts }[]): string[] {
+  if (frames.some((f) => f.counts?.refused)) {
+    return ["Accessibility annotations couldn't be added in this file."];
+  }
+  const made = new Map<string, number>();
+  let failed = 0;
+  for (const { label, counts } of frames) {
+    if (!counts) continue;
+    made.set(label, (made.get(label) ?? 0) + counts.annotations);
+    failed += counts.failed;
+  }
+  const lines: string[] = [];
+  for (const [label, n] of made) {
+    if (n === 0) continue;
+    const count = plural(n, "annotation", "annotations");
+    lines.push(label ? `Accessibility: ${count} on ${label}.` : `Accessibility: ${count}.`);
+  }
+  if (failed > 0) {
+    lines.push(
+      failed === 1
+        ? "1 annotation couldn't be added in Figma."
+        : `${failed} annotations couldn't be added in Figma.`
+    );
+  }
+  return lines;
+}
+
+/** A page's issues by kind and its contrast passes, or why it has none. */
+export function pageLines(page: PageA11y): string[] {
+  if (!page.facts) {
+    return [
+      `${page.prefix}This capture has no accessibility facts. Capture the page again for annotations.`,
+    ];
+  }
+  const lines: string[] = [];
+  const found = ISSUE_WORDS.flatMap(([kind, words]) => {
+    const n = page.issues.get(kind)?.size ?? 0;
+    return n > 0 ? [words(n)] : [];
+  });
+  if (found.length > 0) lines.push(`${page.prefix}Accessibility issues: ${found.join(", ")}.`);
+  const n = page.passed.size;
+  if (n > 0) {
+    lines.push(
+      `${page.prefix}Contrast: ${plural(n, "text passes", "texts pass")} AA in every mode.`
+    );
+  }
+  return lines;
+}

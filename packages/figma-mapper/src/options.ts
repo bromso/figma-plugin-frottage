@@ -11,6 +11,8 @@ export type ImportOptions = {
    * page, beside the frame per device.
    */
   responsiveFrame: boolean;
+  /** Each device frame, and a page imported on its own, annotated for accessibility. */
+  a11yAnnotations: boolean;
 };
 
 /** What a plan is made with: the user's options, and what the import works out for itself. */
@@ -52,4 +54,5 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
   components: true,
   hoverComponents: false,
   responsiveFrame: true,
+  a11yAnnotations: true,
 };
