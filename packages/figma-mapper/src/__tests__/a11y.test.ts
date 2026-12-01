@@ -45,6 +45,57 @@ describe("roles and names", () => {
     expect(labels(notesOf(ops, "a"), "role")).toEqual([]);
   });
 
+  test("words only a screen reader gets don't count as shown, and long words compare as cut", () => {
+    const srOnly = {
+      ...words("so", " about pricing"),
+      box: { x: 0, y: 0, w: 1, h: 1 },
+    } as CaptureNode;
+    const long =
+      "A very long card link that wraps a heading and a summary of the article it leads to";
+    const ops = plan(
+      page(
+        node(
+          "l",
+          "a",
+          [words("lt", "Read more"), srOnly],
+          { href: "https://example.com/pricing" },
+          { focusable: true }
+        ),
+        node(
+          "c",
+          "a",
+          [words("ct", long)],
+          { href: "https://example.com/blog" },
+          { focusable: true }
+        )
+      )
+    ).ops;
+    expect(labels(notesOf(ops, "l"), "role")).toEqual(["Link: Read more about pricing → /pricing"]);
+    expect(labels(notesOf(ops, "c"), "role")).toEqual([]);
+  });
+
+  test("focus moving up into the next column reads on, and is not noted", () => {
+    const at = (n: CaptureNode, x: number, y: number) =>
+      ({ ...n, box: { x, y, w: 100, h: 20 } }) as CaptureNode;
+    const link = (id: string, label: string) =>
+      node(
+        id,
+        "a",
+        [words(`${id}t`, label)],
+        { href: `https://example.com/${id}` },
+        { focusable: true }
+      );
+    const ops = plan(
+      page(
+        at(link("a1", "One"), 0, 0),
+        at(link("a2", "Two"), 0, 40),
+        at(link("b1", "Three"), 200, 0),
+        at(link("b2", "Four"), 200, 40)
+      )
+    ).ops;
+    expect(["a1", "a2", "b1", "b2"].flatMap((id) => labels(notesOf(ops, id), "focus"))).toEqual([]);
+  });
+
   test("an icon-only control, or one named other than its words, is noted", () => {
     const ops = plan(
       page(

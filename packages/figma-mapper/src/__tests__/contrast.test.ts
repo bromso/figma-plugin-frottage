@@ -226,6 +226,37 @@ describe("rateContrast", () => {
     expect(notes(own)[0]).toMatch(/^Text contrast fails AA in Light \(Light 1\.6:1/);
   });
 
+  test("a page text over a main's gradient keeps its own note: a main's note would show on every instance", () => {
+    const g = {
+      type: "GRADIENT_LINEAR",
+      transform: [
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+      stops: [
+        { position: 0, color: { ...rgb("#ffffff"), a: 1 } },
+        { position: 1, color: { ...rgb("#000000"), a: 1 } },
+      ],
+    };
+    // The main is in the page's own ops, as a page imported on its own has its mains.
+    const main = frame("nav/n", null, [g], { component: { key: "nav", name: "Nav" } });
+    const mains = [main, frame("nav/slot", "nav/n"), text("nav/t", "nav/slot", "#777777")];
+    const instance = {
+      op: "instance",
+      id: "i",
+      parent: "root",
+      name: "i",
+      key: "nav",
+      overrides: [],
+      slots: [{ path: [0], id: "i#slot0" }],
+    } as unknown as PlanOp;
+    const own = text("own", "i#slot0", "#777777");
+    const ops = [...mains, frame("root", null, [solid("#ffffff")]), instance, own];
+    rateContrast(ops, mains, undefined);
+    expect(notes(main)).toEqual([]);
+    expect(notes(own)).toEqual(["Contrast: over a gradient, check by hand"]);
+  });
+
   test("a nested instance's slot in a main shows the main's layers, reached by path", () => {
     // Menu's main holds an Item instance whose slot the main fills with its own text.
     const mains = [

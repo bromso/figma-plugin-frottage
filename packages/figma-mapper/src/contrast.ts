@@ -329,6 +329,17 @@ export function rateContrast(
   const pageOps = new Map(ops.map((op) => [op.id, op]));
   /** Texts left to a person, by the page layer that paints what is behind them: said once there. */
   const byHand = new Map<PlanOp, { gradient: number; image: number }>();
+  /** Whether a page op sits inside a component's main: a note there would show on every instance. */
+  const inMain = (op: PlanOp): boolean => {
+    for (
+      let at: PlanOp | undefined = op;
+      at;
+      at = at.parent === null ? undefined : pageOps.get(at.parent)
+    ) {
+      if (at.op === "frame" && at.component) return true;
+    }
+    return false;
+  };
   /** The page layer in `path`, nearest the text, whose own fills hold what `wanted` asks for. */
   const painterOf = (path: Painted[], wanted: "GRADIENT" | "IMAGE"): PlanOp | undefined => {
     for (let i = path.length - 2; i >= 0; i--) {
@@ -338,11 +349,11 @@ export function rateContrast(
         wanted === "IMAGE"
           ? op.op === "image" || fills.some((f) => f.type === "IMAGE")
           : fills.some((f) => f.type.startsWith("GRADIENT"));
-      if (paints) return pageOps.get(op.id) === op ? op : undefined;
+      if (paints) return pageOps.get(op.id) === op && !inMain(op) ? op : undefined;
     }
     // A sibling painted it: the layer that holds both.
     const parent = path[path.length - 2]?.op;
-    return parent && pageOps.get(parent.id) === parent ? parent : undefined;
+    return parent && pageOps.get(parent.id) === parent && !inMain(parent) ? parent : undefined;
   };
   const roots = ops.filter((op) => op.parent === null && !(op.op === "frame" && op.component));
   for (const root of roots) {

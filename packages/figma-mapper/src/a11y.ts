@@ -152,9 +152,13 @@ function contentOf(node: CaptureNode): string {
   return node.children.map(contentOf).join(" ");
 }
 
-/** The words a node shows on screen: its texts only, no alt or aria-label. */
+/**
+ * The words a node shows on screen: its texts only, no alt or aria-label, and none a screen reader
+ * alone gets (hidden, or clipped to a pixel, as `sr-only` does).
+ */
 function visibleText(node: CaptureNode): string {
-  if (node.semantic.a11y?.ariaHidden) return "";
+  if (node.semantic.a11y?.ariaHidden || !node.visible) return "";
+  if (node.box.w <= 1 || node.box.h <= 1) return "";
   if (node.kind === "text") return node.text;
   if (node.kind !== "element") return "";
   return node.children.map(visibleText).join(" ");
@@ -310,7 +314,9 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
     const a = boxOf((order[i - 1] as Seen).node);
     const b = boxOf((order[i] as Seen).node);
     if (!a || !b) continue;
-    const above = b.y + b.h <= a.y + 1;
+    // Up into the next column to the right reads on, as footer columns and card rows do.
+    const nextColumn = b.x >= a.x + a.w - 1;
+    const above = b.y + b.h <= a.y + 1 && !nextColumn;
     const sameLine = b.y < a.y + a.h && a.y < b.y + b.h;
     const left = sameLine && b.x + b.w <= a.x + 1;
     if (above || left) jumps.add((order[i] as Seen).node);
@@ -336,7 +342,8 @@ export function addA11y(root: CaptureNode, ops: PlanOp[], page: string): void {
         const to = href ? ` → ${targetOf(href, page)}` : "";
         // A control named by the words it shows says nothing a designer can't see: only an icon,
         // a name other than its words, or none is noted.
-        const shows = tidy(visibleText(node)).toLowerCase();
+        // Cut as the name is, so long words compare as they are noted.
+        const shows = cut(tidy(visibleText(node))).toLowerCase();
         if (!name || shows !== name.toLowerCase()) {
           add(node, { category: "role", label: name ? `${said}: ${name}${to}` : `${said}${to}` });
         }
