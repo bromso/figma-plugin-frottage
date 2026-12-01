@@ -61,7 +61,12 @@ export type ImportMeta = {
    * A device set's shared definitions, by key, which this version's ops bring first: they are made
    * once for every frame, in a section below the frames, on the widest frame's `device` modes.
    */
-  components?: { keys: string[]; device: { mode: string; breakpoint: string | null } };
+  components?: {
+    keys: string[];
+    device: { mode: string; breakpoint: string | null };
+    /** The shared mains that are icons. */
+    icons?: string[];
+  };
   /**
    * This version is the set's responsive frame: its ops name the Breakpoint mode each is built in,
    * and once built it is compared, in each mode, with what the page's top layers measure there.

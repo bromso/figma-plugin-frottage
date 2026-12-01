@@ -12,6 +12,7 @@ import {
   type FontRef,
   type ImportOptions,
   type ImportReport,
+  iconKeys,
   type mapCapture,
   mapCaptureParts,
   mergeDevices,
@@ -238,7 +239,7 @@ export type ImportPort = {
     version?: { index: number; label: string };
     device?: DeviceModes;
     /** A device set's shared definitions, which this frame's ops bring first, by key. */
-    components?: { keys: string[]; device: DeviceModes };
+    components?: { keys: string[]; device: DeviceModes; icons?: string[] };
     /** This frame is the set's responsive one, checked against the page in each mode. */
     responsive?: { checks: ResponsiveCheck[] };
     /** In a site, the page this frame is of; a new page opens a section of its own. */
@@ -497,7 +498,7 @@ export type PreparedVersion = {
   /** A device set's frame: its modes. It sends its own tokens, which carry the set's layers. */
   device?: DeviceModes;
   /** The device set's shared definitions, at the front of this frame's ops. */
-  components?: { keys: string[]; device: DeviceModes };
+  components?: { keys: string[]; device: DeviceModes; icons?: string[] };
   /** The set's responsive frame: what the sandbox checks it against. */
   responsive?: { checks: ResponsiveCheck[] };
   /** In a site, the page this frame is of. */
@@ -678,7 +679,13 @@ type SetMember = {
 };
 
 /** A device set's definitions every frame shares, which the first frame that imports brings. */
-type SharedComponents = { ops: PlanOp[]; keys: string[]; device: DeviceModes };
+type SharedComponents = {
+  ops: PlanOp[];
+  keys: string[];
+  device: DeviceModes;
+  /** The shared mains that are icons, which the File structure builds on their own page. */
+  icons: string[];
+};
 
 /** How one kind of set opens and reports. Made inside the set's try, so a merge that throws fails it. */
 type SetSpec = {
@@ -1004,6 +1011,13 @@ function devicesSpec(
           ops,
           keys: ops.flatMap((op) => (op.op === "frame" && op.component ? [op.component.key] : [])),
           device: { mode: widest.device, breakpoint: widest.breakpoint },
+          icons: (() => {
+            const keys = new Set(
+              ops.flatMap((op) => (op.op === "frame" && op.component ? [op.component.key] : []))
+            );
+            const all = iconKeys([...ops, ...merge.plans.flatMap((p) => p.ops)]);
+            return [...all].filter((k) => keys.has(k));
+          })(),
         }
       : undefined;
   const { responsive } = merge;
@@ -1233,7 +1247,9 @@ async function importSet(
             },
             setIndex: i,
             ...(member.device ? { device: member.device } : {}),
-            ...(carry ? { components: { keys: carry.keys, device: carry.device } } : {}),
+            ...(carry
+              ? { components: { keys: carry.keys, device: carry.device, icons: carry.icons } }
+              : {}),
             ...(member.responsive ? { responsive: member.responsive } : {}),
             ...(member.page ? { page: member.page } : {}),
           },
