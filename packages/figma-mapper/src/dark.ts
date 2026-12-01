@@ -173,7 +173,9 @@ export function pairTheme(
       capped++;
       return null;
     }
-    const pairName = `pair/${shared.size + 1}`;
+    // Named by its values, as its Theme token is: the same pair from another page or device is
+    // the same variable when they merge, where a count would give each its own.
+    const pairName = `pair/${name}`;
     const modeValues = colorMode.modes.map((m) => (m === "Dark" ? values[1] : values[0]));
     add({
       key: `colorMode:${pairName}`,
@@ -326,6 +328,30 @@ export function pairTheme(
       if (same) {
         op.fills.forEach((paint, i) => {
           const other = twin.fills[i];
+          // A gradient's stops each take their pair; one that changes in Dark leaves its paint
+          // style, which holds Light's stops only.
+          if (
+            paint.type !== "SOLID" &&
+            paint.type !== "IMAGE" &&
+            other?.type === paint.type &&
+            paint.stops.length === other.stops.length
+          ) {
+            let changedStops = false;
+            paint.stops.forEach((stop, at) => {
+              const dark = other.stops[at];
+              if (!dark) return;
+              const token = colour("fill", stop.colorKey, stop.color, dark.color);
+              if (token) {
+                stop.colorKey = token;
+                changedStops = true;
+              }
+            });
+            if (changedStops) {
+              delete paint.gradientStyleKey;
+              mark();
+            }
+            return;
+          }
           if (paint.type !== "SOLID" || other?.type !== "SOLID") return;
           const token = colour(
             "fill",

@@ -204,4 +204,46 @@ describe("pairing a capture with its dark twin", () => {
     expect(frameOf(p, "c")?.fills[0]).toMatchObject({ type: "SOLID" });
     expect(p.ops.some((o) => "darkLook" in o)).toBe(false);
   });
+
+  test("the same pair on two captures is the same Color Mode variable", () => {
+    const cards = (bg: typeof white) => [{ key: "a", text: "Hi", look: { bg } }];
+    const one = plan(page(cards(white)), page(cards(black)));
+    const two = plan(
+      page([{ key: "z", text: "Other", look: { bg: white } }]),
+      page([{ key: "z", text: "Other", look: { bg: black } }])
+    );
+    const key = (p: LayerPlan) =>
+      p.tokens.layers?.variables.find(
+        (v) => v.collection === "colorMode" && v.key.startsWith("colorMode:pair/")
+      )?.key;
+    expect(key(one)).toBe("colorMode:pair/color/dark/fill-ffffff-000000");
+    expect(key(two)).toBe(key(one));
+  });
+
+  test("a gradient's stops take their Dark pairs, and it leaves its paint style", () => {
+    const gradient = (from: typeof white, to: typeof white) => ({
+      type: "linear-gradient" as const,
+      css: "linear-gradient(180deg, a, b)",
+      angle: 180,
+      stops: [
+        { position: 0, color: from },
+        { position: 1, color: to },
+      ],
+    });
+    const withGradient = (from: typeof white, to: typeof white) => {
+      const c = page([{ key: "a", text: "Hero", look: {} }]);
+      const card = (c.root as ElementNode).children[0] as ElementNode;
+      card.style = {
+        ...card.style,
+        backgroundImages: [gradient(from, to)],
+      } as ElementNode["style"];
+      return c;
+    };
+    const p = plan(withGradient(white, grey), withGradient(black, grey));
+    const fill = frameOf(p, "a")?.fills.find((f) => f.type.startsWith("GRADIENT"));
+    expect(fill && "stops" in fill ? fill.stops[0]?.colorKey : undefined).toMatch(
+      /^theme:color\/dark\//
+    );
+    expect(fill && "gradientStyleKey" in fill ? fill.gradientStyleKey : undefined).toBeUndefined();
+  });
 });
