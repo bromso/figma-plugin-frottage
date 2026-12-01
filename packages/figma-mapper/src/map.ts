@@ -1,4 +1,5 @@
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
+import { addA11y } from "./a11y";
 import { extractComponents, MAX_HOVER_PATCHES } from "./components";
 import { mapFilters } from "./filters";
 import { matchFont } from "./fonts";
@@ -857,6 +858,7 @@ export function mapCaptureParts(
     );
   }
   if (options.links) addLinks(pageRoot, ops);
+  if (options.a11y) addA11y(pageRoot, ops, capture.source.url);
   let finished = ops;
   let input: ComponentInput | null = null;
   if (options.components) {
@@ -872,7 +874,7 @@ export function mapCaptureParts(
     const sets = extractVariantSets(ops, named, hovers, sources);
     const found = extractComponents(sets.ops, tags, hovers, sources);
     finished = found.ops;
-    if (options.links) dropMainLinks(finished);
+    if (options.links || options.a11y) dropMainLinks(finished);
     const variants = sets.ops.filter((op) => op.op === "frame" && op.component).length;
     report.components = found.components + variants;
     report.instances = found.instances;
@@ -992,6 +994,10 @@ export function dropMainLinks(ops: PlanOp[]): void {
   for (const op of ops) {
     if (!isIn(op)) continue;
     delete op.link;
-    if (op.op === "instance") delete op.links;
+    delete op.a11y;
+    if (op.op === "instance") {
+      delete op.links;
+      delete op.a11yAt;
+    }
   }
 }

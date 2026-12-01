@@ -1,5 +1,6 @@
 import { type HoverPatch, inheritedRanges } from "./hover";
 import type {
+  A11yNote,
   PlanComponentProperty,
   PlanHoverPatch,
   PlanLayout,
@@ -61,7 +62,19 @@ export function nodeAt(top: Tree, path: number[]): Tree | undefined {
  * Top-level op fields a look does not depend on. Anything else compares, including new fields.
  * A child's placement comes back in its parent's signature, by `placement`.
  */
-const PLACEMENT = ["id", "parent", "name", "x", "y", "childLayout", "nodeKey", "link", "linkPage"];
+const PLACEMENT = [
+  "id",
+  "parent",
+  "name",
+  "x",
+  "y",
+  "childLayout",
+  "nodeKey",
+  "link",
+  "linkPage",
+  "a11y",
+  "a11yAt",
+];
 const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
   text: ["text", "runs"], // the runs' looks are added back by `runLooks`
   image: ["hash"],
@@ -345,12 +358,12 @@ function overridesOf(
 }
 
 /**
- * The links of the layers an occurrence stands for, by child-index path as its overrides go: a
- * main is made once and holds none, so each instance carries its own occurrence's.
+ * Visits the layers an occurrence stands for with their child-index path, as its overrides go:
+ * through swaps and named components, not into what fills a slot (placed as the page's own
+ * layers). A nested instance op is visited as itself, so its own carried paths can be prefixed.
  */
-function linksOf(occurrence: Tree): { path: number[]; url: string }[] {
+function byPath(occurrence: Tree, visit: (node: Tree, path: number[]) => void): void {
   const first = occurrence.component?.occurrences[0] as Tree;
-  const links: { path: number[]; url: string }[] = [];
   const stack = [{ base: first, node: occurrence, path: [] as number[] }];
   for (let at = stack.pop(); at; at = stack.pop()) {
     const { node, path } = at;
@@ -364,11 +377,7 @@ function linksOf(occurrence: Tree): { path: number[]; url: string }[] {
     ) {
       base = node.component.occurrences[0] as Tree;
     }
-    if (node.op.link) links.push({ path, url: node.op.link });
-    if (node.op.op === "instance") {
-      for (const l of node.op.links ?? []) links.push({ path: [...path, ...l.path], url: l.url });
-    }
-    // What fills a slot is placed as the page's own layers, which keep their links.
+    visit(node, path);
     if (node.slotted) continue;
     const pairs = besides(base, node);
     for (let i = pairs.length - 1; i >= 0; i--) {
@@ -376,7 +385,31 @@ function linksOf(occurrence: Tree): { path: number[]; url: string }[] {
       stack.push({ base: pair.base, node: pair.node, path: [...path, pair.at] });
     }
   }
+}
+
+/** The links of the layers an occurrence stands for: a main holds none, so each instance carries its own. */
+function linksOf(occurrence: Tree): { path: number[]; url: string }[] {
+  const links: { path: number[]; url: string }[] = [];
+  byPath(occurrence, (node, path) => {
+    if (node.op.link) links.push({ path, url: node.op.link });
+    if (node.op.op === "instance") {
+      for (const l of node.op.links ?? []) links.push({ path: [...path, ...l.path], url: l.url });
+    }
+  });
   return links;
+}
+
+/** The accessibility notes of the layers an occurrence stands for, as its links. */
+function notesOf(occurrence: Tree): { path: number[]; notes: A11yNote[] }[] {
+  const out: { path: number[]; notes: A11yNote[] }[] = [];
+  byPath(occurrence, (node, path) => {
+    if (node.op.a11y?.length) out.push({ path, notes: node.op.a11y });
+    if (node.op.op === "instance") {
+      for (const at of node.op.a11yAt ?? [])
+        out.push({ path: [...path, ...at.path], notes: at.notes });
+    }
+  });
+  return out;
 }
 
 const isFixed = (layout: PlanLayout, axis: "sizingH" | "sizingV"): boolean =>
@@ -457,6 +490,10 @@ function instanceOp(
     ...(() => {
       const links = linksOf(node);
       return links.length > 0 ? { links } : {};
+    })(),
+    ...(() => {
+      const a11yAt = notesOf(node);
+      return a11yAt.length > 0 ? { a11yAt } : {};
     })(),
   };
 }
