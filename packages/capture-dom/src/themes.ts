@@ -300,3 +300,118 @@ export function readThemes(
   if (count > 0) out.base = values;
   return out;
 }
+
+// ---------- The dark pass
+
+/** A site's own dark context on `<html>`: a class, or an attribute and its value. */
+export type DarkContext =
+  | { kind: "class"; name: string }
+  | { kind: "attribute"; name: string; value: string };
+
+/** `.dark`, `html.dark` or `:root.dark` as a whole selector: a theme block. */
+const ROOT_CLASS = /^(?:html|:root)?\.(dark)$/i;
+/** `[data-theme="dark"]` and the like, alone or on `html` / `:root`: a theme block. */
+const ROOT_ATTRIBUTE = /^(?:html|:root)?\[\s*([\w-]+)\s*=\s*["']?(dark)["']?\s*\]$/i;
+/** `.dark` used as an ancestor or in a group: `.dark .x`, `:is(.dark *)`, `:where(.dark, .dark *)`. */
+const ANCESTOR_CLASS = /(?:^|[\s(,>])\.(dark)(?=[\s*),>]|$)/;
+/** A dark attribute used the same way: `[data-theme=dark] .x`. */
+const ANCESTOR_ATTRIBUTE = /\[\s*([\w-]+)\s*=\s*["']?(dark)["']?\s*\](?=[\s*),>]|$)/i;
+
+const keyOf = (c: DarkContext) => (c.kind === "class" ? `.${c.name}` : `[${c.name}=${c.value}]`);
+
+/**
+ * The context the site turns dark mode on with: from its theme blocks first, else from the rules
+ * that style elements inside it (a site with `dark:` utilities and no theme variables). Only a
+ * class named `dark` or an attribute valued `dark` counts. Null when the page has neither.
+ */
+export function darkContext(doc: Document): DarkContext | null {
+  const blocks = new Map<string, { context: DarkContext; count: number }>();
+  const uses = new Map<string, { context: DarkContext; count: number }>();
+  const note = (into: typeof blocks, context: DarkContext) => {
+    const key = keyOf(context);
+    const known = into.get(key);
+    if (known) known.count++;
+    else into.set(key, { context, count: 1 });
+  };
+  try {
+    walkStyleRules(doc, (rule) => {
+      for (const raw of splitSelectors(rule.selectorText)) {
+        const selector = raw.trim();
+        const rootClass = ROOT_CLASS.exec(selector);
+        if (rootClass) {
+          note(blocks, { kind: "class", name: (rootClass[1] as string).toLowerCase() });
+          continue;
+        }
+        const rootAttr = ROOT_ATTRIBUTE.exec(selector);
+        if (rootAttr) {
+          const [, name, value] = rootAttr as unknown as [string, string, string];
+          note(blocks, { kind: "attribute", name: name.toLowerCase(), value: value.toLowerCase() });
+          continue;
+        }
+        const cls = ANCESTOR_CLASS.exec(selector);
+        if (cls) note(uses, { kind: "class", name: (cls[1] as string).toLowerCase() });
+        const attr = ANCESTOR_ATTRIBUTE.exec(selector);
+        if (attr) {
+          const [, name, value] = attr as unknown as [string, string, string];
+          note(uses, { kind: "attribute", name: name.toLowerCase(), value: value.toLowerCase() });
+        }
+      }
+    });
+  } catch {
+    return null;
+  }
+  const most = (from: typeof blocks) =>
+    [...from.values()].sort((a, b) => b.count - a.count)[0]?.context ?? null;
+  return most(blocks) ?? most(uses);
+}
+
+/** Two animation frames, or two turns where the page has none (a hidden tab). */
+async function twoFrames(win: Window | null): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    await new Promise<void>((resolve) => {
+      const fallback = setTimeout(resolve, 50);
+      if (win?.requestAnimationFrame) {
+        win.requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          resolve();
+        });
+      }
+    });
+  }
+}
+
+/**
+ * Runs `run` with the page in its other theme: the dark context added to `<html>` when it lacks it,
+ * removed when it has it. Transitions are stopped meanwhile, so colours are read at their end.
+ * Everything is put back in a `finally`, however `run` ends.
+ */
+export async function inOtherTheme<T>(
+  doc: Document,
+  context: DarkContext,
+  run: () => T
+): Promise<{ theme: "Light" | "Dark"; value: T }> {
+  const html = doc.documentElement;
+  // The attribute's text as it was, put back word for word: a toggled class could move.
+  const attribute = context.kind === "class" ? "class" : context.name;
+  const before = html.getAttribute(attribute);
+  const dark =
+    context.kind === "class"
+      ? html.classList.contains(context.name)
+      : before?.toLowerCase() === context.value;
+  const style = doc.createElement("style");
+  style.setAttribute("data-frottage-pass", "");
+  style.textContent =
+    "*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important}";
+  try {
+    (doc.head ?? html).appendChild(style);
+    if (context.kind === "class") html.classList.toggle(context.name, !dark);
+    else if (dark) html.removeAttribute(context.name);
+    else html.setAttribute(context.name, context.value);
+    await twoFrames(doc.defaultView);
+    return { theme: dark ? "Light" : "Dark", value: run() };
+  } finally {
+    if (before === null) html.removeAttribute(attribute);
+    else html.setAttribute(attribute, before);
+    style.remove();
+  }
+}
