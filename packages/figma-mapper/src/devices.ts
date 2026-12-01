@@ -2240,6 +2240,9 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
   // ---------- The parts every page repeats: named as the page's code names its components, so
   // they are shared sets too, an instance on each page and device.
 
+  // The inputs as they were before site parts were named: the responsive frame is planned from
+  // these, so it keeps plain layers where the device frames hold site components.
+  const baseInputs = [...inputs];
   const siteAt: number[] = [];
   const siteEntries: SiteEntry[] = [];
   for (const f of frames) {
@@ -2320,16 +2323,39 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
   };
   const widths = entries.map(widthOf);
   const framed = entries.map(isDevice);
+  // A size bound once is the same variable when asked again, as the responsive frame's run does.
+  const boundSizes = new Map<string, string | null>();
+  const bindOnce = (name: string, perMode: number[], description: string): string | null => {
+    const id = `${name}\0${JSON.stringify(perMode)}`;
+    if (boundSizes.has(id)) return boundSizes.get(id) ?? null;
+    const key = bindSize(name, perMode, description);
+    boundSizes.set(id, key);
+    return key;
+  };
+  const sizing = { rangeAt, modes: bpModes.length, sizeRoom, bindSize: bindOnce };
   const shared = shareComponents(
     plans,
     inputs,
     entries.map(() => true),
     widths,
     framed,
-    { rangeAt, modes: bpModes.length, sizeRoom, bindSize },
+    sizing,
     framed.map((f) => !f),
     siteNames
   );
+  // Without site parts, for the responsive frames: their instances would differ by breakpoint.
+  const plainShared =
+    siteNames.size > 0 && options.responsive
+      ? shareComponents(
+          plans,
+          baseInputs,
+          entries.map(() => true),
+          widths,
+          framed,
+          sizing,
+          framed.map((f) => !f)
+        )
+      : shared;
 
   // ---------- A responsive frame per page, its Breakpoint variables shared by name and value.
 
@@ -2377,8 +2403,8 @@ function mergeSite(entries: DeviceEntry[], pageOf: number[], options: MergeOptio
     const made = draftResponsive(
       entries,
       ownRanges,
-      (i) => shared.pages.get(i) ?? inputs[i]?.ops ?? plainPage(plans[i]),
-      (i) => inputs[i]?.ops,
+      (i) => plainShared.pages.get(i) ?? baseInputs[i]?.ops ?? plainPage(plans[i]),
+      (i) => baseInputs[i]?.ops,
       shared.switches,
       addShared,
       () => Math.max(0, room() - FRAME_VARIABLES),

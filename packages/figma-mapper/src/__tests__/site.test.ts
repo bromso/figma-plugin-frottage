@@ -192,4 +192,43 @@ describe("findSiteParts", () => {
     const r = findSiteParts([entry(0, "Laptop", [wrapped()]), entry(1, "Laptop", [wrapped()])]);
     expect(r.parts.map((p) => p.name)).toEqual(["Header"]);
   });
+
+  test("a part named only 'Div' or 'List' takes its section's name, else its first words", () => {
+    /** A generic part of 6 layers under `under`, its first box holding `words`. */
+    const generic = (under: string, words: string, page: number): PlanOp[] => {
+      // The holder differs between pages, so the list alone repeats.
+      const holder = frame("P-hold", "P-root", under, { nodeKey: "hold", w: 900 + page });
+      const part = frame("P-gen", "P-hold", "List", { nodeKey: "gen" });
+      const kids = Array.from({ length: 5 }, (_, i) =>
+        frame(`P-gen-${i}`, "P-gen", `Div`, { nodeKey: `gen-${i}`, w: 10 + i })
+      );
+      const text = {
+        op: "text",
+        id: "P-gen-t",
+        parent: "P-gen-0",
+        name: words,
+        text: words,
+        x: 0,
+        y: 0,
+        w: 50,
+        h: 16,
+        runs: [],
+        align: "LEFT",
+        wrap: false,
+        lineCount: 1,
+        nodeKey: "gen-t",
+      } as unknown as PlanOp;
+      return [holder, part, ...kids, text];
+    };
+    const named = findSiteParts([
+      entry(0, "Laptop", [generic("Footer", "Docs", 0)]),
+      entry(1, "Laptop", [generic("Footer", "Docs", 1)]),
+    ]);
+    expect(named.parts.map((p) => p.name)).toContain("Footer › List");
+    const bare = findSiteParts([
+      entry(0, "Laptop", [generic("Div", "Docs", 0)]),
+      entry(1, "Laptop", [generic("Div", "Docs", 1)]),
+    ]);
+    expect(bare.parts.map((p) => p.name)).toContain("List · Docs");
+  });
 });

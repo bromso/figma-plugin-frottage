@@ -207,9 +207,7 @@ export function findSiteParts(entries: SiteEntry[]): {
     );
   for (const { members, first } of ordered) {
     const entry = entries[first.entry] as SiteEntry;
-    const name = free(
-      landmarkOf(first.node, entry.tags) ?? (first.node.op.name.slice(0, 40) || "Section")
-    );
+    const name = free(landmarkOf(first.node, entry.tags) ?? describe(first.node).slice(0, 40));
     const looks = new Set(members.map((g) => signedOf(g.occurrences[0] as Occurrence).sizeless));
     const byDevice = looks.size > 1;
     const pages = new Set(members.flatMap((g) => [...g.pages]));
@@ -246,4 +244,31 @@ function landmarkOf(node: Tree, tags: Map<string, string>): string | undefined {
     stack.push(...at.children);
   }
   return undefined;
+}
+
+/** A layer name that says nothing about what the part is. */
+const GENERIC = /^(div|section|list|item|span|group|frame|container|wrapper)( \d+)?$/i;
+/** Ancestors that are the page itself, not a part of it. */
+const PAGEWIDE = /^(page|main|body|light|dark|root)$/i;
+
+/**
+ * A part's name: its layer's, or where that says nothing ("Div", "Item 2"), the nearest ancestor
+ * that does, before it ("Footer › List"), else the first words it shows ("Div · Log in").
+ */
+function describe(node: Tree): string {
+  const own = node.op.name || "Section";
+  if (!GENERIC.test(own)) return own;
+  for (let at = node.parent; at; at = at.parent) {
+    const name = at.op.name;
+    if (name && !GENERIC.test(name) && !PAGEWIDE.test(name)) return `${name} › ${own}`;
+  }
+  // None does: the first words it shows say what it is.
+  const stack = [...node.children];
+  for (let at = stack.shift(); at; at = stack.shift()) {
+    if (at.op.op === "text" && at.op.text.trim()) {
+      return `${own} · ${at.op.text.trim().replace(/\s+/g, " ").slice(0, 28)}`;
+    }
+    stack.push(...at.children);
+  }
+  return own;
 }
