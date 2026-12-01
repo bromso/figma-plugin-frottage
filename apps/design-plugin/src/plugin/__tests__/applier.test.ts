@@ -555,7 +555,7 @@ test("a bad stroke weight drops the stroke, not the frame", async () => {
   await a.applyBatch([frame("a", null, { strokes })]);
   const r = await a.end();
   expect(r.failedOps).toBe(0);
-  expect(f.node(r.rootId).strokes).toBeUndefined();
+  expect(f.node(r.rootId).strokes).toEqual([]);
 });
 
 const textNodeOf = (f: ReturnType<typeof fakeFigma>) =>

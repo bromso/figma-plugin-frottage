@@ -330,6 +330,8 @@ export function fakeFigma(opts: Options = {}) {
       width: 100,
       height: 100,
       reactions: [],
+      // As in Figma: a new frame or shape has no stroke.
+      strokes: [],
       get annotations() {
         return annotations;
       },

@@ -91,7 +91,15 @@ const valuesOf = (name: string): Values =>
 const sameValues = (a: Values, b: Values) =>
   JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
-/** The hover axis: `State`, unless the code already gave the set a `State` (Radix `data-state`). */
+/** The states a main can have beside Default, in the order the set lists them. */
+const STATES = [
+  ["hover", "Hover"],
+  ["focus", "Focus"],
+  ["disabled", "Disabled"],
+] as const;
+type StateField = (typeof STATES)[number][0];
+
+/** The state axis: `State`, unless the code already gave the set a `State` (Radix `data-state`). */
 const hoverAxis = (keys: Iterable<string>) =>
   [...keys].includes("State") ? "Interaction" : "State";
 
@@ -163,9 +171,18 @@ export function setInstanceProperties(
   return ok;
 }
 
-/** Applies one patch to the layer it names, which throws when that layer cannot take it. */
-function patchLayer(node: SceneNode, patch: PlanHoverPatch, paint: HoverPaint) {
-  const { fills, strokeColor, opacity, effects, textColor, decoration } = patch;
+/**
+ * Applies one patch to the layer it names, which throws when that layer cannot take it. An outline
+ * becomes an outside stroke, or a ring (a spread shadow) on a layer with a stroke of its own; its
+ * offset can't be shown and is counted in `onOffset`.
+ */
+function patchLayer(
+  node: SceneNode,
+  patch: PlanHoverPatch,
+  paint: HoverPaint,
+  onOffset: () => void = () => {}
+) {
+  const { fills, strokeColor, opacity, effects, textColor, decoration, outline } = patch;
   if (fills) {
     if (!("fills" in node)) throw new Error("layer takes no fills");
     node.fills = paint.paints(fills);
@@ -196,6 +213,28 @@ function patchLayer(node: SceneNode, patch: PlanHoverPatch, paint: HoverPaint) {
     }
     if (decoration) node.setRangeTextDecoration(0, end, decoration);
   }
+  if (outline) {
+    const { a, ...color } = outline.color;
+    const stroked = "strokes" in node && node.strokes.length > 0;
+    if (!stroked && "strokes" in node) {
+      const shape = node as GeometryMixin & { strokeWeight: number; strokeAlign: string };
+      shape.strokes = [paint.solid(color, a)];
+      shape.strokeWeight = outline.width;
+      shape.strokeAlign = "OUTSIDE";
+    } else if ("effects" in node) {
+      const ring: DropShadowEffect = {
+        type: "DROP_SHADOW",
+        color: { ...color, a },
+        offset: { x: 0, y: 0 },
+        radius: 0,
+        spread: outline.width,
+        visible: true,
+        blendMode: "NORMAL",
+      };
+      node.effects = [...node.effects, ring];
+    } else throw new Error("layer takes no outline");
+    if (outline.offset !== 0) onOffset();
+  }
 }
 
 /** `page` is the root's: the user can change pages during an import, and the section stays with it. */
@@ -223,6 +262,10 @@ export function createComponentSet(
   let section: SectionNode | null = null;
   let hoverVariants = 0;
   let hoverFailures = 0;
+  /** Outlines drawn without their offset, which Figma has no place for. */
+  let outlineOffsets = 0;
+  /** Instances of plain mains to show a state, once their main's State set is made. */
+  const pendingStates: { key: string; node: InstanceNode; state: string }[] = [];
   let finished = false;
   let layoutFailed = false;
   /** The file's sets, read once, when the first set looks for its own. */
@@ -253,13 +296,15 @@ export function createComponentSet(
     );
   }
 
-  /** A copy of `main` with its hover patches, or null when one fails. Leaves the main as it was. */
+  /** A copy of `main` with a state's patches, or null when one fails. Leaves the main as it was. */
   function hoverCopy(main: ComponentNode, patches: PlanHoverPatch[]): ComponentNode | null {
     let hover: ComponentNode | undefined;
     try {
       hover = main.clone();
       paint.mode(hover);
-      for (const patch of patches) patchLayer(childAt(hover, patch.path), patch, paint);
+      for (const patch of patches) {
+        patchLayer(childAt(hover, patch.path), patch, paint, () => outlineOffsets++);
+      }
       return hover;
     } catch {
       hoverFailures++;
@@ -272,39 +317,54 @@ export function createComponentSet(
     }
   }
 
+  /** A definition's patches per state, those it has, in the set's order. */
+  const statesOf = (def: Definition | undefined): [string, PlanHoverPatch[]][] =>
+    STATES.flatMap(([field, value]) => {
+      const patches = def?.[field as StateField] ?? [];
+      return patches.length > 0 ? [[value, patches] as [string, PlanHoverPatch[]]] : [];
+    });
+
   /**
-   * Turns a main into a State set with Default and Hover, and gives the set. Any failure leaves the
-   * main as it was. `combineAsVariants` lays nothing out, so the caller places the variants.
+   * Turns a main into a State set with Default and a copy per state, and gives the set. Any
+   * failure leaves the main as it was. `combineAsVariants` lays nothing out, so the caller places
+   * the variants.
    */
-  function addHover(
+  function addStates(
     main: ComponentNode,
-    patches: PlanHoverPatch[]
-  ): { set: ComponentSetNode; hover: ComponentNode } | null {
+    def: Definition | undefined
+  ): { set: ComponentSetNode; copies: ComponentNode[] } | null {
     const name = main.name;
-    const hover = hoverCopy(main, patches);
-    if (!hover) return null;
+    const copies: ComponentNode[] = [];
+    for (const [value, patches] of statesOf(def)) {
+      const copy = hoverCopy(main, patches);
+      if (!copy) continue;
+      copy.name = `State=${value}`;
+      copies.push(copy);
+    }
+    if (copies.length === 0) return null;
     try {
       main.name = "State=Default";
-      hover.name = "State=Hover";
-      const set = api.combineAsVariants([main, hover], section as SectionNode);
-      hoverVariants++;
+      const set = api.combineAsVariants([main, ...copies], section as SectionNode);
+      hoverVariants += copies.length;
       try {
         set.name = name;
       } catch {
         // the set keeps a default name
       }
-      return { set, hover };
+      return { set, copies };
     } catch {
-      hoverFailures++;
+      hoverFailures += copies.length;
       try {
         main.name = name;
       } catch {
         // the main keeps its variant name
       }
-      try {
-        hover.remove();
-      } catch {
-        // already gone
+      for (const copy of copies) {
+        try {
+          copy.remove();
+        } catch {
+          // already gone
+        }
       }
       return null;
     }
@@ -469,26 +529,24 @@ export function createComponentSet(
       const def = defs.get(key);
       return node && def && !elsewhere.has(key) ? [{ key, node, def }] : [];
     });
-    const hovers = (key: string) => {
-      const patches = defs.get(key)?.hover ?? [];
-      return patches.length > 0 && !isBroken(key) ? patches : null;
-    };
-    const hovered = group.keys.some((key) => hovers(key));
+    const stated = (key: string) => (isBroken(key) ? [] : statesOf(defs.get(key)));
+    const hovered = group.keys.some((key) => stated(key).length > 0);
     const axis = group.axis;
     const members: Member[] = [];
     for (const { key, node, def } of entries) {
       const own = def.set?.values ?? [];
-      if (def.hover && def.hover.length > 0 && isBroken(key)) hoverFailures++;
+      if (isBroken(key)) hoverFailures += statesOf(def).length;
       const values: Values = hovered ? [...own, [axis, "Default"]] : own;
       if (values.length > 0) node.name = variantName(values);
       members.push({ node, values, def, key });
-      const patches = hovers(key);
-      const copy = patches ? hoverCopy(node, patches) : null;
-      if (!copy) continue;
-      const hover: Values = [...own, [axis, "Hover"]];
-      copy.name = variantName(hover);
-      hoverVariants++;
-      members.push({ node: copy, values: hover, def });
+      for (const [value, patches] of stated(key)) {
+        const copy = hoverCopy(node, patches);
+        if (!copy) continue;
+        const state: Values = [...own, [axis, value]];
+        copy.name = variantName(state);
+        hoverVariants++;
+        members.push({ node: copy, values: state, def });
+      }
     }
     return members;
   }
@@ -647,25 +705,36 @@ export function createComponentSet(
     for (const key of order) {
       if (groupOf.has(key)) continue;
       const node = mains.get(key) as ComponentNode;
-      const patches = defs.get(key)?.hover ?? [];
-      if (patches.length === 0) continue;
+      const states = statesOf(defs.get(key));
+      if (states.length === 0) continue;
       if (isBroken(key)) {
-        hoverFailures++;
+        hoverFailures += states.length;
         continue;
       }
-      const made = addHover(node, patches);
+      const made = addStates(node, defs.get(key));
       if (!made) continue;
       hoverSets.set(key, made.set);
       // One component that cannot be sized does not stop the rest.
       try {
-        const { set, hover } = made;
-        node.x = 0;
-        node.y = 0;
-        hover.x = node.width + VARIANT_GAP;
-        hover.y = 0;
-        set.resize(hover.x + hover.width, Math.max(node.height, hover.height));
+        const { set, copies } = made;
+        let x = 0;
+        for (const variant of [node, ...copies]) {
+          variant.x = x;
+          variant.y = 0;
+          x += variant.width + VARIANT_GAP;
+        }
+        set.resize(x - VARIANT_GAP, Math.max(...[node, ...copies].map((v) => v.height)));
       } catch {
         layoutFailed = true;
+      }
+    }
+    // Instances of those mains that show a state, now that their set has it.
+    for (const { key, node, state } of pendingStates.splice(0)) {
+      if (!hoverSets.has(key)) continue;
+      try {
+        node.setProperties({ State: state });
+      } catch {
+        // it shows Default
       }
     }
   }
@@ -739,18 +808,35 @@ export function createComponentSet(
      * Sets an instance of `key`'s properties and variant values. A refused one is left off and
      * said once for its set.
      */
-    setProperties(key: string, node: InstanceNode, values: PlanPropertyValues) {
+    setProperties(key: string, node: InstanceNode, values: PlanPropertyValues, state?: string) {
       const group = groupOf.get(key);
-      const variant = defs.get(key)?.set?.values ?? [];
+      const def = defs.get(key);
+      // A state its set has a variant for: Disabled, where the page showed this one disabled.
+      const shows = state !== undefined && statesOf(def).some(([value]) => value === state);
+      if (!group) {
+        if (shows) pendingStates.push({ key, node, state: state as string });
+        if (Object.keys(values).length === 0) return;
+      }
+      const own = def?.set?.values ?? [];
+      const variant: Values = shows && group ? [...own, [group.axis, state as string]] : own;
       const ok = setInstanceProperties(node, values, variant, lookup);
       if (!ok && group) group.propertyFailed = true;
     },
 
     hoverCounts: () => ({ hoverVariants, hoverFailures }),
+    /** Outlines drawn without their offset. */
+    outlineOffsets: () => outlineOffsets,
 
     /** The report's lines: sets Figma wouldn't combine, and properties it wouldn't take. */
     notes(): string[] {
       const lines: string[] = [];
+      if (outlineOffsets > 0) {
+        lines.push(
+          outlineOffsets === 1
+            ? "1 focus outline is drawn without its offset, which Figma can't show."
+            : `${outlineOffsets} focus outlines are drawn without their offset, which Figma can't show.`
+        );
+      }
       for (const group of groups.values()) {
         if (group.separate && group.variants) {
           lines.push(
