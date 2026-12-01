@@ -3,6 +3,7 @@ import { ATTRIBUTE } from "@repo/component-probe/attribute";
 import { Window } from "happy-dom";
 import { injectCapture } from "../inject";
 import type { PageMessage } from "../messages";
+import { NO_DARK_CONTEXT } from "../messages";
 import { capturePage, type PageDeps, type RunWindow } from "../page-capture";
 
 const BUTTON = '{"source":"react","name":"Button","props":{}}';
@@ -30,6 +31,11 @@ function deps(overrides: Partial<PageDeps> = {}) {
     normalise: (async (b: Blob) => b) as never,
     shadowRoot: () => null,
     toolVersion: "test",
+    darkContext: (() => null) as never,
+    inOtherTheme: (async (_d: Document, _c: unknown, walk: () => unknown) => ({
+      theme: "Dark",
+      value: walk(),
+    })) as never,
   };
   return { sent, deps: { ...base, ...overrides } };
 }
@@ -45,6 +51,45 @@ describe("capturePage", () => {
     await capturePage(win, taggedPage(), d);
     expect(made.site).toEqual(site);
     expect((win as RunWindow & { __frottageSite?: unknown }).__frottageSite).toBeUndefined();
+  });
+  test("a pair capture walks the page in its other theme and says which", async () => {
+    const made: Record<string, unknown> = { root: {} };
+    let switched = "";
+    const { deps: d } = deps({
+      captureDocument: (() => made) as never,
+      darkContext: (() => ({ kind: "class", name: "dark" })) as never,
+      inOtherTheme: (async (_doc: Document, context: { name: string }, walk: () => unknown) => {
+        switched = context.name;
+        return { theme: "Dark", value: walk() };
+      }) as never,
+    });
+    const win = run();
+    win.__frottagePair = true;
+    await capturePage(win, taggedPage(), d);
+    expect(switched).toBe("dark");
+    expect(made.pairOf).toEqual({ theme: "Dark" });
+    expect(win.__frottagePair).toBeUndefined();
+  });
+  test("a pair capture of a page with no dark context fails with that reason", async () => {
+    const { sent, deps: d } = deps();
+    const win = run();
+    win.__frottagePair = true;
+    await capturePage(win, taggedPage(), d);
+    expect(sent).toContainEqual({ type: "error", message: NO_DARK_CONTEXT });
+  });
+  test("a capture that is no pair walks the page as it is", async () => {
+    const made: Record<string, unknown> = { root: {} };
+    let switched = false;
+    const { deps: d } = deps({
+      captureDocument: (() => made) as never,
+      inOtherTheme: (async () => {
+        switched = true;
+        return { theme: "Dark", value: made };
+      }) as never,
+    });
+    await capturePage(run(), taggedPage(), d);
+    expect(switched).toBe(false);
+    expect("pairOf" in made).toBe(false);
   });
   test("a capture outside a run over pages has no site", async () => {
     const made: Record<string, unknown> = { root: {} };

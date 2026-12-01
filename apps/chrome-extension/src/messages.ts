@@ -6,6 +6,9 @@ import type { SitePage } from "./pages";
 import type { RunWidth } from "./plan-widths";
 import type { HeldTab, ReleaseOutcome } from "./tab-hold";
 
+/** The page has no dark context to switch: the run stops asking for pairs. */
+export const NO_DARK_CONTEXT = "This page has no dark mode the capture can switch.";
+
 /** Prefix of the port the page script opens to the service worker. */
 export const CAPTURE_PORT = "frottage-capture:";
 /** Prefix of the port the service worker opens to the offscreen document to pass chunks on. */
@@ -66,6 +69,8 @@ export type SwMessage =
       language?: PageLanguage;
       /** The run's pages and which one this capture is, in a run over several pages. */
       site?: SiteRecord;
+      /** Capture the page in its other theme, the pair of the capture just taken. */
+      pair?: true;
     }
   | ({ target: "sw"; type: "viewport-start" } & ViewportRequest)
   /** Reads the page's breakpoints for the popup. */

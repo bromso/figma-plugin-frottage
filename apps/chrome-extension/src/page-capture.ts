@@ -6,11 +6,13 @@ import type {
   browserNormalise,
   captureDocument,
   collectAssets,
+  darkContext,
+  inOtherTheme,
 } from "@repo/capture-dom";
 import { clearComponents } from "@repo/component-probe/attribute";
 import { assetChunks, splitIntoChunks } from "./chunks";
 import { type ClientPort, fetchViaWorker, imagePortName, makeFetchBytes } from "./image-fetch";
-import { CAPTURE_PORT, type PageMessage } from "./messages";
+import { CAPTURE_PORT, NO_DARK_CONTEXT, type PageMessage } from "./messages";
 import { cleanLanguage, cleanSite, cleanThemes, pageVersion } from "./page";
 
 /** The offscreen timeout is 60 s; stay well inside it. */
@@ -26,12 +28,15 @@ export type RunWindow = Window & {
   __frottageThemes?: unknown;
   __frottageLanguage?: unknown;
   __frottageSite?: unknown;
+  __frottagePair?: boolean;
 };
 
 export type PageDeps = {
   connect: (name: string) => ClientPort;
   captureDocument: typeof captureDocument;
   collectAssets: typeof collectAssets;
+  darkContext: typeof darkContext;
+  inOtherTheme: typeof inOtherTheme;
   pageFetch: typeof browserFetchBytes;
   normalise: typeof browserNormalise;
   shadowRoot: (el: Element) => ShadowRoot | null;
@@ -66,6 +71,8 @@ async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void>
   win.__frottageLanguage = undefined;
   const site = cleanSite(win.__frottageSite);
   win.__frottageSite = undefined;
+  const pair = win.__frottagePair === true;
+  win.__frottagePair = undefined;
   win.__frottageVersionLabel = undefined;
   win.__frottageDevice = undefined;
   win.__frottageBreakpoint = undefined;
@@ -84,12 +91,25 @@ async function run(win: RunWindow, doc: Document, deps: PageDeps): Promise<void>
   const heartbeat = setInterval(beat, HEARTBEAT_MS);
 
   try {
-    const capture = deps.captureDocument(doc, {
-      now: () => new Date().toISOString(),
-      toolVersion: deps.toolVersion,
-      collapseWrappers,
-      getShadowRoot: deps.shadowRoot,
-    });
+    const walk = () =>
+      deps.captureDocument(doc, {
+        now: () => new Date().toISOString(),
+        toolVersion: deps.toolVersion,
+        collapseWrappers,
+        getShadowRoot: deps.shadowRoot,
+      });
+    let capture: ReturnType<typeof walk>;
+    if (pair) {
+      // The pair of the capture just taken: the page in its other theme for the walk, then put
+      // back before the images are fetched.
+      const context = deps.darkContext(doc);
+      if (!context) throw new Error(NO_DARK_CONTEXT);
+      const other = await deps.inOtherTheme(doc, context, walk);
+      capture = other.value;
+      capture.pairOf = { theme: other.theme };
+    } else {
+      capture = walk();
+    }
     // The walk has read them; the image fetches that follow can take a while.
     clearComponents(doc);
     if (version) capture.version = version;

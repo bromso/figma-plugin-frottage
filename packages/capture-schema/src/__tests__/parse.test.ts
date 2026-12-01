@@ -118,6 +118,13 @@ test("accepts hover, focus and disabled states with an outline, and older hovers
   expect(parseCapture(badShadow).ok).toBe(false);
 });
 
+test("accepts a capture marked as the other theme of its twin, and no other theme", () => {
+  const ok = { ...minimalCapture(), pairOf: { theme: "Dark" } };
+  const result = parseCapture(ok);
+  expect(result.ok && result.capture.pairOf).toEqual({ theme: "Dark" });
+  expect(parseCapture({ ...minimalCapture(), pairOf: { theme: "Sepia" } }).ok).toBe(false);
+});
+
 test("keeps token refs on an element and a text node", () => {
   const refs = {
     background: "--color-card",

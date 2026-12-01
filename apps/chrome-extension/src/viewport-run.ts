@@ -1,6 +1,7 @@
 import type { PageLanguage } from "@repo/capture-schema";
 import { NO_ROOM, type RunStatus } from "./capture-run";
 import type { Reply } from "./messages";
+import { NO_DARK_CONTEXT } from "./messages";
 import { friendlyError, joinList, type SiteRecord } from "./page";
 import { MAX_PAGES, pageKeyOf } from "./pages";
 import type { RunWidth } from "./plan-widths";
@@ -153,7 +154,13 @@ export type ViewportDeps = {
    * One capture, kept in the run's set, for its device or breakpoint and, in a run with languages,
    * the language it records. The page has the last word on its width.
    */
-  capture: (item: RunWidth, language?: PageLanguage, site?: SiteRecord) => Promise<CaptureResult>;
+  capture: (
+    item: RunWidth,
+    language?: PageLanguage,
+    site?: SiteRecord,
+    /** The pair of the capture just taken: the page in its other theme. */
+    pair?: boolean
+  ) => Promise<CaptureResult>;
   /** How many captures the run's set holds, to roll a page back to. */
   mark: () => number;
   /** Drops the captures the set took after `mark` said `to`. */
@@ -692,8 +699,33 @@ export class ViewportRun {
       done.nodes = Math.max(done.nodes, result.nodes);
       done.nodeLimit ||= result.nodeLimit;
       done.blockedImages = Math.max(done.blockedImages, result.blockedImages);
+      await this.darkPair(item, language, record, done);
     }
     return { complete: true };
+  }
+
+  /**
+   * With Light and Dark both ticked, the capture just taken gets its pair: the page in its other
+   * theme, at the same width. A pair that fails costs itself only; a page with no dark context to
+   * switch is asked once.
+   */
+  private async darkPair(
+    item: RunWidth,
+    language: PageLanguage | undefined,
+    record: SiteRecord | undefined,
+    done: Final
+  ): Promise<void> {
+    const themes = done.request.themes;
+    if (!themes?.light || !themes.dark || done.darkPass?.none) return;
+    done.darkPass ??= { paired: 0, failed: 0 };
+    const pass = done.darkPass;
+    const result = await this.deps
+      .capture(item, language, record, true)
+      .catch((error): CaptureResult => ({ ok: false, message: messageOf(error) }));
+    if (result.ok) pass.paired++;
+    // The page's error reaches the run inside the capture's own wording.
+    else if (result.message.includes(NO_DARK_CONTEXT)) pass.none = true;
+    else pass.failed++;
   }
 
   /**
