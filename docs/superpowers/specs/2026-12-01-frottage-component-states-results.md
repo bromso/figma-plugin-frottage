@@ -53,3 +53,19 @@ An independent review found 7 bugs. All are fixed, with tests:
 - A resting rule that overrides a state rule by coming later at equal specificity is not seen. For example, a site-wide `:focus-visible { outline }` placed before `.outline-none` reads as an outline Chrome wouldn't draw. Mainline has no such rule.
 - Focus and Disabled sit on the first element in a component that takes focus. A component with several focusable parts gets states on the first only.
 - States drawn by script, and `:focus-within`, are not read.
+
+## Stage 2: states as variants (Mainline debug merge, Laptop)
+
+The stage 1 capture, mapped with the default options:
+
+| Component | States |
+|---|---|
+| Button, each of its 3 variants (Variant × Size) | Hover, Focus, Disabled |
+| Switch | Disabled |
+| CollapsibleTrigger, Collapsible, Accordion, NavigationMenuItem, Card, CardContent | Hover |
+
+- **Report line:** `States: 7 components with Hover, 1 with Focus, 2 with Disabled.`
+- **Disabled folded into State:** Button had four variants with the option off (Variant × Size × Disabled) and has three with it on. The two disabled carousel arrows are instances set to `State=Disabled`.
+- **One button more stays plain (5 against 4):** the theme toggle. With the option off it had a variant to itself (`Disabled=false`). Now it shares the outline icon combination with the carousel arrows, and its icon sits differently from theirs, which is the existing "different icon place" limit.
+- **Hover reaches into nested components, as hovering does on the page:** a card holding a button gets a Hover variant showing that button hovered. Focus and Disabled stop at nested components, which carry their own.
+- **Not checked yet:** a real import, and the option's import time. The owner checks both in real Figma.
