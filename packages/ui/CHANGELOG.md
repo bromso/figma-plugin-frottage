@@ -1,5 +1,18 @@
 # @repo/ui
 
+## 2.14.0
+
+### Minor Changes
+
+- [#77](https://github.com/bromso/figma-plugin-frottage/pull/77) [`0328336`](https://github.com/bromso/figma-plugin-frottage/commit/0328336197279d421d37ef72323b98b99d8a07af) Thanks [@bromso](https://github.com/bromso)! - Frottage is now Tracer: the plugin, the extension and the docs carry the new name, and captures are saved as `.tracer` files. Older `.frottage` files still open, and files imported before keep working with re-imports.
+
+### Patch Changes
+
+- Updated dependencies [[`0328336`](https://github.com/bromso/figma-plugin-frottage/commit/0328336197279d421d37ef72323b98b99d8a07af)]:
+  - @repo/capture-schema@0.19.0
+  - @repo/figma-mapper@0.19.0
+  - @repo/common@2.14.0
+
 ## 2.13.1
 
 ### Patch Changes
