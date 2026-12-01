@@ -1,5 +1,20 @@
 # @repo/figma-mapper
 
+## 0.15.0
+
+### Minor Changes
+
+- [#56](https://github.com/bromso/figma-plugin-frottage/pull/56) [`65fea18`](https://github.com/bromso/figma-plugin-frottage/commit/65fea1833f0d2deeaa25b8069ec73c4954141b4c) Thanks [@bromso](https://github.com/bromso)! - Write each device frame's accessibility notes as Figma annotations in seven plugin-made categories, behind an "Accessibility annotations" option that is on by default, and report annotations per frame kind, issues per page and texts that pass contrast.
+
+- [#58](https://github.com/bromso/figma-plugin-frottage/pull/58) [`9f89623`](https://github.com/bromso/figma-plugin-frottage/commit/9f89623448ea248173dc5dfb4415551f57ce7b8a) Thanks [@bromso](https://github.com/bromso)! - Capture what hover, focus and disabled change for every recognised component, focus rings and colours written through CSS variables included, as `states` on each element; the mapper reads hover from it and from older files' `hover`.
+
+- [#59](https://github.com/bromso/figma-plugin-frottage/pull/59) [`da51d08`](https://github.com/bromso/figma-plugin-frottage/commit/da51d085b92228615a0d7471ba547471edc6d769) Thanks [@bromso](https://github.com/bromso)! - Components get a State property with Default, Hover, Focus and Disabled from the page's state rules; a disabled occurrence becomes an instance set to State=Disabled; the option is now "Component states", on by default; the report counts components per state.
+
+### Patch Changes
+
+- Updated dependencies [[`9f89623`](https://github.com/bromso/figma-plugin-frottage/commit/9f89623448ea248173dc5dfb4415551f57ce7b8a)]:
+  - @repo/capture-schema@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes
