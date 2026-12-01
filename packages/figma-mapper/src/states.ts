@@ -108,8 +108,9 @@ export function foldDisabled(
  */
 export function settleDisabled(ops: PlanOp[]): PlanOp[] {
   return ops.map((op) => {
-    if (op.disabledFrom === undefined && op.disabledState === undefined) return op;
-    const { disabledFrom, disabledState: _instanceOnly, ...rest } = op;
+    if (op.disabledFrom === undefined && op.disabledState === undefined && !op.darkLook) return op;
+    // The dark look only told occurrences apart; it goes with the fold's marks.
+    const { disabledFrom, disabledState: _instanceOnly, darkLook: _compared, ...rest } = op;
     return (disabledFrom !== undefined ? { ...rest, opacity: disabledFrom } : rest) as PlanOp;
   });
 }

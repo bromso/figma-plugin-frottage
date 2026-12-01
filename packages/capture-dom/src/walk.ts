@@ -234,6 +234,16 @@ function labelText(node: Node): string {
   return Array.from(node.childNodes, labelText).join("");
 }
 
+/** The computed `scale` is 0 on some axis: the element paints nothing. */
+function scaledAway(s: CSSStyleDeclaration): boolean {
+  const scale = (s as CSSStyleDeclaration & { scale?: string }).scale;
+  if (!scale || scale === "none") return false;
+  return scale
+    .trim()
+    .split(/\s+/)
+    .some((part) => Number.parseFloat(part) === 0);
+}
+
 export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   const win = doc.defaultView as Window & typeof globalThis;
   const root = doc.documentElement;
@@ -1340,6 +1350,9 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     const box = boxOf(el, s);
     const clipped = el !== doc.body && (s.overflowX !== "visible" || s.overflowY !== "visible");
     if (!isRoot && boxArea(box) <= 0 && clipped) return [];
+    // Scaled to nothing on an axis, as Tailwind 4's `scale-0` does with `scale`: it and all it
+    // holds paint nothing, as a closed dropdown or a theme toggle's other icon.
+    if (!isRoot && scaledAway(s)) return [];
 
     const n = nextId();
     if (n === null) return [];

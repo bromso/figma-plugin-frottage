@@ -19,6 +19,7 @@ import {
   missingFonts,
   type PlanLayers,
   type PlanOp,
+  type PlanOptions,
   type PlanTokens,
   type PlanVersionTokens,
   type ResponsiveCheck,
@@ -1295,6 +1296,17 @@ async function importSet(
   }
 }
 
+/** Whether `pair` is the other theme of `capture`: the same page, version, language and site page. */
+export function isTwin(capture: Capture, pair: Capture): boolean {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return (
+    pair.source.url === capture.source.url &&
+    same(pair.version, capture.version) &&
+    same(pair.language?.code, capture.language?.code) &&
+    same(pair.site?.index, capture.site?.index)
+  );
+}
+
 /** Whether a set imports as devices: two or more captures, none of them a theme or a language. */
 export function isDeviceSet(set: VersionSet): boolean {
   return (
@@ -1441,17 +1453,39 @@ export async function runImports(
     const sources = new Map<Capture["source"], { file: File; index: number }>();
     const assetKeys = new Map<Capture["source"], Set<string>>();
     const light: LoadedFile[] = [];
+    /**
+     * Each capture's Dark pair, by the capture: the dark pass puts a pair right after its twin in
+     * the same file, so two captures of one page never take each other's.
+     */
+    const darkOf = new Map<Capture["source"], Capture>();
     for (const [i, file] of files.entries()) {
       onState(working(i + 1, file.name));
       try {
         const loaded = await loadFile(file, files.length === 1);
+        let twin: LoadedFile | undefined;
         for (const [index, one] of loaded.entries()) {
-          // A capture of the page in its other theme pairs with its twin; the import doesn't use
-          // it yet, so it is no version of its own.
-          if (one.capture.pairOf) continue;
+          // A capture of the page in its other theme pairs with its twin: no version of its own.
+          if (one.capture.pairOf) {
+            if (twin && isTwin(twin.capture, one.capture)) {
+              // By source: grouping copies a capture, but its source object stays the same.
+              if (one.capture.pairOf.theme === "Dark") darkOf.set(twin.capture.source, one.capture);
+              else {
+                // The page was captured dark: its Light pair is the capture the import builds
+                // from, everywhere, and the dark one is laid on. The file reads it as before.
+                const lightOne = { ...one.capture, themeChoice: twin.capture.themeChoice };
+                sources.set(lightOne.source, sources.get(twin.capture.source) as never);
+                assetKeys.set(lightOne.source, assetKeys.get(twin.capture.source) as never);
+                darkOf.set(lightOne.source, twin.capture);
+                twin.capture = lightOne;
+              }
+            }
+            twin = undefined;
+            continue;
+          }
           sources.set(one.capture.source, { file, index });
           assetKeys.set(one.capture.source, new Set(one.assets.keys()));
           light.push(one);
+          twin = one;
         }
         // Only a drop of one capture keeps its images; they are read again for any other. A dark
         // pair is no capture of its own here, so a size and its pair keep theirs.
@@ -1488,6 +1522,22 @@ export async function runImports(
       return onState({ step: "error", message: site ? TOO_MANY_PAGES : TOO_MANY_CAPTURES });
     }
     const ordered = sets.flatMap((s) => s.versions);
+    /**
+     * A capture's plan, with its Dark pair laid on when both themes are chosen. A page captured
+     * dark was swapped for its Light pair when read. Only the layered path pairs.
+     */
+    const planOf = (
+      capture: Capture,
+      opts: PlanOptions,
+      fonts?: Parameters<typeof mapCaptureParts>[3]
+    ) => {
+      // Both themes chosen: in the review when it showed them, else when capturing.
+      const themes = opts.themes ?? capture.themeChoice;
+      const dark =
+        opts.layers && themes?.light && themes.dark ? darkOf.get(capture.source) : undefined;
+      if (!dark) return mapCaptureParts(capture, available, opts, fonts);
+      return mapCaptureParts(capture, available, { ...opts, darkPair: dark }, fonts);
+    };
     // Grouping may relabel (copy) a file, but its capture's source object stays the same.
     const sourceOf = (v: LoadedFile) =>
       sources.get(v.capture.source) as { file: File; index: number };
@@ -1517,7 +1567,7 @@ export async function runImports(
     const previewParts = new Map<LoadedFile, ReturnType<typeof mapCaptureParts>>();
     for (const v of ordered) {
       const layers = ordered.length === 1 || layered.has(v);
-      const made = mapCaptureParts(v.capture, available, layers ? alone(options) : options);
+      const made = planOf(v.capture, layers ? alone(options) : options);
       const { plan } = made;
       if (ordered.length === 1) firstPlan = made;
       if (session && reviewed?.versions.includes(v)) previewParts.set(v, made);
@@ -1529,7 +1579,7 @@ export async function runImports(
             reviewed,
             previewParts,
             await readModeLimit(port),
-            (v, themes) => mapCaptureParts(v.capture, available, { ...alone(options), themes }),
+            (v, themes) => planOf(v.capture, { ...alone(options), themes }),
             reviewed === firstDevices,
             site ?? undefined
           )
@@ -1657,9 +1707,7 @@ export async function runImports(
         // A site's layers keep their links, for the prototype's interactions between its pages.
         const linked = { ...alone(options), links: true };
         const planOptions = chosen ? { ...linked, themes: chosen } : linked;
-        const made = versionsOf.map((v) =>
-          mapCaptureParts(v.capture, available, planOptions, overrides)
-        );
+        const made = versionsOf.map((v) => planOf(v.capture, planOptions, overrides));
         const whole: VersionSet = { url: pages[0]?.kept.url ?? "", versions: versionsOf };
         onState(working(1, versionsOf[0]?.name ?? ""));
         const ctx: SetContext = {
@@ -1712,9 +1760,7 @@ export async function runImports(
       const base =
         set.versions.length > 1 && !devices ? { ...options, tokenFloor: 1 } : alone(options);
       const planOptions = chosen ? { ...base, themes: chosen } : base;
-      const made = set.versions.map(
-        (v) => firstPlan ?? mapCaptureParts(v.capture, available, planOptions, overrides)
-      );
+      const made = set.versions.map((v) => firstPlan ?? planOf(v.capture, planOptions, overrides));
       const plans = made.map((m) => m.plan);
       const components = made.map((m) => m.components);
       // Only a device merge binds texts by their captured ids.

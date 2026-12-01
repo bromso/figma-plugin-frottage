@@ -1804,6 +1804,7 @@ export function createApplier(api: PluginAPI) {
       const node = await build(op);
       bindSize(node, op);
       bindVisible(node, op);
+      bindOpacity(node, op);
       noteLinks(node, op);
       nodes.set(op.id, node);
       tracker.track(op, node, fillFit);
@@ -1921,6 +1922,19 @@ export function createApplier(api: PluginAPI) {
       node.setBoundVariable("visible", variable);
     } catch {
       visibleFailures++;
+    }
+  }
+
+  /** Binds a layer's opacity to the token that holds its Light and Dark values. */
+  function bindOpacity(node: SceneNode, op: PlanOp) {
+    if (!op.opacityKey) return;
+    const variable = bindable()?.spacing(op.opacityKey);
+    try {
+      if (!variable) throw new Error("no variable");
+      node.setBoundVariable("opacity", variable);
+    } catch {
+      // The layer keeps its Light opacity; counted with the styles and variables that failed.
+      tokens?.failed();
     }
   }
 

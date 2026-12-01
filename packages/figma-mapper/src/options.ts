@@ -39,6 +39,11 @@ export type PlanOptions = ImportOptions & {
   links?: boolean;
   /** Each layer carries its accessibility notes (`a11y`), for the plugin's annotations. */
   a11y?: boolean;
+  /**
+   * The page in its other theme, from the capture's dark pass: on the layered path, each colour,
+   * opacity and visibility that differs there becomes a Color Mode value. This capture is Light.
+   */
+  darkPair?: import("@repo/capture-schema").Capture;
 };
 
 /**
