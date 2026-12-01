@@ -1350,6 +1350,9 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     const box = boxOf(el, s);
     const clipped = el !== doc.body && (s.overflowX !== "visible" || s.overflowY !== "visible");
     if (!isRoot && boxArea(box) <= 0 && clipped) return [];
+    // Scaled to nothing on an axis, as Tailwind 4's `scale-0` does with `scale`: it and all it
+    // holds paint nothing, as a closed dropdown or a theme toggle's other icon.
+    if (!isRoot && scaledAway(s)) return [];
 
     const n = nextId();
     if (n === null) return [];
@@ -1360,8 +1363,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       box,
       paintOrder: n,
       ...readZIndex(s, el.parentElement ? cs(el.parentElement).display : ""),
-      // Scaled to nothing on an axis, as Tailwind 4's `scale-0` does with `scale`, shows nothing.
-      visible: s.visibility !== "hidden" && !scaledAway(s),
+      visible: s.visibility !== "hidden",
       opacity: Math.min(1, Math.max(0, Number.parseFloat(s.opacity))) || 0,
       blendMode: s.mixBlendMode,
       ...(readTransform(s.transform) ? { transform: readTransform(s.transform) } : {}),

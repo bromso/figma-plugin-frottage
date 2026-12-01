@@ -673,7 +673,12 @@ export function definition(
   // A definition's layers are no occurrence: whether one was disabled goes on its instance, and
   // the main keeps the enabled look.
   const flat = flatten(first, (id) => `${key}/${id}`, sources).map((op) => {
-    const { disabledState: _instanceOnly, disabledFrom: _enabled, ...rest } = op;
+    const {
+      disabledState: _instanceOnly,
+      disabledFrom: _enabled,
+      darkLook: _compared,
+      ...rest
+    } = op;
     return rest as PlanOp;
   });
   const holder = component.slot && nodeAt(first, component.slot);

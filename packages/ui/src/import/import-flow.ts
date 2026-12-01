@@ -1296,19 +1296,14 @@ async function importSet(
   }
 }
 
-/**
- * A capture's pair in the other theme: same page, version, device, breakpoint, language and site
- * page. Only with both themes chosen.
- */
-export function pairFor(capture: Capture, pairs: Capture[]): Capture | undefined {
-  if (!capture.themeChoice?.light || !capture.themeChoice.dark) return undefined;
+/** Whether `pair` is the other theme of `capture`: the same page, version, language and site page. */
+export function isTwin(capture: Capture, pair: Capture): boolean {
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  return pairs.find(
-    (p) =>
-      p.source.url === capture.source.url &&
-      same(p.version, capture.version) &&
-      same(p.language?.code, capture.language?.code) &&
-      same(p.site?.index, capture.site?.index)
+  return (
+    pair.source.url === capture.source.url &&
+    same(pair.version, capture.version) &&
+    same(pair.language?.code, capture.language?.code) &&
+    same(pair.site?.index, capture.site?.index)
   );
 }
 
@@ -1458,21 +1453,39 @@ export async function runImports(
     const sources = new Map<Capture["source"], { file: File; index: number }>();
     const assetKeys = new Map<Capture["source"], Set<string>>();
     const light: LoadedFile[] = [];
-    /** Captures of the page in its other theme, which pair with their twins when planned. */
-    const pairs: Capture[] = [];
+    /**
+     * Each capture's Dark pair, by the capture: the dark pass puts a pair right after its twin in
+     * the same file, so two captures of one page never take each other's.
+     */
+    const darkOf = new Map<Capture["source"], Capture>();
     for (const [i, file] of files.entries()) {
       onState(working(i + 1, file.name));
       try {
         const loaded = await loadFile(file, files.length === 1);
+        let twin: LoadedFile | undefined;
         for (const [index, one] of loaded.entries()) {
           // A capture of the page in its other theme pairs with its twin: no version of its own.
           if (one.capture.pairOf) {
-            pairs.push(one.capture);
+            if (twin && isTwin(twin.capture, one.capture)) {
+              // By source: grouping copies a capture, but its source object stays the same.
+              if (one.capture.pairOf.theme === "Dark") darkOf.set(twin.capture.source, one.capture);
+              else {
+                // The page was captured dark: its Light pair is the capture the import builds
+                // from, everywhere, and the dark one is laid on. The file reads it as before.
+                const lightOne = { ...one.capture, themeChoice: twin.capture.themeChoice };
+                sources.set(lightOne.source, sources.get(twin.capture.source) as never);
+                assetKeys.set(lightOne.source, assetKeys.get(twin.capture.source) as never);
+                darkOf.set(lightOne.source, twin.capture);
+                twin.capture = lightOne;
+              }
+            }
+            twin = undefined;
             continue;
           }
           sources.set(one.capture.source, { file, index });
           assetKeys.set(one.capture.source, new Set(one.assets.keys()));
           light.push(one);
+          twin = one;
         }
         // Only a drop of one capture keeps its images; they are read again for any other. A dark
         // pair is no capture of its own here, so a size and its pair keep theirs.
@@ -1510,21 +1523,20 @@ export async function runImports(
     }
     const ordered = sets.flatMap((s) => s.versions);
     /**
-     * A capture's plan, with its pair in the other theme when the page was captured in both: the
-     * Light one is the base and the Dark one is laid on, so a page captured dark is built from its
-     * Light pair. Only the layered path pairs.
+     * A capture's plan, with its Dark pair laid on when both themes are chosen. A page captured
+     * dark was swapped for its Light pair when read. Only the layered path pairs.
      */
     const planOf = (
       capture: Capture,
       opts: PlanOptions,
       fonts?: Parameters<typeof mapCaptureParts>[3]
     ) => {
-      const pair = opts.layers ? pairFor(capture, pairs) : undefined;
-      if (!pair) return mapCaptureParts(capture, available, opts, fonts);
-      const lightFirst = pair.pairOf?.theme === "Dark";
-      const [base, dark] = lightFirst ? [capture, pair] : [pair, capture];
-      const based = lightFirst ? base : { ...base, themeChoice: capture.themeChoice };
-      return mapCaptureParts(based, available, { ...opts, darkPair: dark }, fonts);
+      // Both themes chosen: in the review when it showed them, else when capturing.
+      const themes = opts.themes ?? capture.themeChoice;
+      const dark =
+        opts.layers && themes?.light && themes.dark ? darkOf.get(capture.source) : undefined;
+      if (!dark) return mapCaptureParts(capture, available, opts, fonts);
+      return mapCaptureParts(capture, available, { ...opts, darkPair: dark }, fonts);
     };
     // Grouping may relabel (copy) a file, but its capture's source object stays the same.
     const sourceOf = (v: LoadedFile) =>

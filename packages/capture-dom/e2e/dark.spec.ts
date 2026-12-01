@@ -100,7 +100,9 @@ test("a light page's pair is its dark mode: element-level variables, utilities a
   // The button's dark background, read at once: transitions are stopped for the pass.
   expect(byClass(dark, "btn")?.style.backgroundColor.r).toBeCloseTo(0x26 / 255, 2);
   // The moon is scaled to nothing in Light, as Tailwind 4's scale-0 does.
-  expect(byClass(twin, "moon")?.visible ?? false).toBe(false);
+  // Scaled to nothing in Light, with what it holds.
+  expect(byClass(twin, "moon")).toBeUndefined();
+  expect(JSON.stringify(twin)).not.toContain('"*"');
   expect(byClass(dark, "moon")?.visible).toBe(true);
   // The sun shows only in Light.
   expect(byClass(twin, "sun")?.visible).toBe(true);

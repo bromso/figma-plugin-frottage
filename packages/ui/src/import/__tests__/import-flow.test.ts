@@ -12,9 +12,9 @@ import {
   failureHeading,
   failuresHeading,
   type ImportState,
+  isTwin,
   mergeMissing,
   messageForError,
-  pairFor,
   type ReviewDecision,
   type ReviewSession,
   runImports,
@@ -1598,17 +1598,57 @@ describe("a device set", () => {
     }
   });
 
-  test("a pair is found by page, version, language and site page, with both themes chosen", () => {
+  /** One capture and its pair, keyed, with their roots painted: `first` is what was captured first. */
+  const pairFile = (first: "Light" | "Dark") => {
+    const make = (bg: number) => {
+      const c = captureWithTexts(1);
+      const stamp = (node: CaptureNode) => {
+        (node as CaptureNode & { key?: string }).key = node.id;
+        if (node.kind === "element") for (const child of node.children) stamp(child);
+      };
+      stamp(c.root);
+      c.themeChoice = { light: true, dark: true };
+      (c.root as Extract<CaptureNode, { kind: "element" }>).style.backgroundColor = {
+        r: bg,
+        g: bg,
+        b: bg,
+        a: 1,
+      };
+      return c;
+    };
+    const lightOne = make(1);
+    const darkOne = make(0.05);
+    const [main, pair] =
+      first === "Light"
+        ? [lightOne, { ...darkOne, pairOf: { theme: "Dark" as const } }]
+        : [darkOne, { ...lightOne, pairOf: { theme: "Light" as const } }];
+    return new File([schema.packFrottageSet([main, pair], new Map()) as BlobPart], "page.frottage");
+  };
+  const rootFill = (port: ReturnType<typeof fakePort>) => {
+    const root = port.batches.flat().find((op) => op.op === "frame" && op.parent === null);
+    return root?.op === "frame" ? root.fills[0] : undefined;
+  };
+
+  test("a page captured dark is built from its Light pair, with Dark laid on", async () => {
+    const { port } = await run(pairFile("Dark"));
+    const fill = rootFill(port);
+    expect(fill?.type === "SOLID" && fill.color.r).toBeCloseTo(1, 2);
+    expect(fill?.type === "SOLID" && fill.colorKey).toMatch(/^theme:color\/dark\//);
+  });
+
+  test("a page captured light pairs the same way", async () => {
+    const { port } = await run(pairFile("Light"));
+    const fill = rootFill(port);
+    expect(fill?.type === "SOLID" && fill.color.r).toBeCloseTo(1, 2);
+    expect(fill?.type === "SOLID" && fill.colorKey).toMatch(/^theme:color\/dark\//);
+  });
+
+  test("a twin is the same page, version, language and site page", () => {
     const base = captureWithTexts(1);
-    base.themeChoice = { light: true, dark: true };
     base.version = { label: "Laptop", kind: "viewport" };
     const twin = { ...structuredClone(base), pairOf: { theme: "Dark" as const } };
-    const other = {
-      ...structuredClone(twin),
-      version: { label: "Phone", kind: "viewport" as const },
-    };
-    expect(pairFor(base, [other, twin])).toBe(twin);
-    expect(pairFor({ ...base, themeChoice: { light: true, dark: false } }, [twin])).toBeUndefined();
+    expect(isTwin(base, twin)).toBe(true);
+    expect(isTwin(base, { ...twin, version: { label: "Phone", kind: "viewport" } })).toBe(false);
   });
 
   test("one size and its dark pair keep their images", async () => {

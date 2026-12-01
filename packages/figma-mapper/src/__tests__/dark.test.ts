@@ -93,7 +93,8 @@ describe("pairing a capture with its dark twin", () => {
     expect(colorMode?.modes).toEqual(["Light", "Dark"]);
     expect(p.tokens.layers?.modes).toEqual(["Light", "Dark"]);
     expect(frameOf(p, "a")?.fills[0]?.type === "SOLID" && frameOf(p, "a")?.fills[0]).toMatchObject({
-      colorKey: expect.stringMatching(/^theme:color\/.+\/fill$/),
+      // Named by its values, so another device's same pair is the same token when merged.
+      colorKey: "theme:color/dark/fill-ffffff-000000",
     });
   });
 
@@ -119,7 +120,8 @@ describe("pairing a capture with its dark twin", () => {
     );
     const p = plan(lightPage, darkPage);
     const faded = frameOf(p, "a");
-    expect(variable(p, faded?.opacityKey)?.type).toBe("FLOAT");
+    // Measured in Figma: a number bound to a layer's opacity is read as a percentage.
+    expect(aliased(p, faded?.opacityKey)?.values).toEqual([100, 50]);
     const sun = frameOf(p, "sun");
     const show = aliased(p, sun?.visibleKey);
     expect(show?.values).toEqual([true, false]);
@@ -174,5 +176,32 @@ describe("pairing a capture with its dark twin", () => {
     const pair = aliased(p, fill?.type === "SOLID" ? fill.colorKey : undefined);
     const light = pair?.values[0];
     expect(light && typeof light === "object" && "a" in light ? light.a : -1).toBe(0);
+  });
+
+  test("two cards alike in Light but not in Dark stay apart", () => {
+    const tagged = (c: Capture) => {
+      for (const child of (c.root as ElementNode).children) {
+        (child as ElementNode).semantic = { tag: "x-card" };
+      }
+      return c;
+    };
+    const lightPage = page([
+      { key: "a", text: "Same", look: { bg: white } },
+      { key: "b", text: "Same", look: { bg: white } },
+      { key: "c", text: "Same", look: { bg: white } },
+    ]);
+    // a and b turn black; c stays white, as a card forced light would.
+    const darkPage = page([
+      { key: "a", text: "Same", look: { bg: black } },
+      { key: "b", text: "Same", look: { bg: black } },
+      { key: "c", text: "Same", look: { bg: white } },
+    ]);
+    const p = mapCapture(tagged(lightPage), inter, {
+      ...options(tagged(darkPage)),
+      components: true,
+    });
+    expect(p.ops.filter((o) => o.op === "instance")).toHaveLength(2);
+    expect(frameOf(p, "c")?.fills[0]).toMatchObject({ type: "SOLID" });
+    expect(p.ops.some((o) => "darkLook" in o)).toBe(false);
   });
 });

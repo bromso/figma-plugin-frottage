@@ -13,20 +13,20 @@ const OPACITY_EPSILON = 0.01;
 /** The most variables one pairing makes; the rest of the differences keep their Light look. */
 export const MAX_PAIR_VARIABLES = 400;
 
+/** A colour as `#rrggbb`, with `aa` when not opaque. */
+const hex = ({ r, g, b, a }: Rgba) => {
+  const two = (v: number) =>
+    Math.round(Math.max(0, Math.min(1, v)) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `${two(r)}${two(g)}${two(b)}${a < 1 ? two(a) : ""}`;
+};
+
 const near = (a: Rgba, b: Rgba) =>
   Math.abs(a.r - b.r) <= EPSILON &&
   Math.abs(a.g - b.g) <= EPSILON &&
   Math.abs(a.b - b.b) <= EPSILON &&
   Math.abs(a.a - b.a) <= EPSILON;
-
-/** A variable name's part from a layer's name: its first three words. */
-const slug = (name: string) =>
-  name
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .slice(0, 3)
-    .join("-") || "layer";
 
 /** Each capture node's key, by node id. */
 function keysOf(root: CaptureNode): Map<string, string> {
@@ -199,10 +199,17 @@ export function pairTheme(
     shared.set(pairKey, `theme:${themeName}`);
     return `theme:${themeName}`;
   };
-  /** An existing Theme token whose Light and Dark values are both these. */
-  const existing = (lightValue: Rgba, darkValue: Rgba): string | undefined =>
+  /** An existing Theme token whose Light and Dark values are both these, scoped for the property. */
+  const existing = (kind: Kind, lightValue: Rgba, darkValue: Rgba): string | undefined =>
     layers.variables.find((v) => {
       if (v.collection !== "theme" || v.type !== "COLOR") return false;
+      const fits =
+        v.scopes.length === 0 ||
+        v.scopes.includes("ALL_SCOPES") ||
+        (kind === "text"
+          ? v.scopes.includes("TEXT_FILL") || v.scopes.includes("ALL_FILLS")
+          : v.scopes.some((x) => x !== "TEXT_FILL"));
+      if (!fits) return false;
       const l = resolve(v.key, "Light");
       const d = resolve(v.key, "Dark");
       const rgba = (x: PlanVarValue | undefined) =>
@@ -218,14 +225,13 @@ export function pairTheme(
   let onNew = 0;
   const colour = (
     kind: Kind,
-    layerName: string,
     key: string | undefined,
     raw: Rgba,
     darkRaw: Rgba
   ): string | undefined | null => {
     const lightValue = colourOf(key, raw, "Light");
     if (near(colourOf(key, raw, "Dark"), darkRaw)) return undefined;
-    const found = existing(lightValue, darkRaw);
+    const found = existing(kind, lightValue, darkRaw);
     if (found) return found;
     const alias = (c: Rgba): PlanVarValue => {
       const palette = paletteOf(c);
@@ -236,7 +242,8 @@ export function pairTheme(
     const token = pairToken(
       "COLOR",
       pairKey,
-      `color/${slug(layerName)}/${kind}`,
+      // Named by its values, so the same pair on another device is the same token when merged.
+      `color/dark/${kind}-${hex(lightValue)}-${hex(darkRaw)}`,
       [alias(lightValue), alias(darkRaw)],
       kind === "text" ? ["TEXT_FILL"] : [...COLOR_SCOPES]
     );
@@ -253,7 +260,18 @@ export function pairTheme(
     if (key === undefined) continue;
     lightKeyed.add(key);
     const twin = darkByKey.get(key);
-    const mark = () => changed.add(op.id);
+    // What it binds to in Dark joins its look: two occurrences alike in Light but not in Dark
+    // stay apart, as a token key alone isn't compared.
+    const mark = () => {
+      changed.add(op.id);
+      op.darkLook = JSON.stringify([
+        "fills" in op ? op.fills.map((p) => (p.type === "SOLID" ? p.colorKey : null)) : null,
+        op.op === "frame" ? (op.strokes?.colorKey ?? null) : null,
+        op.op === "text" ? op.runs.map((r) => r.colorKey ?? null) : null,
+        op.opacityKey ?? null,
+        op.visibleKey ?? null,
+      ]);
+    };
     if (!twin) {
       // Gone in Dark: shown in Light only.
       if (op.visibleKey) {
@@ -263,7 +281,7 @@ export function pairTheme(
       const token = pairToken(
         "BOOLEAN",
         "show|true|false",
-        `show/${slug(op.name)}`,
+        "show/dark/light-only",
         [true, false],
         []
       );
@@ -284,18 +302,18 @@ export function pairTheme(
       const lightOnly = twin.fills.length === 0 ? solidOf(op.fills) : undefined;
       const clear = { r: 0, g: 0, b: 0, a: 0 };
       if (darkOnly) {
-        const token = colour("fill", op.name, undefined, clear, {
+        const token = colour("fill", undefined, clear, {
           ...darkOnly.color,
           a: darkOnly.opacity,
         });
         if (token) {
-          op.fills = [{ type: "SOLID", color: darkOnly.color, opacity: 1, colorKey: token }];
+          // At no opacity, so a binding Figma refuses leaves Light as the page has it: clear.
+          op.fills = [{ type: "SOLID", color: darkOnly.color, opacity: 0, colorKey: token }];
           mark();
         }
       } else if (lightOnly && lightOnly.type === "SOLID") {
         const token = colour(
           "fill",
-          op.name,
           lightOnly.colorKey,
           { ...lightOnly.color, a: lightOnly.opacity },
           clear
@@ -311,7 +329,6 @@ export function pairTheme(
           if (paint.type !== "SOLID" || other?.type !== "SOLID") return;
           const token = colour(
             "fill",
-            op.name,
             paint.colorKey,
             { ...paint.color, a: paint.opacity },
             { ...other.color, a: other.opacity }
@@ -325,7 +342,6 @@ export function pairTheme(
       if (op.strokes && twin.strokes) {
         const token = colour(
           "stroke",
-          op.name,
           op.strokes.colorKey,
           { ...op.strokes.color, a: op.strokes.opacity },
           { ...twin.strokes.color, a: twin.strokes.opacity }
@@ -343,7 +359,6 @@ export function pairTheme(
           if (!other) return;
           const token = colour(
             "text",
-            op.name,
             run.colorKey,
             { ...run.color, a: run.opacity },
             { ...other.color, a: other.opacity }
@@ -363,8 +378,9 @@ export function pairTheme(
       const token = pairToken(
         "FLOAT",
         `opacity|${op.opacity}|${twin.opacity}`,
-        `opacity/${slug(op.name)}`,
-        [op.opacity, twin.opacity],
+        `opacity/dark/${Math.round(op.opacity * 100)}-${Math.round(twin.opacity * 100)}`,
+        // Measured in Figma: a number bound to a layer's opacity is read as a percentage.
+        [op.opacity * 100, twin.opacity * 100],
         ["OPACITY"]
       );
       if (token) {
@@ -398,13 +414,7 @@ export function pairTheme(
       skipped++;
       continue;
     }
-    const token = pairToken(
-      "BOOLEAN",
-      "show|false|true",
-      `show/${slug(op.name)}`,
-      [false, true],
-      []
-    );
+    const token = pairToken("BOOLEAN", "show|false|true", "show/dark/dark-only", [false, true], []);
     if (!token) continue;
     const rename = (id: string) => `${id}~dark`;
     const copies = subtree.map((o): PlanOp => {
