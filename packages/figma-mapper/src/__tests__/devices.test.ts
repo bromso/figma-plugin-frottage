@@ -2048,6 +2048,9 @@ describe("components across devices", () => {
       expect(merge.report).toContain(
         "Header: a variant per device (its layout changes between them)."
       );
+      // A site part is no code's or marker's: the site's own lines report it.
+      expect(merge.report.some((l) => l.startsWith("Header: 2 variants from"))).toBe(false);
+      expect(merge.report.some((l) => l.includes("named by shadcn markers"))).toBe(false);
     });
 
     test("pages that share nothing get no site components", () => {

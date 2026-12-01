@@ -128,7 +128,8 @@ describe("findSiteParts", () => {
       entry(1, "Laptop", [withBlock()]),
       entry(2, "Laptop", [blockOnly]),
     ]);
-    expect(wider.parts.map((p) => p.name).sort()).toEqual(["Block", "Header"]);
+    // The block reaches more pages than the header around it: it is the part, the header isn't.
+    expect(wider.parts.map((p) => p.name)).toEqual(["Block"]);
   });
 
   test("a named component's root is never a part, and nothing shared gives nothing", () => {
@@ -144,5 +145,51 @@ describe("findSiteParts", () => {
     expect(
       findSiteParts([entry(0, "Laptop", [], named), entry(1, "Laptop", [], named)]).parts
     ).toEqual([]);
+  });
+
+  test("a header laid out otherwise on a device, its layers the same, gets a variant per device", () => {
+    const column = (): PlanOp[] =>
+      H().map((op) =>
+        op.id === "P-hd"
+          ? ({
+              ...op,
+              layout: {
+                mode: "VERTICAL",
+                wrap: false,
+                itemSpacing: 8,
+                counterSpacing: null,
+                padding: [0, 0, 0, 0],
+                primaryAlign: "MIN",
+                counterAlign: "MIN",
+                sizingH: "FIXED",
+                sizingV: "FIXED",
+              },
+            } as PlanOp)
+          : op
+      );
+    const r = findSiteParts([
+      entry(0, "Laptop", [H()]),
+      entry(1, "Laptop", [H()]),
+      entry(0, "Phone", [column()]),
+      entry(1, "Phone", [column()]),
+    ]);
+    expect(r.parts[0]?.byDevice).toBe(true);
+  });
+
+  test("a part holding the page's main is never one", () => {
+    const withMain = (): PlanOp[] => H().map((op) => op);
+    const e0 = entry(0, "Laptop", [withMain()]);
+    const e1 = entry(1, "Laptop", [withMain()]);
+    for (const e of [e0, e1]) e.tags.set(`p${e.page}Laptop-hd-2`, "main");
+    expect(findSiteParts([e0, e1]).parts).toEqual([]);
+  });
+
+  test("a wrapper that wins around a header is named by the header's landmark", () => {
+    const wrapped = (): PlanOp[] => {
+      const wrap = frame("P-wrap", "P-root", "Div", { nodeKey: "wrap" });
+      return [wrap, ...H().map((op) => (op.id === "P-hd" ? { ...op, parent: "P-wrap" } : op))];
+    };
+    const r = findSiteParts([entry(0, "Laptop", [wrapped()]), entry(1, "Laptop", [wrapped()])]);
+    expect(r.parts.map((p) => p.name)).toEqual(["Header"]);
   });
 });

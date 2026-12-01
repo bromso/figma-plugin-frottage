@@ -28,6 +28,8 @@ export type VariantSet = {
   properties: string[];
   /** Only shadcn markers named it, with no code behind them. */
   markers?: true;
+  /** A part the site's pages repeat, which the site's own line reports. */
+  site?: true;
 };
 
 type FrameOp = Extract<PlanOp, { op: "frame" }>;
@@ -1488,12 +1490,14 @@ export function shareVariantSets(
       name,
       variants: built.variants.length,
       properties: built.properties,
-      ...(markers ? { markers: true as const } : {}),
+      ...(markers && !siteNames?.has(name) ? { markers: true as const } : {}),
+      ...(siteNames?.has(name) ? { site: true as const } : {}),
       first,
     });
 
     if (built.notJoined > 0) notJoined.set(name, built.notJoined);
-    if (found.every((f) => f.source === "marker" || f.codeName)) fromMarkers++;
+    const fromSite = siteNames?.has(name) === true;
+    if (!fromSite && found.every((f) => f.source === "marker" || f.codeName)) fromMarkers++;
     for (const { codeName } of found) {
       if (codeName) renamed.set(`${codeName}\0${name}`, { from: codeName, to: name });
     }
@@ -1576,6 +1580,8 @@ export function componentLines(
 ): string[] {
   const lines: string[] = [];
   for (const set of found.sets) {
+    // A site part has the site's own lines.
+    if (set.site) continue;
     const n = set.variants;
     const listed = set.properties.length > 0 ? ` (${set.properties.join(", ")})` : "";
     const from = set.markers ? "markers" : "code";

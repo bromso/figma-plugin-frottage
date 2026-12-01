@@ -29,32 +29,45 @@ const LANDMARKS: Record<string, string> = {
 
 type Signed = {
   node: Tree;
-  /** What it adds to its parent's signature. */
-  signature: string;
+  /** Its place in its entry, depth first. */
+  index: number;
+  /** What it adds to its parent's signature, interned. */
+  signature: number;
   /** As a part's root: its size left out where an instance resizes it anyway. */
-  rootSignature: string;
-  /** Its tree of op kinds and child counts, sizes left out. */
-  shape: string;
+  rootSignature: number;
+  /** Its look with every size left out: what tells a layout that changes by device. */
+  sizeless: number;
   layers: number;
+  /** Whether it is, or holds, the page's main content. */
+  holdsMain: boolean;
 };
 
-/** Every node of one entry, signed as the structural pass signs them. */
-function sign(ops: PlanOp[]): Map<string, Signed> {
+/**
+ * Every node of one entry, signed as the structural pass signs them. Signatures are interned by
+ * `intern`, shared by every entry, so a subtree's text is held once however deep it is.
+ */
+function sign(
+  ops: PlanOp[],
+  tags: Map<string, string>,
+  intern: (text: string) => number
+): Map<string, Signed> {
   const out = new Map<string, Signed>();
   const nodes = buildForest(ops);
   // Children come after their parents, so backwards signs each child first.
   for (let i = nodes.length - 1; i >= 0; i--) {
     const node = nodes[i] as Tree;
     const kids = node.children.map((c) => out.get(c.op.id) as Signed);
-    const below = node.children
-      .map((c, k) => `${placement(c, node)}${kids[k]?.signature ?? ""}`)
-      .join(",");
+    const places = node.children.map((c) => placement(c, node));
+    const below = kids.map((k, n) => `${places[n]}${k.signature}`).join(",");
+    const sizelessBelow = kids.map((k, n) => `${places[n]}${k.sizeless}`).join(",");
     out.set(node.op.id, {
       node,
-      signature: `${ownLook(node.op, hugged(node.op))}|${below}`,
-      rootSignature: `${ownLook(node.op, rootSize(node))}|${below}`,
-      shape: `${node.op.op}(${kids.map((k) => k?.shape ?? "").join(",")})`,
-      layers: 1 + kids.reduce((n, k) => n + (k?.layers ?? 0), 0),
+      index: i,
+      signature: intern(`${ownLook(node.op, hugged(node.op))}|${below}`),
+      rootSignature: intern(`${ownLook(node.op, rootSize(node))}|${below}`),
+      sizeless: intern(`${ownLook(node.op, ["w", "h"])}|${sizelessBelow}`),
+      layers: 1 + kids.reduce((n, k) => n + k.layers, 0),
+      holdsMain: tags.get(node.op.id) === "main" || kids.some((k) => k.holdsMain),
     });
   }
   return out;
@@ -65,16 +78,29 @@ type Group = { device: string; occurrences: Occurrence[]; pages: Set<number> };
 
 /**
  * The parts a site's pages repeat: a frame of at least 5 layers that looks the same on two or more
- * pages of one device, once per frame. The largest such part wins, unless one inside it reaches more
- * pages. The same part on other devices is found by its element key; when its shape differs between
- * them, each device's occurrences carry their device as a prop, so the set gets a Device property.
- * Each is named as a component the page's code names would be, by entry and op id.
+ * pages of one device, once per frame, never holding the page's main content. The largest such part
+ * wins when it reaches at least the pages the parts inside it do; otherwise the inner part wins.
+ * The same part on other devices is found by its element key; when its look differs between them,
+ * sizes aside, each device's occurrences carry their device as a prop, so the set gets a Device
+ * property. Each is named as a component the page's code names would be, by entry and op id.
  */
 export function findSiteParts(entries: SiteEntry[]): {
   parts: SitePart[];
   named: Map<number, Map<string, CaptureComponent>>;
 } {
-  const signed = entries.map((e) => sign(e.ops));
+  const interned = new Map<string, number>();
+  const intern = (text: string): number => {
+    let n = interned.get(text);
+    if (n === undefined) {
+      n = interned.size + 1;
+      interned.set(text, n);
+    }
+    return n;
+  };
+  const signed = entries.map((e) => sign(e.ops, e.tags, intern));
+  interned.clear();
+  const signedOf = (o: Occurrence) =>
+    (signed[o.entry] as Map<string, Signed>).get(o.node.op.id) as Signed;
 
   // ---------- Candidates per device: one look, once per entry, on two or more pages
   const byKey = new Map<string, Group>();
@@ -86,7 +112,7 @@ export function findSiteParts(entries: SiteEntry[]): {
     };
     for (const s of own.values()) {
       const { node } = s;
-      if (node.op.op !== "frame" || !node.parent || node.rotated) continue;
+      if (node.op.op !== "frame" || !node.parent || node.rotated || s.holdsMain) continue;
       if (node.parent.parent === null && node.op.name === "Main") continue;
       if (s.layers < MIN_LAYERS || inNamed(node)) continue;
       const key = `${e.device}\0${s.rootSignature}`;
@@ -103,17 +129,28 @@ export function findSiteParts(entries: SiteEntry[]): {
     return perEntry.size === g.occurrences.length;
   });
 
-  // ---------- The largest wins, unless the inner one reaches more pages
+  // ---------- The largest wins, unless a part inside it reaches more pages
   const groupOf = new Map<Tree, Group>();
   for (const g of groups) for (const o of g.occurrences) groupOf.set(o.node, g);
-  const kept = groups.filter((g) =>
-    g.occurrences.every((o) => {
+  const outranked = new Set<Group>();
+  for (const g of groups) {
+    for (const o of g.occurrences) {
       for (let at = o.node.parent; at; at = at.parent) {
         const outer = groupOf.get(at);
-        if (outer && outer.pages.size >= g.pages.size) return false;
+        if (outer && g.pages.size > outer.pages.size) outranked.add(outer);
       }
-      return true;
-    })
+    }
+  }
+  const kept = groups.filter(
+    (g) =>
+      !outranked.has(g) &&
+      g.occurrences.every((o) => {
+        for (let at = o.node.parent; at; at = at.parent) {
+          const outer = groupOf.get(at);
+          if (outer && !outranked.has(outer) && outer.pages.size >= g.pages.size) return false;
+        }
+        return true;
+      })
   );
 
   // ---------- One part across devices, joined by element key on the same page
@@ -150,24 +187,31 @@ export function findSiteParts(entries: SiteEntry[]): {
   };
   const parts: SitePart[] = [];
   const named = new Map<number, Map<string, CaptureComponent>>();
-  const ordered = [...unions.values()].sort(
-    (a, b) => firstIndex(a, entries) - firstIndex(b, entries)
-  );
-  for (const members of ordered) {
-    const first = members
+  /** Where a group first shows: its first page, then entry, then place there. */
+  const firstOf = (groups: Group[]): Occurrence =>
+    groups
       .flatMap((g) => g.occurrences)
-      .sort((a, b) => a.entry - b.entry || order(a.node) - order(b.node))[0] as Occurrence;
-    const entry = entries[first.entry] as SiteEntry;
-    const tag = entry.tags.get(first.node.op.id);
-    const name = free((tag && LANDMARKS[tag]) || first.node.op.name.slice(0, 40) || "Section");
-    const shapes = new Set(
-      members.map(
-        (g) =>
-          signed[g.occurrences[0]?.entry as number]?.get(g.occurrences[0]?.node.op.id as string)
-            ?.shape
-      )
+      .sort(
+        (a, b) =>
+          (entries[a.entry]?.page ?? 0) - (entries[b.entry]?.page ?? 0) ||
+          a.entry - b.entry ||
+          signedOf(a).index - signedOf(b).index
+      )[0] as Occurrence;
+  const ordered = [...unions.values()]
+    .map((members) => ({ members, first: firstOf(members) }))
+    .sort(
+      (a, b) =>
+        (entries[a.first.entry]?.page ?? 0) - (entries[b.first.entry]?.page ?? 0) ||
+        a.first.entry - b.first.entry ||
+        signedOf(a.first).index - signedOf(b.first).index
     );
-    const byDevice = shapes.size > 1;
+  for (const { members, first } of ordered) {
+    const entry = entries[first.entry] as SiteEntry;
+    const name = free(
+      landmarkOf(first.node, entry.tags) ?? (first.node.op.name.slice(0, 40) || "Section")
+    );
+    const looks = new Set(members.map((g) => signedOf(g.occurrences[0] as Occurrence).sizeless));
+    const byDevice = looks.size > 1;
     const pages = new Set(members.flatMap((g) => [...g.pages]));
     parts.push({ name, pages: pages.size, byDevice });
     for (const g of members) {
@@ -185,21 +229,21 @@ export function findSiteParts(entries: SiteEntry[]): {
   return { parts, named };
 }
 
-/** Where a node sits in its entry: depth-first order, from its op's place among its siblings. */
-function order(node: Tree): number {
-  let n = 0;
-  for (let at: Tree | null = node; at?.parent; at = at.parent) {
-    n = n * 1000 + at.parent.children.indexOf(at);
+/**
+ * The landmark a part stands for: its own tag's, or that of the first landmark inside it that holds
+ * most of its layers, as a sticky wrapper around a `<header>` does.
+ */
+function landmarkOf(node: Tree, tags: Map<string, string>): string | undefined {
+  const own = tags.get(node.op.id);
+  if (own && LANDMARKS[own]) return LANDMARKS[own];
+  const size = (n: Tree): number => 1 + n.children.reduce((k, c) => k + size(c), 0);
+  const total = size(node);
+  const stack = [...node.children];
+  while (stack.length > 0) {
+    const at = stack.shift() as Tree;
+    const tag = tags.get(at.op.id);
+    if (tag && LANDMARKS[tag] && size(at) * 5 >= total * 3) return LANDMARKS[tag];
+    stack.push(...at.children);
   }
-  return n;
-}
-
-function firstIndex(groups: Group[], entries: SiteEntry[]): number {
-  let best = Number.POSITIVE_INFINITY;
-  for (const g of groups) {
-    for (const o of g.occurrences) {
-      best = Math.min(best, (entries[o.entry]?.page ?? 0) * 1e9 + o.entry * 1e6 + order(o.node));
-    }
-  }
-  return best;
+  return undefined;
 }

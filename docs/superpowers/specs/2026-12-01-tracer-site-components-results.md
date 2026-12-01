@@ -17,3 +17,17 @@ No capture file was at hand. The owner re-imports Mainline to check goals 1–4.
 - Signing lives in `site.ts`, built from the structural pass's exported helpers. The structural pass is unchanged.
 - A nested named component's layers count fully toward the 5-layer minimum, since the inputs aren't extracted yet.
 - The `device` prop is forced as an axis for site parts: a frame holds one header, so it never varies within an entry.
+
+### Fixed after review
+
+- **Device variants:** a device gets its own variant when the part's look differs between devices, sizes aside: a row on Laptop and a column on Phone, or other padding. Before, the pass only compared child counts.
+- **Memory:** signatures are interned across entries. On a synthetic 18-entry site, 2,000-layer pages went from 600 MB to 107 MB, and 5,000-layer pages from about 2 GB to 296 MB (1.2 s).
+- **Report:** site parts no longer count as "named by shadcn markers", and get no "variants from the page's code" line.
+- **Order and naming:**
+  - parts come in page order;
+  - an outer part gives way to an inner one that reaches more pages;
+  - a wrapper that wins is named by the landmark inside it (`Header`);
+  - nothing that holds the page's `<main>` is a part.
+- **Still open:**
+  - a site part holding a custom-element tag repeated inside it (Astro's `astro-island`, footer columns) can leave an unused structural main in each frame;
+  - the Responsive frame now gets the header as instances, one per device that didn't join.
