@@ -5,6 +5,11 @@ import { parseAuthoredBoxShadows, splitTop } from "./styles";
 import type { CaptureEnv } from "./walk";
 
 export type Hover = NonNullable<ElementNode["hover"]>;
+/** What one state changes on an element. */
+export type StateLook = NonNullable<NonNullable<ElementNode["states"]>["focus"]>;
+export type States = NonNullable<ElementNode["states"]>;
+/** The states read from the page's rules. */
+export type State = "hover" | "focus" | "disabled";
 type Root = Document | ShadowRoot;
 type Win = Window & typeof globalThis;
 
@@ -17,10 +22,10 @@ export type HoverDeps = {
   now: () => number;
 };
 
-/** Matches `LIMITS` in spirit: a page with more hover rules than this is read up to here. */
+/** Matches `LIMITS` in spirit: a page with more rules for one state than this is read up to here. */
 const MAX_HOVER_RULES = 2000;
-/** Reading stops after this long, so a heavy page cannot stall the capture. */
-const TIME_BUDGET_MS = 500;
+/** Reading stops after this long, all three states together, so a heavy page cannot stall the capture. */
+const TIME_BUDGET_MS = 1000;
 /** Rules looked at in total, hover or not, so a huge sheet cannot stall the capture. */
 const MAX_RULES_SEEN = 200_000;
 const MAX_ELEMENTS = 100_000;
@@ -32,18 +37,48 @@ const MAX_LONGHANDS = 500;
 
 // ---------- Which elements may carry a hover
 
+/** Roles of elements that take focus or can be disabled, beside the natively interactive ones. */
+const INTERACTIVE_ROLES = new Set([
+  "button",
+  "link",
+  "tab",
+  "checkbox",
+  "radio",
+  "switch",
+  "menuitem",
+  "option",
+]);
+
+/** Whether an element takes focus or can be disabled: what a component's Focus and Disabled sit on. */
+export function isStateTarget(el: Element): boolean {
+  const tag = el.localName;
+  if (tag === "a" || tag === "area") return el.hasAttribute("href");
+  if (["button", "input", "select", "textarea", "summary"].includes(tag)) return true;
+  if (el.hasAttribute("tabindex")) return true;
+  const role = el.getAttribute("role")?.trim().toLowerCase();
+  return role !== undefined && INTERACTIVE_ROLES.has(role);
+}
+
 /**
- * Elements whose hover is worth storing: custom elements (a hyphen in the tag) whose tag appears
- * at least twice, which are the ones that become components, and everything below them in the
- * flat tree. Editable elements and what they hold are left out. Also returns the roots whose
- * rules can reach them, the roots they sit in and the shadow roots they host, and the tags that
- * repeat.
+ * Elements whose states are worth storing: custom elements (a hyphen in the tag) whose tag appears
+ * at least twice, and elements the page's code marks as a component (`isComponent`), which are
+ * the ones that become components, and everything below them in the flat tree. Editable elements
+ * and what they hold are left out. Also returns the roots whose rules can reach them, the roots
+ * they sit in and the shadow roots they host, the tags that repeat, and each component's focus
+ * target: itself when it takes focus, else the first element inside it that does.
  */
-export function hoverCandidates(
+export function stateCandidates(
   doc: Document,
-  env: CaptureEnv
-): { candidates: Set<Element>; roots: Set<Root>; repeatedTags: Set<string> } {
+  env: CaptureEnv,
+  isComponent: (el: Element) => boolean = () => false
+): {
+  candidates: Set<Element>;
+  roots: Set<Root>;
+  repeatedTags: Set<string>;
+  targets: Set<Element>;
+} {
   const byTag = new Map<string, Element[]>();
+  const marked: Element[] = [];
   const stack: Element[] = [doc.documentElement];
   let seen = 0;
   while (stack.length > 0 && seen++ < MAX_ELEMENTS) {
@@ -54,26 +89,36 @@ export function hoverCandidates(
       if (list) list.push(el);
       else byTag.set(el.localName, [el]);
     }
+    if (isComponent(el)) marked.push(el);
     // Reversed, so the stack pops in document order and so do the roots read later.
     for (const child of flatChildren(el, env).reverse())
       if (child.nodeType === 1) stack.push(child as Element);
   }
 
   const candidates = new Set<Element>();
+  const targets = new Set<Element>();
   const repeatedTags = new Set<string>();
+  const starts: Element[] = [];
   for (const [tag, list] of byTag) {
     if (list.length < 2) continue;
     repeatedTags.add(tag);
-    for (const start of list) {
-      const down: Element[] = [start];
-      while (down.length > 0 && candidates.size < MAX_ELEMENTS) {
-        const el = down.pop() as Element;
-        if (candidates.has(el) || isEditable(el)) continue;
-        candidates.add(el);
-        for (const child of flatChildren(el, env).reverse())
-          if (child.nodeType === 1) down.push(child as Element);
-      }
+    starts.push(...list);
+  }
+  starts.push(...marked);
+  for (const start of starts) {
+    let target: Element | undefined;
+    // In document order, so the first that takes focus is the component's target.
+    const down: Element[] = [start];
+    while (down.length > 0 && candidates.size < MAX_ELEMENTS) {
+      const el = down.pop() as Element;
+      if (isEditable(el) && el !== start) continue;
+      if (!target && isStateTarget(el)) target = el;
+      if (candidates.has(el) || isEditable(el)) continue;
+      candidates.add(el);
+      for (const child of flatChildren(el, env).reverse())
+        if (child.nodeType === 1) down.push(child as Element);
     }
+    if (target) targets.add(target);
   }
 
   const roots = new Set<Root>();
@@ -83,7 +128,12 @@ export function hoverCandidates(
     const own = shadowRootOf(el, env);
     if (own) roots.add(own);
   }
-  return { candidates, roots, repeatedTags };
+  return { candidates, roots, repeatedTags, targets };
+}
+
+/** As before `states`: the candidates for hover alone. */
+export function hoverCandidates(doc: Document, env: CaptureEnv) {
+  return stateCandidates(doc, env);
 }
 
 // ---------- Selectors
@@ -124,7 +174,25 @@ type Analysis =
   | { kind: "none" }
   | { kind: "skip" }
   | { kind: "partial" }
-  | { kind: "ok"; selector: string };
+  | {
+      kind: "ok";
+      selector: string;
+      /** The state part is in the selector's last compound: the matched element is in the state. */
+      subject: boolean;
+      /** Focus read through `:focus` rather than `:focus-visible`, used where no ring rule exists. */
+      plainFocus?: true;
+    };
+
+/** The pseudo-classes that put an element in each state. */
+const STATE_PSEUDOS: Record<State, Set<string>> = {
+  hover: new Set(["hover"]),
+  focus: new Set(["focus-visible", "focus"]),
+  disabled: new Set(["disabled"]),
+};
+
+/** Attribute selectors that mark an element disabled: `[disabled]`, `[aria-disabled=true]`, `[data-disabled]`. */
+const DISABLED_ATTRIBUTE =
+  /^\[\s*(?:disabled|aria-disabled\s*=\s*(["']?)true\1|data-disabled(?:\s*=\s*(["']?)(?:true)?\2)?)\s*(?:[is]\s*)?\]$/i;
 
 /** Selector lists that match when any branch does. */
 const GROUPS = new Set(["is", "where", "matches", "-webkit-any", "-moz-any"]);
@@ -137,8 +205,24 @@ const PSEUDO_ELEMENT_NAMES = new Set(["before", "after", "first-line", "first-le
  * So is `:hover` in an `:is()` or `:where()` with a branch that has none: that branch matches at
  * rest, and `:is(*)` would give it a hover it never has.
  */
-export function analyse(selector: string): Analysis {
+export function analyse(selector: string, state: State = "hover"): Analysis {
   let out = "";
+  /** Where in `out` each state part went, and where the last top-level combinator ends. */
+  const at: number[] = [];
+  let lastCombinator = -1;
+  let plain = false;
+  let visible = false;
+  const pseudos = STATE_PSEUDOS[state];
+  /** Records a state part and writes "assume it is in the state" in its place. */
+  const mark = () => {
+    hover = true;
+    const top = stack[stack.length - 1];
+    if (top) top.branches[top.branches.length - 1] = true;
+    if (stack.some((f) => f.name === "not")) negated = true;
+    if (stack.some((f) => f.name === "has")) has = true;
+    at.push(out.length);
+    out += ":is(*)";
+  };
   // `branches` says, per comma-separated branch of the group, whether :hover is in it.
   const stack: Array<{ name: string; branches: boolean[] }> = [];
   let hover = false;
@@ -165,7 +249,9 @@ export function analyse(selector: string): Analysis {
         }
         j++;
       }
-      out += selector.slice(i, j + 1);
+      const attribute = selector.slice(i, j + 1);
+      if (state === "disabled" && DISABLED_ATTRIBUTE.test(attribute)) mark();
+      else out += attribute;
       i = j;
     } else if (ch === "(") {
       stack.push({ name: (/:([\w-]+)$/.exec(out)?.[1] ?? "").toLowerCase(), branches: [false] });
@@ -182,6 +268,9 @@ export function analyse(selector: string): Analysis {
     } else if (ch === "," && stack.length > 0) {
       stack[stack.length - 1]?.branches.push(false);
       out += ch;
+    } else if (stack.length === 0 && (ch === " " || ch === ">" || ch === "+" || ch === "~")) {
+      out += ch;
+      lastCombinator = out.length;
     } else if (ch === ":") {
       if (selector[i + 1] === ":") {
         pseudoElement = true;
@@ -192,13 +281,10 @@ export function analyse(selector: string): Analysis {
       const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0] ?? "";
       i += name.length;
       const lower = name.toLowerCase();
-      if (lower === "hover") {
-        hover = true;
-        const top = stack[stack.length - 1];
-        if (top) top.branches[top.branches.length - 1] = true;
-        if (stack.some((f) => f.name === "not")) negated = true;
-        if (stack.some((f) => f.name === "has")) has = true;
-        out += ":is(*)";
+      if (pseudos.has(lower)) {
+        if (lower === "focus") plain = true;
+        if (lower === "focus-visible") visible = true;
+        mark();
       } else {
         if (PSEUDO_ELEMENT_NAMES.has(lower)) pseudoElement = true;
         out += `:${name}`;
@@ -210,7 +296,13 @@ export function analyse(selector: string): Analysis {
   if (!hover) return { kind: "none" };
   if (pseudoElement || has || mixed) return { kind: "partial" };
   if (negated) return { kind: "skip" };
-  return { kind: "ok", selector: out };
+  const subject = at.some((p) => p >= lastCombinator);
+  return {
+    kind: "ok",
+    selector: out,
+    subject,
+    ...(plain && !visible ? { plainFocus: true as const } : {}),
+  };
 }
 
 /** The end of the parentheses that open at `open`, or -1. */
@@ -256,12 +348,100 @@ export function resolveVars(value: string, lookup: Lookup): string | null {
       if (!name.startsWith("--")) return null;
       const got = lookup(name)?.trim();
       const use = got ? got : fallback;
-      if (use === undefined || use === "") return null;
+      // `var(--x,)` falls back to nothing, as Tailwind's `--tw-ring-inset` does.
+      if (use === undefined) return null;
       out += use;
       i = end + 1;
       if (out.length > MAX_VALUE_LENGTH) return null;
     }
     text = out;
+  }
+  return null;
+}
+
+/** A number with px or no unit, inside `calc()`. */
+const CALC_TOKEN = /\s*(?:([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px)?|([-+*/()]))/iy;
+
+/** Works out a `calc()` body of px and plain numbers; null for anything else. */
+function evalCalc(body: string): { value: number; px: boolean } | null {
+  const tokens: (number | string)[] = [];
+  let px = false;
+  CALC_TOKEN.lastIndex = 0;
+  let i = 0;
+  while (i < body.length) {
+    if (/\s/.test(body[i] as string)) {
+      i++;
+      continue;
+    }
+    CALC_TOKEN.lastIndex = i;
+    const m = CALC_TOKEN.exec(body);
+    if (!m) return null;
+    i = CALC_TOKEN.lastIndex;
+    if (m[3]) tokens.push(m[3]);
+    else {
+      // A sign right after a value is an operator, as `3px+0px` has none in real CSS.
+      if (/^[+-]/.test(m[1] as string) && typeof tokens[tokens.length - 1] === "number") {
+        tokens.push((m[1] as string)[0] as string);
+        tokens.push(Number((m[1] as string).slice(1)));
+      } else tokens.push(Number(m[1]));
+      if (m[2]) px = true;
+    }
+  }
+  let pos = 0;
+  const expr = (): number | null => {
+    let left = term();
+    while (left !== null && (tokens[pos] === "+" || tokens[pos] === "-")) {
+      const op = tokens[pos++];
+      const right = term();
+      if (right === null) return null;
+      left = op === "+" ? left + right : left - right;
+    }
+    return left;
+  };
+  const term = (): number | null => {
+    let left = factor();
+    while (left !== null && (tokens[pos] === "*" || tokens[pos] === "/")) {
+      const op = tokens[pos++];
+      const right = factor();
+      if (right === null || (op === "/" && right === 0)) return null;
+      left = op === "*" ? left * right : left / right;
+    }
+    return left;
+  };
+  const factor = (): number | null => {
+    const t = tokens[pos++];
+    if (typeof t === "number") return t;
+    if (t === "-") {
+      const v = factor();
+      return v === null ? null : -v;
+    }
+    if (t === "(") {
+      const v = expr();
+      return tokens[pos++] === ")" ? v : null;
+    }
+    return null;
+  };
+  const value = expr();
+  if (value === null || pos !== tokens.length || !Number.isFinite(value)) return null;
+  return { value, px };
+}
+
+/**
+ * A resolved value made parseable: a space after a `)` that runs into the next token, as Tailwind's
+ * minified `calc(3px + 0px)var(--c)` does once `var()` is gone, and each `calc()` of px and plain
+ * numbers worked out. Null for a `calc()` with any other unit.
+ */
+export function normalizeValue(text: string): string | null {
+  let out = text.replace(/\)(?=[A-Za-z0-9#.])/g, ") ");
+  for (let guard = 0; guard < 50; guard++) {
+    const at = out.search(/calc\(/i);
+    if (at < 0) return out.trim();
+    const end = closeOf(out, at + 4);
+    if (end < 0) return null;
+    const done = evalCalc(out.slice(at + 5, end));
+    if (!done) return null;
+    const n = Math.round(done.value * 1000) / 1000;
+    out = `${out.slice(0, at)}${n}${done.px ? "px" : ""}${out.slice(end + 1)}`;
   }
   return null;
 }
@@ -299,6 +479,7 @@ function hasUnsupported(style: CSSStyleDeclaration, get: (n: string) => string):
     if (name.startsWith("--") || IGNORED.test(name)) continue;
     if (name === "background-color" || name === "color" || name === "opacity") continue;
     if (name === "box-shadow" || name === "text-decoration-line") continue;
+    if (name.startsWith("outline")) continue;
     if (name.startsWith("background-") && shorthand.background) continue;
     if (name.startsWith("border") && shorthand.border) continue;
     if (/^border-(?:top|right|bottom|left)-color$/.test(name) && shorthand.borderColor) continue;
@@ -308,20 +489,39 @@ function hasUnsupported(style: CSSStyleDeclaration, get: (n: string) => string):
   return false;
 }
 
-function onlyCustom(style: CSSStyleDeclaration): boolean {
-  const count = Math.min(style.length, MAX_LONGHANDS);
-  for (let i = 0; i < count; i++) if (!style.item(i).startsWith("--")) return false;
-  return count > 0;
-}
-
 function declared(rule: CSSStyleRule): Declared {
   const style = rule.style;
   const get = (name: string) => style.getPropertyValue(name).trim();
   return {
     get,
     custom: (name) => get(name) || undefined,
-    // A rule that only sets custom properties changes things through var() that are not read here.
-    unsupported: hasUnsupported(style, get) || onlyCustom(style),
+    // A rule that only sets custom properties counts: the state's values are resolved through them.
+    unsupported: hasUnsupported(style, get),
+  };
+}
+
+/**
+ * One element's rules for one state, in document order, as one declaration: the later rule wins a
+ * property, and a custom property set by any of them is the state's, as the cascade would have it.
+ * Only its `custom` is used: values are read rule by rule.
+ */
+function mergeDeclared(list: Declared[]): Declared {
+  return {
+    get: (name) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const v = (list[i] as Declared).get(name);
+        if (v !== "") return v;
+      }
+      return "";
+    },
+    custom: (name) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const v = (list[i] as Declared).custom(name);
+        if (v !== undefined) return v;
+      }
+      return undefined;
+    },
+    unsupported: list.some((d) => d.unsupported),
   };
 }
 
@@ -341,7 +541,7 @@ function colourFromShorthand(tokens: string[]): { color: Rgba | null; rest: bool
  * Write what the rule says into `into` for one element. Returns whether anything in the rule was
  * left out: an unreadable value, or a property the format has no place for.
  */
-function apply(into: Hover, d: Declared, el: Element, deps: HoverDeps): boolean {
+function apply(into: StateLook, d: Declared, el: Element, deps: HoverDeps): boolean {
   let partial = d.unsupported;
   let computed: CSSStyleDeclaration | undefined;
   const lookup: Lookup = (name) => {
@@ -355,7 +555,8 @@ function apply(into: Hover, d: Declared, el: Element, deps: HoverDeps): boolean 
     for (const name of names) {
       const raw = d.get(name);
       if (raw === "") continue;
-      const text = resolveVars(raw, lookup);
+      const resolved = resolveVars(raw, lookup);
+      const text = resolved === null ? null : normalizeValue(resolved);
       if (text === null) {
         partial = true;
         return null;
@@ -409,10 +610,19 @@ function apply(into: Hover, d: Declared, el: Element, deps: HoverDeps): boolean 
   if (shadow) {
     const shadows = parseAuthoredBoxShadows(shadow.text);
     if (shadows) {
-      into.boxShadows = shadows.slice(0, MAX_SHADOWS);
-      if (shadows.length > MAX_SHADOWS) partial = true;
+      // Tailwind fills unused shadow slots with transparent ones, which paint nothing.
+      const seen = shadows.filter((sh) => sh.color.a > 0);
+      into.boxShadows = seen.slice(0, MAX_SHADOWS);
+      if (seen.length > MAX_SHADOWS) partial = true;
     } else partial = true;
   }
+
+  const ring = readOutline(read, () => {
+    computed ??= deps.computed(el);
+    return computed;
+  });
+  if (ring === "partial") partial = true;
+  else if (ring) into.outline = ring;
 
   const line = read("text-decoration-line", "text-decoration");
   if (line) {
@@ -424,6 +634,63 @@ function apply(into: Hover, d: Declared, el: Element, deps: HoverDeps): boolean 
     }
   }
   return partial;
+}
+
+const OUTLINE_WIDTHS: Record<string, number> = { thin: 1, medium: 3, thick: 5 };
+const OUTLINE_STYLES = new Set([
+  "none",
+  "auto",
+  "dotted",
+  "dashed",
+  "solid",
+  "double",
+  "groove",
+  "ridge",
+  "inset",
+  "outset",
+]);
+
+/**
+ * The outline a state draws, from `outline` or its longhands; what it leaves out comes from the
+ * element at rest. Undefined when the state sets none, null when it sets `none`.
+ */
+function readOutline(
+  read: (...names: string[]) => { text: string; name: string } | null,
+  resting: () => CSSStyleDeclaration
+): StateLook["outline"] | null | undefined | "partial" {
+  const short = read("outline");
+  const parts: { color?: string; width?: string; style?: string } = {};
+  if (short) {
+    for (const token of splitTop(short.text, " ")) {
+      const lower = token.toLowerCase();
+      if (OUTLINE_STYLES.has(lower)) parts.style = lower;
+      else if (lower in OUTLINE_WIDTHS || /^[\d.]+px$/.test(lower) || lower === "0")
+        parts.width = lower;
+      else parts.color = token;
+    }
+  }
+  const color = read("outline-color")?.text ?? parts.color;
+  const width = read("outline-width")?.text ?? parts.width;
+  const style = read("outline-style")?.text.toLowerCase() ?? parts.style;
+  const offset = read("outline-offset")?.text;
+  if (!short && color === undefined && width === undefined && style === undefined) return undefined;
+  const rest = resting();
+  const finalStyle = style ?? rest.getPropertyValue("outline-style").trim();
+  if (finalStyle === "none" || finalStyle === "") return null;
+  const px = (v: string | undefined, fallback: string): number | null => {
+    const t = (v ?? fallback).trim().toLowerCase();
+    if (t in OUTLINE_WIDTHS) return OUTLINE_WIDTHS[t] as number;
+    const m = /^(-?[\d.]+)(px)?$/.exec(t);
+    return m ? Number(m[1]) : null;
+  };
+  // A state that names no width keeps the element's, which is `medium` (3 px) unset.
+  const w = px(width, short ? "medium" : rest.getPropertyValue("outline-width") || "medium");
+  const o = px(offset, rest.getPropertyValue("outline-offset") || "0");
+  const c = colourOf(color ?? (short ? "currentcolor" : rest.getPropertyValue("outline-color")));
+  const ink = c ?? parseComputedColor(rest.getPropertyValue("color"));
+  if (w === null || o === null || !ink) return "partial";
+  if (w <= 0) return null;
+  return { color: ink, width: w, style: finalStyle === "auto" ? "solid" : finalStyle, offset: o };
 }
 
 /**
@@ -450,26 +717,53 @@ export function nestSelectors(
 
 // ---------- Reading the sheets
 
-/**
- * Read the `:hover` rules in `roots` and return, for each candidate element they reach, what
- * hovering changes. Nothing is written to the page and no pointer moves: the rules are read
- * from the stylesheets and matched against the candidates.
- *
- * Specificity is not computed. Where two matching rules set the same property, the later rule in
- * document order wins (adopted sheets after the root's own), as if all had equal weight. Script
- * driven hovers can't be seen.
- */
+/** A state's prefilter: whether a selector can hold that state at all. */
+const MENTIONS: Record<State, RegExp> = {
+  hover: /:hover/i,
+  focus: /:focus/i,
+  disabled: /:disabled|\[\s*(?:aria-|data-)?disabled/i,
+};
+const STATES: State[] = ["hover", "focus", "disabled"];
+
+/** As before `states`: what hovering changes, for each candidate. */
 export function readHover(
   roots: Iterable<Root>,
   candidates: Set<Element>,
   deps: HoverDeps
 ): Map<Element, Hover> {
-  const result = new Map<Element, Hover>();
+  const out = new Map<Element, Hover>();
+  for (const [el, states] of readStates(roots, candidates, new Set(), deps)) {
+    if (states.hover) out.set(el, states.hover);
+  }
+  return out;
+}
+
+/**
+ * Read the `:hover`, focus and disabled rules in `roots` and return, for each candidate element
+ * they reach, what each state changes. Nothing is written to the page and no pointer moves: the
+ * rules are read from the stylesheets and matched against the candidates.
+ *
+ * Hover reaches a component and everything in it. Focus and disabled reach a focus target in
+ * `targets`, and what is inside it through rules that name the target's state.
+ *
+ * Each element's rules for a state are gathered first and resolved together, so a value written
+ * through custom properties another of its state rules sets (Tailwind's ring) is read.
+ * Specificity is not computed. Where two matching rules set the same property, the later rule in
+ * document order wins (adopted sheets after the root's own), as if all had equal weight. Script
+ * driven states can't be seen.
+ */
+export function readStates(
+  roots: Iterable<Root>,
+  candidates: Set<Element>,
+  targets: Set<Element>,
+  deps: HoverDeps
+): Map<Element, States> {
+  const result = new Map<Element, States>();
   if (candidates.size === 0) return result;
   const { win } = deps;
   let unreadable = 0;
   let partial = 0;
-  let hoverRules = 0;
+  const stateRules: Record<State, number> = { hover: 0, focus: 0, disabled: 0 };
   let seen = 0;
   let stopped = false;
   const startedAt = deps.now();
@@ -485,8 +779,27 @@ export function readHover(
     partial++;
   };
 
-  const store = (el: Element, from: Hover) => {
-    result.set(el, { ...result.get(el), ...from });
+  type Key = State | "plainFocus";
+  /** Each element's rules per state, in document order, resolved once all are read. */
+  const gathered = new Map<Element, Map<Key, { decl: Declared; rule: CSSRule }[]>>();
+  const gather = (el: Element, key: Key, decl: Declared, rule: CSSRule) => {
+    let byKey = gathered.get(el);
+    if (!byKey) {
+      byKey = new Map();
+      gathered.set(el, byKey);
+    }
+    const list = byKey.get(key) ?? [];
+    list.push({ decl, rule });
+    byKey.set(key, list);
+  };
+  /** Whether `el` or what holds it is a focus target: inside it, a rule naming its state reaches. */
+  const underTarget = (el: Element): boolean => {
+    for (let at: Element | null = el; at; ) {
+      if (targets.has(at)) return true;
+      const up: Element | null = at.parentElement;
+      at = up ?? ((at.getRootNode() as ShadowRoot).host || null);
+    }
+    return false;
   };
 
   const matching = (root: Root, selector: string): Element[] => {
@@ -496,8 +809,8 @@ export function readHover(
     return hits;
   };
 
-  /** The candidates one `:hover` selector reaches inside `root`. Throws on an invalid selector. */
-  const targets = (root: Root, selector: string): Element[] => {
+  /** The candidates one rewritten selector reaches inside `root`. Throws on an invalid selector. */
+  const reach = (root: Root, selector: string): Element[] => {
     // `:host .x:hover` and `:host-context()` are not read; only `:host(...)` is.
     if (/^:host/i.test(selector) && !/^:host\(/i.test(selector)) throw new Error("bare host");
     if (!/^:host\(/i.test(selector)) return matching(root, selector);
@@ -514,15 +827,16 @@ export function readHover(
     throw new Error("unsupported host combinator");
   };
 
-  const handleSelectors = (root: Root, selectors: string[], rule: CSSStyleRule) => {
+  const handleSelectors = (root: Root, selectors: string[], rule: CSSStyleRule, state: State) => {
     let decl: Declared | undefined;
     let ruleIsPartial = false;
+    let counted = false;
     for (const sel of selectors) {
-      const a = analyse(sel.replace(/^:host:hover/i, ":host(:hover)"));
+      const a = analyse(sel.replace(/^:host:(hover|focus-visible|focus)/i, ":host(:$1)"), state);
       if (a.kind === "none" || a.kind === "skip") continue;
-      if (!countedRules.has(rule)) {
-        countedRules.add(rule);
-        if (++hoverRules > MAX_HOVER_RULES) {
+      if (!counted) {
+        counted = true;
+        if (++stateRules[state] > MAX_HOVER_RULES) {
           stopped = true;
           break;
         }
@@ -533,27 +847,28 @@ export function readHover(
       }
       let hits: Element[];
       try {
-        hits = targets(root, a.selector);
+        hits = reach(root, a.selector);
       } catch {
         ruleIsPartial = true;
         continue;
       }
+      // Focus and disabled are one element's: the component's target, or what is inside it.
+      if (state !== "hover")
+        hits = hits.filter((el) => (a.subject ? targets.has(el) : underTarget(el)));
       if (hits.length === 0) continue;
       decl ??= declared(rule);
-      for (const el of hits) {
-        const into: Hover = {};
-        if (apply(into, decl, el, deps)) ruleIsPartial = true;
-        if (Object.keys(into).length > 0) store(el, into);
-      }
+      const key: Key = a.plainFocus ? "plainFocus" : state;
+      for (const el of hits) gather(el, key, decl, rule);
     }
     if (ruleIsPartial) markPartial(rule);
   };
 
-  /** Whether any style rule inside `rules` has a :hover selector, looking a few levels down. */
+  const mentionsState = (text: string) => STATES.some((st) => MENTIONS[st].test(text));
+  /** Whether any style rule inside `rules` has a state selector, looking a few levels down. */
   const holdsHover = (rules: CSSRuleList, depth = 0): boolean => {
     if (depth > 8) return true;
     for (const rule of Array.from(rules)) {
-      if (rule instanceof win.CSSStyleRule && /:hover/i.test(rule.selectorText)) return true;
+      if (rule instanceof win.CSSStyleRule && mentionsState(rule.selectorText)) return true;
       const inner = (rule as { cssRules?: CSSRuleList }).cssRules;
       if (inner && holdsHover(inner, depth + 1)) return true;
     }
@@ -569,7 +884,10 @@ export function readHover(
       if (rule instanceof win.CSSStyleRule) {
         const { selectors, truncated } = nestSelectors(splitSelectors(rule.selectorText), parents);
         if (truncated) markPartial(rule);
-        if (selectors.some((s) => /:hover/i.test(s))) handleSelectors(root, selectors, rule);
+        for (const state of STATES) {
+          if (selectors.some((s) => MENTIONS[state].test(s)))
+            handleSelectors(root, selectors, rule, state);
+        }
         if (rule.cssRules && rule.cssRules.length > 0) readRules(rule.cssRules, root, selectors);
       } else if (rule instanceof win.CSSMediaRule) {
         if (win.matchMedia(rule.media.mediaText).matches) readRules(rule.cssRules, root, parents);
@@ -617,6 +935,30 @@ export function readHover(
       if (stopped) break;
       readSheet(sheet, root);
     }
+  }
+
+  // Each element's states, from its gathered rules. Focus through `:focus` only where no
+  // `:focus-visible` rule reached it.
+  for (const [el, byKey] of gathered) {
+    const states: States = {};
+    const keys: [State, Key][] = [
+      ["hover", "hover"],
+      ["focus", byKey.has("focus") ? "focus" : "plainFocus"],
+      ["disabled", "disabled"],
+    ];
+    for (const [state, key] of keys) {
+      const list = byKey.get(key);
+      if (!list) continue;
+      const into: StateLook = {};
+      // Rule by rule in document order, as the later wins where its value reads and an earlier one
+      // stays where it doesn't, each resolving through the custom properties all of them set.
+      const custom = mergeDeclared(list.map((x) => x.decl)).custom;
+      for (const { decl, rule } of list) {
+        if (apply(into, { ...decl, custom }, el, deps)) markPartial(rule);
+      }
+      if (Object.keys(into).length > 0) states[state] = into;
+    }
+    if (Object.keys(states).length > 0) result.set(el, states);
   }
 
   if (unreadable > 0) deps.report("hover-unreadable", unreadable);
