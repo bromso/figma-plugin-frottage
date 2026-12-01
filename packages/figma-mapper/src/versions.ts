@@ -317,8 +317,13 @@ function rekeyed(value: unknown, renames: Renames): unknown {
       if (next) out[field] = next;
       continue;
     }
+    // A state patch's stroke and text colours carry their tokens as `strokeColorKey`, `textColorKey`.
     const names =
-      field === "colorKey" ? renames.colors : field === "styleKey" ? renames.styles : null;
+      field === "colorKey" || field.endsWith("ColorKey")
+        ? renames.colors
+        : field === "styleKey"
+          ? renames.styles
+          : null;
     if (!names) out[field] = rekeyed(inner, renames);
     else {
       const key = names.get(inner as string);

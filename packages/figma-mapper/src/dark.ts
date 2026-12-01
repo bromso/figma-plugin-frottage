@@ -1,5 +1,6 @@
 import type { Capture, CaptureNode } from "@repo/capture-schema";
 import { COLOR_SCOPES } from "./catalogue";
+import { STATES, type StatePatches, statePatches } from "./hover";
 import type { PlanOptions } from "./options";
 import type { LayerPlan, PlanLayers, PlanOp, PlanRgb, PlanVariable, PlanVarValue } from "./plan";
 
@@ -39,6 +40,17 @@ function keysOf(root: CaptureNode): Map<string, string> {
   return out;
 }
 
+/** Each capture node, by id. */
+function nodesOf(root: CaptureNode): Map<string, CaptureNode> {
+  const out = new Map<string, CaptureNode>();
+  const stack: CaptureNode[] = [root];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    out.set(node.id, node);
+    if ("children" in node) stack.push(...node.children);
+  }
+  return out;
+}
+
 /** The `filter-on-leaf` warnings that name an inversion, as the walker counts them. */
 function inversions(capture: Capture): number {
   let n = 0;
@@ -53,6 +65,13 @@ function inversions(capture: Capture): number {
 export type PairResult = {
   /** Layers only the Dark capture has, added hidden in Light: their fonts go in the plan. */
   added: PlanOp[];
+  /**
+   * Gives the colours each state patch paints a Dark value, as the layers' own: a fill, stroke or
+   * text colour that differs in the Dark capture's same state (or its resting look, where Dark has
+   * no rule for the state) binds to a pair token. Called with the Light plan's patches, by op id,
+   * once the patches are made; it reports what it did.
+   */
+  states: (patches: Map<string, StatePatches>) => void;
 };
 
 /**
@@ -72,7 +91,7 @@ export function pairTheme(
   mapDark: (capture: Capture) => LayerPlan,
   warn: (line: string) => void
 ): PairResult {
-  const result: PairResult = { added: [] };
+  const result: PairResult = { added: [], states: () => {} };
   const darkPlan = mapDark(dark);
   const darkByKey = new Map<string, PlanOp>();
   for (const op of darkPlan.ops) if (op.nodeKey !== undefined) darkByKey.set(op.nodeKey, op);
@@ -484,6 +503,89 @@ export function pairTheme(
       `${capped} dark-mode difference${capped === 1 ? "" : "s"} couldn't get a variable and keep${capped === 1 ? "s" : ""} the Light look.`
     );
   }
+  result.states = (patches) => {
+    const darkPatches = statePatches(dark.root, darkPlan.ops);
+    const lightNodes = nodesOf(light.root);
+    const darkNodes = nodesOf(dark.root);
+    const byId = new Map(ops.map((op) => [op.id, op]));
+    const cappedBefore = capped;
+    let followed = 0;
+    for (const [id, own] of patches) {
+      const op = byId.get(id);
+      const key = lightKeys.get(id);
+      const twin = key === undefined ? undefined : darkByKey.get(key);
+      if (!op || !twin) continue;
+      const theirs = darkPatches.get(twin.id) ?? {};
+      for (const state of STATES) {
+        const patch = own[state];
+        if (!patch) continue;
+        const other = theirs[state];
+        let follows = false;
+        // What the state looks like on each page, as captured. Without a Dark look for it (the
+        // walk ran out of time, or found no rule), the Light binding stays: a token such as
+        // `hover:bg-accent` is often right in Dark already.
+        const lightNode = lightNodes.get(id);
+        const darkNode = darkNodes.get(twin.id);
+        const look = lightNode?.kind === "element" ? lightNode.states?.[state] : undefined;
+        const darkLook = darkNode?.kind === "element" ? darkNode.states?.[state] : undefined;
+        const first = patch.fills?.[0];
+        if (
+          darkNode?.kind === "element" &&
+          darkLook &&
+          look?.backgroundColor &&
+          look.backgroundColor.a > 0 &&
+          first?.type === "SOLID" &&
+          patch.fills
+        ) {
+          // The state's background is the lowest fill. In Dark it may be clear, which is a value.
+          const d = darkLook.backgroundColor ?? darkNode.style.backgroundColor;
+          const token = colour("fill", first.colorKey, { ...first.color, a: first.opacity }, d);
+          if (token) {
+            patch.fills = [{ ...first, colorKey: token }, ...patch.fills.slice(1)];
+            follows = true;
+          }
+        }
+        if (patch.strokeColor && darkLook && twin.op === "frame") {
+          const d =
+            darkLook.borderColor ??
+            (twin.strokes ? { ...twin.strokes.color, a: twin.strokes.opacity } : undefined);
+          const token = d ? colour("stroke", undefined, patch.strokeColor, d) : undefined;
+          if (token) {
+            patch.strokeColorKey = token;
+            follows = true;
+          }
+        }
+        // A text's state colour is inherited, one for all its ranges: Dark's own when it has one.
+        const darkText = other?.textColor;
+        if (
+          patch.textColor &&
+          darkText &&
+          op.op === "text" &&
+          twin.op === "text" &&
+          op.text === twin.text
+        ) {
+          const token = colour("text", undefined, patch.textColor, darkText);
+          if (token) {
+            patch.textColorKey = token;
+            follows = true;
+          }
+        }
+        if (follows) followed++;
+      }
+    }
+    if (followed > 0) {
+      warn(
+        `Dark mode: ${followed} state colour${followed === 1 ? " follows" : "s follow"} it (hover, focus or disabled).`
+      );
+    }
+    const over = capped - cappedBefore;
+    if (over > 0) {
+      warn(
+        `${over} dark-mode state colour${over === 1 ? "" : "s"} couldn't get a variable and keep${over === 1 ? "s" : ""} the Light look.`
+      );
+    }
+  };
+
   const inverted = Math.max(0, inversions(dark) - inversions(light));
   if (inverted > 0) {
     warn(

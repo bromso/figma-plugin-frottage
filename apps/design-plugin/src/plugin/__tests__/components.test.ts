@@ -1883,3 +1883,28 @@ describe("states as variants", () => {
     expect(set.children.map((v: FakeNode) => v.name)).toEqual(["State=Default", "State=Hover"]);
   });
 });
+
+test("a state's stroke and text colours bind to the tokens the dark pass gave them", async () => {
+  const f = fakeFigma();
+  const a = createApplier(f.figma);
+  const ink = { key: "#0000ff", name: "color/blue", rgba: { ...BLUE, a: 1 }, uses: 3 };
+  await a.begin(meta);
+  await a.importTokens(
+    { textStyles: [], colors: [ink], collection: "example.com" },
+    DEFAULT_IMPORT_OPTIONS
+  );
+  await a.applyBatch(
+    hovered(1, [
+      { path: [], strokeColor: { ...BLUE, a: 1 }, strokeColorKey: ink.key },
+      { path: [0], textColor: { ...BLUE, a: 1 }, textColorKey: ink.key },
+    ])
+  );
+  await a.end();
+  const [blue] = await f.figma.variables.getLocalVariablesAsync("COLOR");
+  const [, hover] = (setsOf(f)[0] as FakeNode).children as [FakeNode, FakeNode];
+  expect(hover.strokes[0].boundVariables.color.id).toBe(blue.id);
+  const fill = [...(hover.children[0] as FakeNode).ranges]
+    .reverse()
+    .find((x: any) => x.m === "setRangeFills");
+  expect(fill.v[0].boundVariables.color.id).toBe(blue.id);
+});

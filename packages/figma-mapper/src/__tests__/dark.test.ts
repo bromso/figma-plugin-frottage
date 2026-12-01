@@ -246,4 +246,71 @@ describe("pairing a capture with its dark twin", () => {
     );
     expect(fill && "gradientStyleKey" in fill ? fill.gradientStyleKey : undefined).toBeUndefined();
   });
+
+  test("a hover colour that differs in Dark follows the mode, as the layer's own does", () => {
+    const blue = { r: 0, g: 0, b: 1, a: 1 };
+    const navy = { r: 0, g: 0, b: 0.25, a: 1 };
+    // Each card hovers to a colour of its theme; in Dark, `dark:hover:` gives another.
+    const hovered = (c: Capture, bg: typeof white, ink: typeof white) => {
+      for (const child of (c.root as ElementNode).children) {
+        const card = child as ElementNode;
+        card.semantic = { tag: "x-card" };
+        card.states = { hover: { backgroundColor: bg, color: ink, restingColor: black } };
+      }
+      return c;
+    };
+    const cards = (bg: typeof white) => [
+      { key: "a", text: "Same", look: { bg } },
+      { key: "b", text: "Same", look: { bg } },
+    ];
+    const p = mapCapture(hovered(page(cards(white)), blue, white), inter, {
+      ...options(hovered(page(cards(black)), navy, light)),
+      components: true,
+      hoverComponents: true,
+    });
+    const main = p.ops.find(
+      (o): o is Extract<PlanOp, { op: "frame" }> => o.op === "frame" && !!o.component?.hover
+    );
+    const patches = main?.component?.hover ?? [];
+    const fill = patches.find((h) => h.fills)?.fills?.[0];
+    const key = fill?.type === "SOLID" ? fill.colorKey : undefined;
+    expect(key).toBe("theme:color/dark/fill-0000ff-000040");
+    const text = patches.find((h) => h.textColor);
+    expect(text?.textColorKey).toBe("theme:color/dark/text-ffffff-d1d5db");
+    expect(p.report.warnings).toContain(
+      "Dark mode: 4 state colours follow it (hover, focus or disabled)."
+    );
+  });
+
+  test("a hover that clears the background in Dark binds to a pair clear in Dark; without a Dark look, Light stays", () => {
+    const blue = { r: 0, g: 0, b: 1, a: 1 };
+    const clear = { r: 0, g: 0, b: 0, a: 0 };
+    const tag = (c: Capture, hover?: typeof white) => {
+      for (const child of (c.root as ElementNode).children) {
+        const card = child as ElementNode;
+        card.semantic = { tag: "x-card" };
+        if (hover) card.states = { hover: { backgroundColor: hover } };
+      }
+      return c;
+    };
+    const cards = (bg: typeof white) => [
+      { key: "a", text: "Same", look: { bg } },
+      { key: "b", text: "Same", look: { bg } },
+    ];
+    const hoverFill = (darkHover?: typeof white) => {
+      const p = mapCapture(tag(page(cards(white)), blue), inter, {
+        ...options(tag(page(cards(black)), darkHover)),
+        components: true,
+        hoverComponents: true,
+      });
+      const main = p.ops.find(
+        (o): o is Extract<PlanOp, { op: "frame" }> => o.op === "frame" && !!o.component?.hover
+      );
+      const fill = main?.component?.hover?.find((h) => h.fills)?.fills?.[0];
+      return fill?.type === "SOLID" ? fill.colorKey : "none";
+    };
+    expect(hoverFill(clear)).toBe("theme:color/dark/fill-0000ff-00000000");
+    // The dark walk read no hover there: the Light look is kept, not Dark's resting one.
+    expect(hoverFill()).toBeUndefined();
+  });
 });

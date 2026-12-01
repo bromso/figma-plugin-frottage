@@ -300,8 +300,9 @@ function rekeyed(value: unknown, vars: Rekey, styles: Rekey): unknown {
     } else if (field === "radiusKeys") {
       const next = rekeyList(inner as (string | undefined)[], vars);
       if (next.some((key) => key !== undefined)) out[field] = next;
-    } else if (field === "colorKey" || field === "styleKey") {
-      const next = (field === "colorKey" ? vars : styles)(inner as string);
+    } else if (field === "colorKey" || field.endsWith("ColorKey") || field === "styleKey") {
+      // A state patch's stroke and text colours carry their tokens as `strokeColorKey`, `textColorKey`.
+      const next = (field === "styleKey" ? styles : vars)(inner as string);
       if (next !== undefined) out[field] = next;
     } else out[field] = rekeyed(inner, vars, styles);
   }

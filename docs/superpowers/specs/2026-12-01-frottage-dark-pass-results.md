@@ -61,8 +61,24 @@ An independent review found 8 issues, all fixed with tests:
 
 ## Not in this stage
 
-- **Component state patches in Dark** (`dark:hover:bg-input/50`): Hover in Dark still shows the Light hover colour.
 - **Images that differ in Dark** (a `<picture>` dark source), and images only in Dark: counted, not added.
 - **A value that differs by breakpoint and by mode:** the device merge keeps the widest breakpoint's Dark value, as it does for any Color Mode value.
 - **The Responsive frame:** where it switches a layer by breakpoint, that switch replaces the layer's Dark show/hide.
 - **A device set whose widest frame has no pair** (its dark pass failed) on a site without theme variables: the merged Color Mode follows that frame's modes, so the others' Dark values can be lost.
+
+## Follow-up: states in Dark
+
+- A state patch's fill, stroke and text colour each take a Dark value, from the dark capture's own look for that state. A state that clears the background in Dark gets a pair that is clear in Dark.
+- Where the dark walk recorded no look for the state, the Light binding stays. A token such as `hover:bg-accent` is often right in Dark already. It binds the way the layer's own colours do: to the token itself when that is right in Dark, else to a token holding both values, else to a new pair token.
+- Stroke and text colours carry their token as `strokeColorKey` and `textColorKey`, which the plugin binds on the state variant.
+- Report: `Dark mode: 4 state colours follow it (hover, focus or disabled).` The count is per occurrence.
+- A review found 4 issues, all fixed:
+  - Dark text colours were read by run position;
+  - a hover that clears the fill in Dark was skipped;
+  - missing Dark data was treated as "no rule";
+  - a version merge didn't rename the new keys.
+- Still not handled:
+  - an outline (focus ring) colour in Dark;
+  - a state that only Dark has rules for;
+  - a text whose state colour Dark leaves at its resting colour (it keeps its Light binding).
+- The report's count includes occurrences that don't become components.

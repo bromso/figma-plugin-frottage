@@ -12,9 +12,13 @@ export const STATES: State[] = ["hover", "focus", "disabled"];
 export type HoverPatch = {
   fills?: PlanPaint[];
   strokeColor?: Color;
+  /** The token `strokeColor` binds to, where it follows the mode (the dark pass). */
+  strokeColorKey?: string;
   opacity?: number;
   effects?: PlanEffect[];
   textColor?: Color;
+  /** The token `textColor` binds to, where it follows the mode. */
+  textColorKey?: string;
   ranges?: [number, number][];
   /** The color text inherits at rest, so `ranges` can be found again in another text. */
   resting?: Color;

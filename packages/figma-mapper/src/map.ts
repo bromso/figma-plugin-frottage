@@ -4,7 +4,7 @@ import { extractComponents, MAX_HOVER_PATCHES } from "./components";
 import { DARK_OPTIONS, pairTheme } from "./dark";
 import { mapFilters } from "./filters";
 import { matchFont } from "./fonts";
-import { statePatches } from "./hover";
+import { type StatePatches, statePatches } from "./hover";
 import {
   collapseTarget,
   inferChildLayout,
@@ -883,8 +883,9 @@ export function mapCaptureParts(
   }
   // The page in its other theme: what differs there becomes Color Mode values, before components
   // are found, so occurrences that differ alike still join.
+  let pairStates: ((patches: Map<string, StatePatches>) => void) | undefined;
   if (options.darkPair && tokens.layers) {
-    const { added } = pairTheme(
+    const { added, states } = pairTheme(
       ops,
       capture,
       options.darkPair,
@@ -893,6 +894,7 @@ export function mapCaptureParts(
       (dark) => mapCaptureParts(dark, available, DARK_OPTIONS(options)).plan,
       warn
     );
+    pairStates = states;
     for (const op of added) {
       if (op.op !== "text") continue;
       for (const r of op.runs)
@@ -942,6 +944,8 @@ export function mapCaptureParts(
           stateColors(tokens)
         )
       : undefined;
+    // A state's colours follow Dark as the layers' own do.
+    if (hovers && pairStates) pairStates(hovers);
     const sources = capture.language !== undefined;
     const tags = tagsOf(pageRoot);
     const sets = extractVariantSets(ops, named, hovers, sources);

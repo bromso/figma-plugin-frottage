@@ -688,7 +688,7 @@ export function createApplier(api: PluginAPI) {
       return {
         paints: (list) => as(() => paints(list, false)),
         effects,
-        solid: (color, opacity) => as(() => solidPaint(color, opacity)),
+        solid: (color, opacity, colorKey) => as(() => solidPaint(color, opacity, colorKey)),
         // A shared main's copy reads the section it sits in, as the main does.
         mode: (node) => {
           if (!(shared && held?.shared?.sectionModes)) setMode(node, device);
