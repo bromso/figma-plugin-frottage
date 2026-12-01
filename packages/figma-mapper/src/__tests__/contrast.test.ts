@@ -118,11 +118,11 @@ describe("rateContrast", () => {
     // Keyed as its issue would be, so a page counts a text once over its frames.
     expect([...rated.passed]).toEqual([`contrast:${(ops[1] as { text: string }).text}`]);
     expect(notes(ops[1])).toEqual([]);
+    // Said once, as the issue, with its ratio.
     expect(notes(ops[2])).toEqual([
-      "Contrast: Light 2.8:1, fails AA in Light (needs 4.5:1)",
-      "Text contrast fails AA in Light. Darken or lighten the text or its background.",
+      "Text contrast fails AA in Light (Light 2.8:1, needs 4.5:1). Darken or lighten the text or its background.",
     ]);
-    expect(ops[2]?.a11y?.[1]?.issue).toBe("contrast");
+    expect(ops[2]?.a11y?.[0]?.issue).toBe("contrast");
   });
 
   test("large text needs 3:1", () => {
@@ -141,7 +141,7 @@ describe("rateContrast", () => {
     ];
     rateContrast(ops, [], LAYERS);
     expect(notes(ops[1])[0]).toBe(
-      "Contrast: Light 21:1 · Dark 1.6:1, fails AA in Dark (needs 4.5:1)"
+      "Text contrast fails AA in Dark (Light 21:1 · Dark 1.6:1, needs 4.5:1). Darken or lighten the text or its background."
     );
   });
 
@@ -152,7 +152,9 @@ describe("rateContrast", () => {
       text("t", "hero", "#ffffff"),
     ];
     expect(rateContrast(ops, [], undefined).passes).toBe(0);
-    expect(notes(ops[2])).toEqual(["Contrast: over an image, check by hand"]);
+    // Said once, on the layer the image paints.
+    expect(notes(ops[2])).toEqual([]);
+    expect(notes(ops[1])).toEqual(["Contrast: 1 text over this image, check by hand"]);
   });
 
   test("a text inside an instance is rated through its main, and noted by path", () => {
@@ -172,7 +174,9 @@ describe("rateContrast", () => {
     rateContrast(ops, mains, undefined);
     const at = (instance as Extract<PlanOp, { op: "instance" }>).a11yAt;
     expect(at?.[0]?.path).toEqual([0]);
-    expect(at?.[0]?.notes[0]?.label).toBe("Contrast: Light 2:1, fails AA in Light (needs 4.5:1)");
+    expect(at?.[0]?.notes[0]?.label).toBe(
+      "Text contrast fails AA in Light (Light 2:1, needs 4.5:1). Darken or lighten the text or its background."
+    );
   });
 
   test("a text whose colour doesn't follow the mode is the file's to check where only an unseen mode fails", () => {
@@ -196,9 +200,7 @@ describe("rateContrast", () => {
       text("t", "root", "#eeeeee"),
     ];
     rateContrast(ops, [], LAYERS);
-    expect(notes(ops[1])[1]).toBe(
-      "Text contrast fails AA in Light. Darken or lighten the text or its background."
-    );
+    expect(notes(ops[1])[0]).toMatch(/^Text contrast fails AA in Light \(Light 1\.\d:1/);
   });
 
   test("an instance's slot shows its own layers: they are rated and noted on themselves", () => {
@@ -221,7 +223,38 @@ describe("rateContrast", () => {
     const ops = [frame("root", null, [solid("#ffffff")]), instance, own];
     rateContrast(ops, mains, undefined);
     expect((instance as Extract<PlanOp, { op: "instance" }>).a11yAt).toBeUndefined();
-    expect(notes(own)[0]).toMatch(/^Contrast: Light 1\.6:1, fails AA/);
+    expect(notes(own)[0]).toMatch(/^Text contrast fails AA in Light \(Light 1\.6:1/);
+  });
+
+  test("a page text over a main's gradient keeps its own note: a main's note would show on every instance", () => {
+    const g = {
+      type: "GRADIENT_LINEAR",
+      transform: [
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+      stops: [
+        { position: 0, color: { ...rgb("#ffffff"), a: 1 } },
+        { position: 1, color: { ...rgb("#000000"), a: 1 } },
+      ],
+    };
+    // The main is in the page's own ops, as a page imported on its own has its mains.
+    const main = frame("nav/n", null, [g], { component: { key: "nav", name: "Nav" } });
+    const mains = [main, frame("nav/slot", "nav/n"), text("nav/t", "nav/slot", "#777777")];
+    const instance = {
+      op: "instance",
+      id: "i",
+      parent: "root",
+      name: "i",
+      key: "nav",
+      overrides: [],
+      slots: [{ path: [0], id: "i#slot0" }],
+    } as unknown as PlanOp;
+    const own = text("own", "i#slot0", "#777777");
+    const ops = [...mains, frame("root", null, [solid("#ffffff")]), instance, own];
+    rateContrast(ops, mains, undefined);
+    expect(notes(main)).toEqual([]);
+    expect(notes(own)).toEqual(["Contrast: over a gradient, check by hand"]);
   });
 
   test("a nested instance's slot in a main shows the main's layers, reached by path", () => {
@@ -254,7 +287,7 @@ describe("rateContrast", () => {
     const at = (page as Extract<PlanOp, { op: "instance" }>).a11yAt;
     // The main's own text, the light one, at Item's slot: not Item's first occurrence's black.
     expect(at?.map((a) => a.path)).toEqual([[0, 0, 0]]);
-    expect(at?.[0]?.notes[0]?.label).toMatch(/^Contrast: Light 1\.6:1/);
+    expect(at?.[0]?.notes[0]?.label).toMatch(/^Text contrast fails AA in Light \(Light 1\.6:1/);
   });
 
   test("an image painted behind a text as a sibling, not a parent, is found", () => {
@@ -274,7 +307,9 @@ describe("rateContrast", () => {
       { ...text("t", "root", "#f0e4c7"), x: 10, y: 10, w: 50, h: 20 } as unknown as PlanOp,
     ];
     rateContrast(ops, [], undefined);
-    expect(notes(ops[2])).toEqual(["Contrast: over an image, check by hand"]);
+    // A sibling painted it: said on the layer holding both.
+    expect(notes(ops[2])).toEqual([]);
+    expect(notes(ops[0])).toEqual(["Contrast: 1 text over this image, check by hand"]);
   });
 
   test("a sibling that doesn't reach under the text doesn't count", () => {
@@ -304,11 +339,18 @@ describe("rateContrast", () => {
     };
     expect(on("#ffffff", "#eeeeee", "#000000")).toEqual({ passes: 1, notes: [] });
     expect(on("#ffffff", "#eeeeee", "#dddddd").notes[0]).toMatch(
-      /^Contrast: Light 1\.\d:1, fails AA/
+      /^Text contrast fails AA in Light \(Light 1\.\d:1/
     );
-    expect(on("#ffffff", "#000000", "#777777").notes).toEqual([
-      "Contrast: over a gradient, check by hand",
-    ]);
+    // Left to a person: said once, on the layer the gradient paints, for every text over it.
+    expect(on("#ffffff", "#000000", "#777777").notes).toEqual([]);
+    const ops = [
+      frame("root", null, [gradient("#ffffff", "#000000")]),
+      text("t1", "root", "#777777"),
+      text("t2", "root", "#777777"),
+    ];
+    rateContrast(ops, [], undefined);
+    expect(notes(ops[0])).toEqual(["Contrast: 2 texts over this gradient, check by hand"]);
+    expect([...notes(ops[1]), ...notes(ops[2])]).toEqual([]);
   });
 
   test("a colour bound to a variable takes its alpha once, as Figma shows it", () => {
@@ -338,7 +380,7 @@ describe("rateContrast", () => {
       text("t", "faded", "#000000"),
     ];
     expect(rateContrast(ops, [], undefined).passes).toBe(0);
-    expect(notes(ops[2])[0]).toMatch(/^Contrast: Light 1\.\d:1, fails AA/);
+    expect(notes(ops[2])[0]).toMatch(/^Text contrast fails AA in Light \(Light 1\.\d:1/);
   });
 
   test("a nested instance's text is noted on the page's instance, never on a main", () => {

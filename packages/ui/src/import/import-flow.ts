@@ -1,6 +1,7 @@
 import { type Capture, TracerFileError, unpackTracerSet } from "@repo/capture-schema";
 import { sha256Hex } from "@repo/capture-schema/hash";
 import {
+  type A11yNote,
   batchOps,
   COLLECTION_NAMES,
   type ComponentInput,
@@ -698,6 +699,8 @@ type SetMember = {
   page?: { index: number; name: string };
   /** An element page of the File structure (`🎨 Palette`, …): no frame of the page, unreported. */
   elementPage?: string;
+  /** A narrower device frame of its page: the widest carries the page's notes, so it has none. */
+  quiet?: true;
   /** The root's name, when not its page's or capture's: an element page's is the site's. */
   rootName?: string;
   /** Set once the frame is in Figma: only those count in the set's report. */
@@ -1133,13 +1136,54 @@ function devicesSpec(
       if (!member.responsive) elsewhere += counted.elsewhere;
     }
   }
-  // Every device frame is annotated with its own notes and contrast; the shared mains and the
-  // responsive frame carry none. Without the option the plans have none to begin with.
+  // Each page's widest device frame is annotated with its notes and contrast: the narrower ones
+  // say the same again. The shared mains and the responsive frame carry none. Without the option
+  // the plans have none to begin with.
   dropA11y(ops);
+  const widestOfPage = new Map<number, SetMember>();
+  for (const member of members) {
+    if (member.responsive || member.elementPage) continue;
+    const index = member.page?.index ?? 0;
+    const best = widestOfPage.get(index);
+    if (!best || rootWidth(member.plan) > rootWidth(best.plan)) widestOfPage.set(index, member);
+  }
   /** Each frame's issues and passes, gathered into its page's once the frame has imported. */
   const a11yFrames: { member: SetMember; index: number; frame: PageA11y }[] = [];
-  for (const member of members) {
+  /** The issues each page's widest frame says, by element: a narrower frame says only others. */
+  const saidOnPage = new Map<number, Set<string>>();
+  const issueKeys = (planOps: PlanOp[]): string[] =>
+    planOps.flatMap((op) => [
+      ...(op.a11y ?? []).flatMap((n) => (n.issue && n.element ? [`${n.issue}\0${n.element}`] : [])),
+      ...(op.op === "instance"
+        ? (op.a11yAt ?? []).flatMap((at) =>
+            at.notes.flatMap((n) => (n.issue && n.element ? [`${n.issue}\0${n.element}`] : []))
+          )
+        : []),
+    ]);
+  /** Keeps a narrower frame's issues the widest frame of its page doesn't say. */
+  const onlyNew = (planOps: PlanOp[], said: Set<string>) => {
+    const fresh = (n: A11yNote) =>
+      n.issue !== undefined && !(n.element && said.has(`${n.issue}\0${n.element}`));
+    for (const op of planOps) {
+      if (op.a11y) {
+        op.a11y = op.a11y.filter(fresh);
+        if (op.a11y.length === 0) delete op.a11y;
+      }
+      if (op.op === "instance" && op.a11yAt) {
+        op.a11yAt = op.a11yAt
+          .map((at) => ({ ...at, notes: at.notes.filter(fresh) }))
+          .filter((at) => at.notes.length > 0);
+        if (op.a11yAt.length === 0) delete op.a11yAt;
+      }
+    }
+  };
+  const isWidest = (member: SetMember) => widestOfPage.get(member.page?.index ?? 0) === member;
+  // The widest frames first, so each narrower one knows what its page already says.
+  const ordered = [...members.filter(isWidest), ...members.filter((m) => !isWidest(m))];
+  for (const member of ordered) {
+    const narrower = !member.responsive && !member.elementPage && !isWidest(member);
     if (member.responsive || member.elementPage || !options.a11yAnnotations) {
+      if (narrower) member.quiet = true;
       dropA11y(member.plan.ops);
       continue;
     }
@@ -1150,6 +1194,13 @@ function devicesSpec(
       breakpoint: member.device?.breakpoint ?? null,
     });
     const index = member.page?.index ?? 0;
+    if (narrower) {
+      // It says the same as the widest frame but for its own issues: only those stay.
+      onlyNew(member.plan.ops, saidOnPage.get(index) ?? new Set());
+      if (issueKeys(member.plan.ops).length === 0) member.quiet = true;
+    } else {
+      saidOnPage.set(index, new Set(issueKeys(member.plan.ops)));
+    }
     // A later page's lines say which page they are about, as the merge's do.
     const frame = pageA11y(index > 0 ? `${pathOf(member.version.capture.source.url)}: ` : "");
     frame.facts = hasA11yFacts(member.version.capture);
@@ -1316,6 +1367,8 @@ async function importSet(
           open = false;
           return cancelled;
         }
+        // A narrower frame has no notes, so no annotation line of its own.
+        if (member.quiet) delete report.a11y;
         // An element page is no frame of the page: it stays out of the report's frames.
         if (!member.elementPage) kept.push(report);
         member.imported = true;

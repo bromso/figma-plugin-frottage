@@ -40,8 +40,77 @@ describe("roles and names", () => {
         )
       )
     ).ops;
-    expect(labels(notesOf(ops, "b"), "role")).toEqual(["Button: Get started"]);
-    expect(labels(notesOf(ops, "a"), "role")).toEqual(["Link: Pricing → /pricing"]);
+    // Named by the words they show: nothing a designer can't see, so no note.
+    expect(labels(notesOf(ops, "b"), "role")).toEqual([]);
+    expect(labels(notesOf(ops, "a"), "role")).toEqual([]);
+  });
+
+  test("words only a screen reader gets don't count as shown, and long words compare as cut", () => {
+    const srOnly = {
+      ...words("so", " about pricing"),
+      box: { x: 0, y: 0, w: 1, h: 1 },
+    } as CaptureNode;
+    const long =
+      "A very long card link that wraps a heading and a summary of the article it leads to";
+    const ops = plan(
+      page(
+        node(
+          "l",
+          "a",
+          [words("lt", "Read more"), srOnly],
+          { href: "https://example.com/pricing" },
+          { focusable: true }
+        ),
+        node(
+          "c",
+          "a",
+          [words("ct", long)],
+          { href: "https://example.com/blog" },
+          { focusable: true }
+        )
+      )
+    ).ops;
+    expect(labels(notesOf(ops, "l"), "role")).toEqual(["Link: Read more about pricing → /pricing"]);
+    expect(labels(notesOf(ops, "c"), "role")).toEqual([]);
+  });
+
+  test("focus moving up into the next column reads on, and is not noted", () => {
+    const at = (n: CaptureNode, x: number, y: number) =>
+      ({ ...n, box: { x, y, w: 100, h: 20 } }) as CaptureNode;
+    const link = (id: string, label: string) =>
+      node(
+        id,
+        "a",
+        [words(`${id}t`, label)],
+        { href: `https://example.com/${id}` },
+        { focusable: true }
+      );
+    const ops = plan(
+      page(
+        at(link("a1", "One"), 0, 0),
+        at(link("a2", "Two"), 0, 40),
+        at(link("b1", "Three"), 200, 0),
+        at(link("b2", "Four"), 200, 40)
+      )
+    ).ops;
+    expect(["a1", "a2", "b1", "b2"].flatMap((id) => labels(notesOf(ops, id), "focus"))).toEqual([]);
+  });
+
+  test("an icon-only control, or one named other than its words, is noted", () => {
+    const ops = plan(
+      page(
+        node("i", "button", [], { ariaLabel: "Close" }, { focusable: true }),
+        node(
+          "l",
+          "a",
+          [words("lt", "Read more")],
+          { href: "https://example.com/blog", ariaLabel: "Read more about pricing" },
+          { focusable: true }
+        )
+      )
+    ).ops;
+    expect(labels(notesOf(ops, "i"), "role")).toEqual(["Button: Close"]);
+    expect(labels(notesOf(ops, "l"), "role")).toEqual(["Link: Read more about pricing → /blog"]);
   });
 
   test("the name comes from labelledBy, then aria-label, then the label, then title", () => {
@@ -141,7 +210,8 @@ describe("headings, focus and states", () => {
       )
     );
     const ops = plan(c).ops;
-    expect(labels(notesOf(ops, "h2"), "heading")).toEqual(["Heading 2"]);
+    // Only the page's title is noted as a heading; the outline shows in the layer names.
+    expect(labels(notesOf(ops, "h2"), "heading")).toEqual([]);
     expect(labels(notesOf(ops, "h4"), "issue")).toEqual([
       "Heading level skips from 2 to 4. Use heading 3.",
     ]);
@@ -160,11 +230,17 @@ describe("headings, focus and states", () => {
         words("top", "Top", { tag: "h1", headingLevel: 1 }),
         node("a", "button", [words("at", "A")], {}, { focusable: true }),
         hidden as CaptureNode,
-        node("b", "button", [words("bt", "B")], {}, { focusable: true, tabIndex: 3 })
+        {
+          ...node("b", "button", [words("bt", "B")], {}, { focusable: true, tabIndex: 3 }),
+          box: { x: 0, y: 300, w: 100, h: 40 },
+        } as CaptureNode
       )
     ).ops;
-    expect(labels(notesOf(ops, "b"), "focus")).toEqual(["Focus 1"]);
-    expect(labels(notesOf(ops, "a"), "focus")).toEqual(["Focus 2"]);
+    // B, below A, takes focus first; focus then goes back up to A: only that jump is noted.
+    expect(labels(notesOf(ops, "b"), "focus")).toEqual([]);
+    expect(labels(notesOf(ops, "a"), "focus")).toEqual([
+      "Focus 2: out of reading order, after focus 1",
+    ]);
     expect(notesOf(ops, "h")).toEqual([]);
     expect(notesOf(ops, "b").some((n) => n.issue === "tabindex")).toBe(true);
   });
@@ -304,7 +380,8 @@ describe("where notes go", () => {
     );
     expect(instances).toHaveLength(3);
     const focus = instances.map((i) => i.a11yAt?.flatMap((at) => labels(at.notes, "focus")));
-    expect(focus).toEqual([["Focus 1"], ["Focus 2"], ["Focus 3"]]);
+    // In reading order: no focus note.
+    expect(focus.map((f) => f ?? [])).toEqual([[], [], []]);
     const mains = ops.filter((o) => o.op === "frame" && o.component);
     expect(mains.length).toBeGreaterThan(0);
     const byId = new Map(ops.map((o) => [o.id, o]));
@@ -327,7 +404,7 @@ describe("review fixes", () => {
       )
     ).ops;
     expect(labels(notesOf(ops, "bt"))).toEqual([]);
-    expect(labels(notesOf(ops, "b"), "role")).toEqual(["Button: Go"]);
+    expect(labels(notesOf(ops, "b"), "role")).toEqual([]);
   });
 
   test("a header or footer inside a section is not a landmark", () => {

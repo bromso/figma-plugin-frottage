@@ -123,9 +123,18 @@ With **Light** and **Dark** both ticked in the popup, the capture takes each siz
 
 ## Accessibility annotations
 
-With **Accessibility annotations** on (the default, under Enhancements), each device frame, and a page imported on its own, carries Figma annotations for the developer who builds it, in seven categories the plugin makes once per file: Role and name (`Button: Get started`, `Link: Pricing → /pricing`, `Navigation: Main`), Images (`Image: Team at work`, `Image: decorative`), Headings (`Heading 2`), Focus order (`Focus 7`), State (`Expanded: no`, `Checked`), Contrast and Issues. A text that fails WCAG AA contrast in any Color Mode gets its ratio in each mode (`Contrast: Light 7.1:1 · Dark 2.9:1, fails AA in Dark (needs 4.5:1)`); a text over an image, or over a gradient it passes on in part, says to check it by hand. Issues are where the page falls short, each with what to do: an image without alt text, a control without a name, low contrast, something clickable that isn't a control, a skipped heading level or no level 1 heading, a positive tabindex, no main landmark. The Responsive frame and component mains carry none; each instance carries its own.
+With **Accessibility annotations** on (the default, under Enhancements), each page's widest device frame, and a page imported on its own, carries Figma annotations for the developer who builds it. The narrower frames would say the same again, so they carry only the issues the widest frame doesn't have, such as a menu button without a name that only the phone shows. Notes come in seven categories the plugin makes once per file, and only where they tell the developer something the design doesn't show:
+- **Role and name:** a control named other than by its words, an icon-only control (`Button: Close`), a missing name, and the landmarks (`Navigation: Main`). A link named by its own text needs no note.
+- **Images:** `Image: Team at work`, `Image: decorative`.
+- **Headings:** the page's `Heading 1`, and a skipped level or a missing one as an issue. The rest of the outline shows in the layer names.
+- **Focus order:** only where focus jumps against reading order (`Focus 7: out of reading order, after focus 6`).
+- **State:** `Expanded: no`, `Checked`.
+- **Contrast:** a text over a gradient it passes on in part, or over an image, is counted on the layer that paints it (`Contrast: 6 texts over this gradient, check by hand`).
+- **Issues:** where the page falls short, each with what to do: an image without alt text, a control without a name, low contrast with its ratio in each mode (`Text contrast fails AA in Dark (Light 7.1:1 · Dark 2.9:1, needs 4.5:1)`), something clickable that isn't a control, a skipped heading level or no level 1 heading, a positive tabindex, no main landmark.
 
-The report counts the annotations per frame kind (`Accessibility: 148 annotations on Laptop.`), the issues per page by kind, each element once however many frames show it, and the texts that pass contrast in every mode. A capture made before accessibility facts were recorded is annotated for contrast only, with a line saying to capture it again; a file that refuses annotations imports without them and says so once. Texts are told apart by their words when counted for contrast, so two with the same words count once.
+The Responsive frame and component mains carry none; each instance carries its own.
+
+The report counts the annotations on the annotated frames (`Accessibility: 48 annotations on Laptop.`), the issues per page by kind, each element once however many frames show it, and the texts that pass contrast in every mode. A capture made before accessibility facts were recorded is annotated for contrast only, with a line saying to capture it again; a file that refuses annotations imports without them and says so once. Texts are told apart by their words when counted for contrast, so two with the same words count once.
 
 ## Good to know
 
