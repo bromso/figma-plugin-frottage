@@ -18,7 +18,7 @@ import {
 import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanLayers, PlanOp, PlanVariable, PlanVarValue } from "../plan";
-import { type ComponentInput, shareVariantSets } from "../variants";
+import { type ComponentInput, componentLines, shareVariantSets } from "../variants";
 import { cap, el, imageStyle, inter, run, textNode } from "./fixtures";
 
 const LAYERED = { ...DEFAULT_IMPORT_OPTIONS, components: false, layers: true };
@@ -2052,6 +2052,29 @@ describe("components across devices", () => {
       // A site part is no code's or marker's: the site's own lines report it.
       expect(merge.report.some((l) => l.startsWith("Header: 2 variants from"))).toBe(false);
       expect(merge.report.some((l) => l.includes("named by shadcn markers"))).toBe(false);
+    });
+
+    test("the responsive frame keeps plain layers where the device frames hold a site component", () => {
+      const merge = mergeDevices(
+        [...headerPage("/", "home", 300), ...headerPage("/pricing", "pricing", 400)],
+        { pages: PAGES, responsive: true }
+      );
+      for (const plan of merge.plans) expect(headerKeyIn(plan)).toHaveLength(1);
+      for (const made of merge.responsivePages ?? []) {
+        expect(headerKeyIn(made?.plan as LayerPlan)).toEqual([]);
+      }
+    });
+
+    test("a name of several words is counted as copies, not with a plural s", () => {
+      const lines = componentLines({
+        sets: [],
+        fromMarkers: 0,
+        renamed: [],
+        notJoined: new Map([["Section - Trusted by product builders", 2]]),
+      });
+      expect(lines).toContain(
+        "2 copies of Section - Trusted by product builders look different from their Section - Trusted by product builders component and stay as they are."
+      );
     });
 
     test("pages that share nothing get no site components", () => {

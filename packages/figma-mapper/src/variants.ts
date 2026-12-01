@@ -1597,7 +1597,11 @@ export function componentLines(
   for (const [name, n] of found.notJoined) {
     // `CarouselItem` reads as `carousel item`.
     const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-    const what = `${words}${n === 1 ? "" : "s"}`;
+    // A name of several words ("Section - Trusted by product builders") can't take a plural "s".
+    const phrase = /\s/.test(name);
+    const what = phrase
+      ? `${n === 1 ? "copy" : "copies"} of ${name}`
+      : `${words}${n === 1 ? "" : "s"}`;
     // A plain component has no variants: its occurrences differ from the component itself.
     const of = found.sets.some((set) => set.name === name) ? "variant" : "component";
     lines.push(
