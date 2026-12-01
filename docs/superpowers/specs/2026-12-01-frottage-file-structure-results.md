@@ -25,3 +25,10 @@ The owner imports a site into the template file `ruHISmg60DrvHxXJm266mO` (goals 
 - **Label pages:** creating an element page first makes `---` and `ELEMENTS`. An empty label page stays only while a page under it exists.
 - **A lone capture:** a capture with one device goes on that device's page, below what it held. A device with no page of its own uses the open page.
 - **Not done:** plain mains don't join an earlier import's copy, as on the other placements. Each import adds its own section.
+
+## Stage 3: element pages
+
+- **Planning:** the mapper's `planElementPages` plans Palette, Typography, Spacing, Border radius and Device as ordinary ops, bound to the merged layers and text styles. A frame op's new `modes` puts a Palette column on its Color Mode, or a device frame on its Device mode.
+- **The import:** with File structure and tokens on, the UI adds one member per page after the frames, on the widest frame's modes. They stay out of the report's frames and accessibility notes. A failed one is a note of its own ("The 🎨 Palette page couldn't be made.").
+- **The plugin:** a member with `elementPage` goes on that page (with `---` and `ELEMENTS`), and no flow starts there. Cancel takes back the pages it made.
+- **Not yet run in real Figma:** whether a Palette column's explicit Color Mode shows its swatches in that mode inside one section.
