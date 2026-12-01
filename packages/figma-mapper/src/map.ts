@@ -885,7 +885,11 @@ export function mapCaptureParts(
   // are found, so occurrences that differ alike still join.
   let pairStates: ((patches: Map<string, StatePatches>) => void) | undefined;
   if (options.darkPair && tokens.layers) {
-    const { added, states } = pairTheme(
+    const {
+      added,
+      states,
+      hashes: darkHashes,
+    } = pairTheme(
       ops,
       capture,
       options.darkPair,
@@ -895,6 +899,7 @@ export function mapCaptureParts(
       warn
     );
     pairStates = states;
+    for (const hash of darkHashes) hashes.add(hash);
     for (const op of added) {
       if (op.op !== "text") continue;
       for (const r of op.runs)

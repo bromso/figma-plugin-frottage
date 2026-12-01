@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
-import { mapCapture } from "../map";
+import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp } from "../plan";
-import { cap, el, inter, run, textNode } from "./fixtures";
+import { cap, el, imageStyle, inter, run, textNode } from "./fixtures";
 
 const white = { r: 1, g: 1, b: 1, a: 1 };
 const black = { r: 0, g: 0, b: 0, a: 1 };
@@ -312,5 +312,106 @@ describe("pairing a capture with its dark twin", () => {
     expect(hoverFill(clear)).toBe("theme:color/dark/fill-0000ff-00000000");
     // The dark walk read no hover there: the Light look is kept, not Dark's resting one.
     expect(hoverFill()).toBeUndefined();
+  });
+
+  const tagged = (c: Capture, states?: ElementNode["states"]) => {
+    for (const child of (c.root as ElementNode).children) {
+      const card = child as ElementNode;
+      card.semantic = { tag: "x-card" };
+      if (states) card.states = states;
+    }
+    return c;
+  };
+  const twoCards = (bg: typeof white) => [
+    { key: "a", text: "Same", look: { bg } },
+    { key: "b", text: "Same", look: { bg } },
+  ];
+  const mainOf = (p: LayerPlan) =>
+    p.ops.find(
+      (o): o is Extract<PlanOp, { op: "frame" }> =>
+        o.op === "frame" && !!(o.component?.hover || o.component?.focus)
+    );
+
+  test("a focus ring's colour follows Dark", () => {
+    const ring = (color: typeof white) => ({
+      focus: { outline: { color, width: 2, style: "solid", offset: 0 } },
+    });
+    const blue = { r: 0, g: 0, b: 1, a: 1 };
+    const p = mapCapture(tagged(page(twoCards(white)), ring(blue)), inter, {
+      ...options(tagged(page(twoCards(black)), ring(light))),
+      components: true,
+      hoverComponents: true,
+    });
+    const focus = mainOf(p)?.component?.focus?.find((h) => h.outline);
+    expect(focus?.outlineColorKey).toBe("theme:color/dark/stroke-0000ff-d1d5db");
+  });
+
+  test("a hover only the dark page has rules for becomes a state, alike in Light", () => {
+    const navy = { r: 0, g: 0, b: 0.25, a: 1 };
+    const p = mapCapture(tagged(page(twoCards(white))), inter, {
+      ...options(tagged(page(twoCards(black)), { hover: { backgroundColor: navy } })),
+      components: true,
+      hoverComponents: true,
+    });
+    const fill = mainOf(p)?.component?.hover?.find((h) => h.fills)?.fills?.[0];
+    expect(fill?.type === "SOLID" && fill.colorKey).toBe("theme:color/dark/fill-ffffff-000040");
+    // In Light it is the resting colour.
+    expect(fill?.type === "SOLID" && fill.color).toEqual({ r: 1, g: 1, b: 1 });
+  });
+
+  const withImage = (hash: string, key = "pic") => {
+    const c = page([{ key: "a", text: "Hi", look: {} }]);
+    const card = (c.root as ElementNode).children[0] as ElementNode;
+    const base = el(key, [0, 0], [], {}, [40, 40]);
+    card.children = [
+      ...card.children,
+      {
+        ...base,
+        key,
+        kind: "image",
+        assetHash: hash,
+        fit: "cover",
+        objectPosition: "50% 50%",
+        borders: imageStyle.borders,
+        borderRadius: imageStyle.borderRadius,
+      } as unknown as CaptureNode,
+    ];
+    return c;
+  };
+
+  test("an image the dark page swaps shows its dark version in Dark only", () => {
+    const p = plan(withImage("aaa"), withImage("bbb"));
+    const lightImage = p.ops.find((o) => o.id === "pic");
+    const darkImage = p.ops.find((o) => o.id === "pic~dark");
+    expect(darkImage?.op === "image" && darkImage.hash).toBe("bbb");
+    expect(darkImage?.parent).toBe(lightImage?.parent);
+    expect(aliased(p, lightImage?.visibleKey)?.values).toEqual([true, false]);
+    expect(aliased(p, darkImage?.visibleKey)?.values).toEqual([false, true]);
+    expect(p.assetHashes).toContain("bbb");
+  });
+
+  test("an image only the dark page shows is added, its bytes asked for", () => {
+    const p = plan(page([{ key: "a", text: "Hi", look: {} }]), withImage("ccc", "only"));
+    const added = p.ops.find((o) => o.id === "only~dark");
+    expect(added?.op).toBe("image");
+    expect(p.assetHashes).toContain("ccc");
+    expect(p.report.warnings.some((w) => w.includes("weren't added"))).toBe(false);
+  });
+
+  test("a text hover only the dark page has reaches the main, coloured as it rests in Light", () => {
+    const p = mapCapture(tagged(page(twoCards(white))), inter, {
+      ...options(tagged(page(twoCards(white)), { hover: { color: light, restingColor: black } })),
+      components: true,
+      hoverComponents: true,
+    });
+    const text = mainOf(p)?.component?.hover?.find((h) => h.textColorKey);
+    expect(text?.textColor).toEqual({ ...black });
+    expect(text?.ranges).toEqual([[0, 4]]);
+    expect(text?.textColorKey).toMatch(/^theme:color\/dark\/text-/);
+  });
+
+  test("a swapped image's dark copy carries its own key, so every width's copy is one layer", () => {
+    const p = mapCaptureParts(withImage("aaa"), inter, options(withImage("bbb"))).plan;
+    expect(p.ops.find((o) => o.id === "pic~dark")?.nodeKey).toBe("pic~dark");
   });
 });

@@ -82,3 +82,20 @@ An independent review found 8 issues, all fixed with tests:
   - a state that only Dark has rules for;
   - a text whose state colour Dark leaves at its resting colour (it keeps its Light binding).
 - The report's count includes occurrences that don't become components.
+
+## Follow-up: the rest of the dark gaps
+
+- **Focus rings:** a focus outline's colour pairs like a stroke's (`outlineColorKey`). The plugin binds it when the ring is an outside stroke. A ring drawn as a spread shadow, beside a stroke of the layer's own, keeps its Light colour, since effect colours aren't bound yet.
+- **States only Dark has:** a hover, focus or disabled rule that only the dark page has gives that state a patch. It looks as the layer rests in Light and binds a pair to Dark's look, for the fill, the stroke and the text colour.
+- **Swapped images:** an image whose Dark hash differs gets a `~dark` copy beside it with the dark image. It shows in Dark only (`show/dark/dark-only`), and the Light one shows in Light only. The pairing names the dark hashes, so the import sends their bytes, which the `.frottage` file already holds.
+- **Images only in Dark:** they're added inside dark-only subtrees, no longer skipped.
+- **Still not:** images inverted by a CSS filter (Figma can't switch a filter by mode); background images (`IMAGE` fills) that differ in Dark.
+- **Review:** 2 important issues fixed with tests:
+  - a text state only Dark has was dropped when the main took it, because its ranges were found again against Light's own colour. It now carries `resting`, and the main uses the runs at that colour.
+  - a swapped image's dark copy had no key, so the responsive frame could show both images. It now keys as `<key>~dark`.
+
+  The images of a capped dark-only subtree are no longer sent.
+- **Recorded, not fixed:**
+  - the state colour count includes elements in no component;
+  - any image difference counts as a swap, so a rotating carousel or an image still loading gets one;
+  - a variable cap reached between the two show tokens leaves one unused.

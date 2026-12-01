@@ -1,6 +1,6 @@
 import type { Capture, CaptureNode } from "@repo/capture-schema";
 import { COLOR_SCOPES } from "./catalogue";
-import { STATES, type StatePatches, statePatches } from "./hover";
+import { type HoverPatch, STATES, type StatePatches, statePatches } from "./hover";
 import type { PlanOptions } from "./options";
 import type { LayerPlan, PlanLayers, PlanOp, PlanRgb, PlanVariable, PlanVarValue } from "./plan";
 
@@ -65,6 +65,8 @@ function inversions(capture: Capture): number {
 export type PairResult = {
   /** Layers only the Dark capture has, added hidden in Light: their fonts go in the plan. */
   added: PlanOp[];
+  /** The images the added layers show, whose bytes the import must send. */
+  hashes: string[];
   /**
    * Gives the colours each state patch paints a Dark value, as the layers' own: a fill, stroke or
    * text colour that differs in the Dark capture's same state (or its resting look, where Dark has
@@ -91,7 +93,7 @@ export function pairTheme(
   mapDark: (capture: Capture) => LayerPlan,
   warn: (line: string) => void
 ): PairResult {
-  const result: PairResult = { added: [], states: () => {} };
+  const result: PairResult = { added: [], hashes: [], states: () => {} };
   const darkPlan = mapDark(dark);
   const darkByKey = new Map<string, PlanOp>();
   for (const op of darkPlan.ops) if (op.nodeKey !== undefined) darkByKey.set(op.nodeKey, op);
@@ -274,6 +276,8 @@ export function pairTheme(
 
   let kept = 0;
   const changed = new Set<string>();
+  /** Dark images to add beside the Light ones they replace, once the walk is done. */
+  const swaps: { after: PlanOp; copy: PlanOp }[] = [];
   const lightKeyed = new Set<string>();
 
   for (const op of ops) {
@@ -311,6 +315,46 @@ export function pairTheme(
         mark();
       }
       continue;
+    }
+    // An image the dark page swaps for another: the dark one beside it, each shown in its mode.
+    if (op.op === "image" && twin.op === "image" && op.hash !== twin.hash) {
+      if (op.visibleKey) {
+        kept++;
+      } else {
+        const lightOnly = pairToken(
+          "BOOLEAN",
+          "show|true|false",
+          "show/dark/light-only",
+          [true, false],
+          []
+        );
+        const darkOnly = pairToken(
+          "BOOLEAN",
+          "show|false|true",
+          "show/dark/dark-only",
+          [false, true],
+          []
+        );
+        if (lightOnly && darkOnly) {
+          op.visibleKey = lightOnly;
+          const { nodeKey: _key, ...rest } = twin;
+          const copy = {
+            ...rest,
+            id: `${op.id}~dark`,
+            // Its own key, the same at every width, so the device and responsive merges pair it.
+            ...(key !== undefined ? { nodeKey: `${key}~dark` } : {}),
+            parent: op.parent,
+            x: op.x,
+            y: op.y,
+            w: op.w,
+            h: op.h,
+            visibleKey: darkOnly,
+          } as PlanOp;
+          swaps.push({ after: op, copy });
+          result.hashes.push(twin.hash);
+          mark();
+        }
+      }
     }
     if (op.op === "frame" && twin.op === "frame") {
       const same =
@@ -435,6 +479,13 @@ export function pairTheme(
     }
   }
 
+  for (const { after, copy } of swaps) {
+    ops.splice(ops.indexOf(after) + 1, 0, copy);
+    const parent = ops.find((o) => o.id === copy.parent);
+    if (parent?.op === "frame") parent.childCount += 1;
+    result.added.push(copy);
+  }
+
   // ---------- Layers only in Dark: added, hidden in Light, after their parent's last child
   const opOfKey = new Map<string, PlanOp>();
   for (const op of ops) {
@@ -442,7 +493,6 @@ export function pairTheme(
     if (key !== undefined) opOfKey.set(key, op);
   }
   const darkById = new Map(darkPlan.ops.map((op) => [op.id, op]));
-  let skipped = 0;
   for (const op of darkPlan.ops) {
     if (op.nodeKey === undefined || lightKeyed.has(op.nodeKey) || op.parent === null) continue;
     const parent = darkById.get(op.parent);
@@ -450,17 +500,15 @@ export function pairTheme(
     // Only the top of such a subtree, under a layer Light has.
     if (!into || into.op !== "frame") continue;
     const subtree = [op, ...descendants(darkPlan.ops, op.id)];
-    // Images need bytes the pair doesn't bring.
-    if (
-      subtree.some(
-        (o) => o.op === "image" || (o.op === "frame" && o.fills.some((p) => p.type === "IMAGE"))
-      )
-    ) {
-      skipped++;
-      continue;
-    }
     const token = pairToken("BOOLEAN", "show|false|true", "show/dark/dark-only", [false, true], []);
     if (!token) continue;
+    // Its images' bytes are in the file with the pair's: the import sends them.
+    for (const o of subtree) {
+      if (o.op === "image") result.hashes.push(o.hash);
+      if (o.op === "frame") {
+        for (const p of o.fills) if (p.type === "IMAGE") result.hashes.push(p.hash);
+      }
+    }
     const rename = (id: string) => `${id}~dark`;
     const copies = subtree.map((o): PlanOp => {
       const { nodeKey: _key, ...rest } = o;
@@ -489,9 +537,6 @@ export function pairTheme(
     warn(
       `${n} layer${n === 1 ? "" : "s"} only in Dark ${n === 1 ? "was" : "were"} added, hidden in Light.`
     );
-  }
-  if (skipped > 0) {
-    warn(`${skipped} image${skipped === 1 ? "" : "s"} only in Dark weren't added.`);
   }
   if (kept > 0) {
     warn(
@@ -570,7 +615,83 @@ export function pairTheme(
             follows = true;
           }
         }
+        // A focus ring: its colour pairs as a stroke's does.
+        if (patch.outline && darkLook?.outline) {
+          const token = colour("stroke", undefined, patch.outline.color, darkLook.outline.color);
+          if (token) {
+            patch.outlineColorKey = token;
+            follows = true;
+          }
+        }
         if (follows) followed++;
+      }
+    }
+    // A state only the dark page has rules for: in Light it looks as the layer rests, in Dark as
+    // the dark page shows it.
+    const lightOfKey = new Map<string, PlanOp>();
+    for (const op of ops) {
+      const key = lightKeys.get(op.id);
+      if (key !== undefined) lightOfKey.set(key, op);
+    }
+    const darkOps = new Map(darkPlan.ops.map((o) => [o.id, o]));
+    for (const [darkId, theirs] of darkPatches) {
+      const twin = darkOps.get(darkId);
+      const op = twin?.nodeKey !== undefined ? lightOfKey.get(twin.nodeKey) : undefined;
+      if (!op || !twin) continue;
+      for (const state of STATES) {
+        const other = theirs[state];
+        if (!other || patches.get(op.id)?.[state]) continue;
+        const patch: HoverPatch = {};
+        const darkBg = other.fills?.[0];
+        if (op.op === "frame" && darkBg?.type === "SOLID") {
+          const rest = op.fills[0];
+          const clear = { r: 0, g: 0, b: 0, a: 0 };
+          const lightValue = rest?.type === "SOLID" ? { ...rest.color, a: rest.opacity } : clear;
+          const token = colour(
+            "fill",
+            rest?.type === "SOLID" ? rest.colorKey : undefined,
+            lightValue,
+            { ...darkBg.color, a: darkBg.opacity }
+          );
+          if (token) {
+            patch.fills =
+              rest?.type === "SOLID"
+                ? [{ ...rest, colorKey: token }, ...op.fills.slice(1)]
+                : [
+                    // At no opacity, so a refused binding leaves Light as it rests: clear.
+                    { type: "SOLID", color: darkBg.color, opacity: 0, colorKey: token },
+                    ...op.fills,
+                  ];
+          }
+        }
+        if (other.strokeColor && op.op === "frame" && op.strokes) {
+          const lightValue = { ...op.strokes.color, a: op.strokes.opacity };
+          const token = colour("stroke", op.strokes.colorKey, lightValue, other.strokeColor);
+          if (token) {
+            patch.strokeColor = lightValue;
+            patch.strokeColorKey = token;
+          }
+        }
+        if (
+          other.textColor &&
+          op.op === "text" &&
+          twin.op === "text" &&
+          op.text === twin.text &&
+          op.runs[0]
+        ) {
+          const run = op.runs[0];
+          const lightValue = { ...run.color, a: run.opacity };
+          const token = colour("text", run.colorKey, lightValue, other.textColor);
+          if (token) {
+            patch.textColor = lightValue;
+            patch.textColorKey = token;
+            patch.resting = lightValue;
+            patch.ranges = [[0, op.text.length]];
+          }
+        }
+        if (Object.keys(patch).length === 0) continue;
+        patches.set(op.id, { ...patches.get(op.id), [state]: patch });
+        followed++;
       }
     }
     if (followed > 0) {

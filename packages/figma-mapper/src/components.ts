@@ -542,9 +542,32 @@ function forMain(patch: HoverPatch, path: number[], base: Tree): PlanHoverPatch 
   const { resting, ...rest } = patch;
   if (!rest.textColor || base.op.op !== "text") return { path, ...rest };
   const { textColor, ranges: _theirs, ...others } = rest;
-  const ranges = inheritedRanges(base.op.runs, textColor, resting);
+  // A state only Dark has keeps Light's own colour and binds it: its runs are those at that colour.
+  const same = (c: { r: number; g: number; b: number }, d: typeof c) =>
+    c.r === d.r && c.g === d.g && c.b === d.b;
+  const keeps =
+    rest.textColorKey !== undefined && resting !== undefined && same(textColor, resting);
+  const ranges = keeps
+    ? atColour(base.op.runs, textColor)
+    : inheritedRanges(base.op.runs, textColor, resting);
   if (ranges.length > 0) return { path, ...others, textColor, ranges };
   return Object.keys(others).length > 0 ? { path, ...others } : null;
+}
+
+/** The ranges of runs coloured `color`, joined where they touch. */
+function atColour(
+  runs: Extract<PlanOp, { op: "text" }>["runs"],
+  color: { r: number; g: number; b: number; a: number }
+): [number, number][] {
+  const out: [number, number][] = [];
+  for (const run of runs) {
+    const c = run.color;
+    if (c.r !== color.r || c.g !== color.g || c.b !== color.b || run.opacity !== color.a) continue;
+    const last = out.at(-1);
+    if (last && last[1] === run.start) last[1] = run.end;
+    else out.push([run.start, run.end]);
+  }
+  return out;
 }
 
 type OccurrenceHover = { patches: PlanHoverPatch[]; capped: boolean; swapped: number };
