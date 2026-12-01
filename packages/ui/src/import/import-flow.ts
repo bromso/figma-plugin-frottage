@@ -698,6 +698,8 @@ type SetMember = {
   page?: { index: number; name: string };
   /** An element page of the File structure (`🎨 Palette`, …): no frame of the page, unreported. */
   elementPage?: string;
+  /** The root's name, when not its page's or capture's: an element page's is the site's. */
+  rootName?: string;
   /** Set once the frame is in Figma: only those count in the set's report. */
   imported?: boolean;
 };
@@ -1111,6 +1113,7 @@ function devicesSpec(
           plan: { ...widestPlan, ops: element.ops, fonts: element.fonts, assetHashes: [] },
           label: element.page,
           elementPage: element.page,
+          rootName: site?.name ?? importName((set.versions[0] as LoadedFile).capture.source),
           device: { mode: widest.device, breakpoint: widest.breakpoint },
         }))
       : [];
@@ -1262,6 +1265,8 @@ async function importSet(
     let lastFile: FileInfo | undefined;
     for (const [i, member] of members.entries()) {
       if (signal?.aborted) return await stop();
+      // With no frame of the page made, the set fails as a whole: no element page shows its tokens.
+      if (member.elementPage && kept.length === 0) continue;
       const { version } = member;
       // The responsive frame is one more frame of the last file, not a file of its own; so are the
       // element pages.
@@ -1288,7 +1293,7 @@ async function importSet(
               : carry || member.responsive
                 ? await assetsFor(version, plan, set.versions, ctx.assetsOf)
                 : await ctx.assetsOf(version),
-            rootName: member.page?.name ?? importName(version.capture.source),
+            rootName: member.rootName ?? member.page?.name ?? importName(version.capture.source),
             version: {
               name: version.name,
               label: member.label,

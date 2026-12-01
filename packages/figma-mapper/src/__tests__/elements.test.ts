@@ -134,4 +134,33 @@ describe("planElementPages", () => {
       }
     }
   });
+
+  test("every auto-layout frame keeps its layout: nothing captured to check it against", () => {
+    const pages = planElementPages(
+      layers([v("spacing", "spacing/4", "FLOAT", [16])]),
+      [h1],
+      "Example"
+    );
+    for (const { ops } of pages) {
+      for (const f of frames(ops).filter((x) => x.layout.mode !== "NONE")) {
+        expect(f.keepLayout).toBe(true);
+      }
+    }
+  });
+
+  test("a device with no nominal height, or a zero length, is shown but not bound to nothing", () => {
+    const flat = layers([v("spacing", "spacing/0", "FLOAT", [0])]);
+    const height = flat.variables.find((x) => x.name === "device/height");
+    if (height) height.values = [0, 0];
+    const pages = planElementPages(flat, [], "Example");
+    const devices = frames(pageOf(pages, "📐 Device")?.ops ?? []).filter(
+      (f) => f.sizeKeys?.w === "device:device/width"
+    );
+    expect(devices.every((d) => d.sizeKeys?.h === undefined && d.h > 1)).toBe(true);
+    expect(texts(pageOf(pages, "📐 Device")?.ops ?? []).map((t) => t.text)).toContain(
+      "Laptop · 1512"
+    );
+    const bar = frames(pageOf(pages, "📏 Spacing")?.ops ?? []).find((f) => f.name === "Bar");
+    expect(bar?.sizeKeys).toBeUndefined();
+  });
 });

@@ -2267,6 +2267,14 @@ describe("a device set", () => {
     expect((await pages("current-page")).elements).toEqual([]);
   });
 
+  test("when every size fails, no element page is made", async () => {
+    const port = fakePort();
+    port.failOn = "batch";
+    const { last } = await runDevices([devicesFile()], port);
+    expect(last.step).toBe("error");
+    expect(port.elementBegins).toEqual([]);
+  });
+
   test("a lone capture of one device names its device's page for the File structure", async () => {
     const file = deviceSetFile({ devices: [{ name: "Laptop", width: 1512, height: 982 }] });
     const { port } = await runDevices([file]);

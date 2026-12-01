@@ -146,7 +146,8 @@ export function planElementPages(
       const row = b.stack(b.root, variable.name, "HORIZONTAL", 16);
       const bar = b.box(row, "Bar", Math.max(1, numberOf(variable)), 16);
       bar.fills = [{ type: "SOLID", color: GREY, opacity: 1 }];
-      bar.sizeKeys = { w: variable.key };
+      // A length of 0 bound would leave nothing to see.
+      if (numberOf(variable) > 0) bar.sizeKeys = { w: variable.key };
       b.label(row, `${variable.name} · ${numberOf(variable)}`);
     }
     return lengths("spacing").length > 0;
@@ -176,11 +177,17 @@ export function planElementPages(
       const w = Number(width.values[at] ?? 0);
       const h = Number(height?.values[at] ?? 0);
       const column = b.stack(row, mode, "VERTICAL", 8);
-      b.label(column, `${mode} · ${w}×${h}`);
-      const device = b.box(column, mode, Math.max(1, w), Math.max(1, h));
+      b.label(column, h > 0 ? `${mode} · ${w}×${h}` : `${mode} · ${w}`);
+      // A device captured with no nominal height shows a screen of a usual shape, unbound.
+      const device = b.box(
+        column,
+        mode,
+        Math.max(1, w),
+        h > 0 ? h : Math.max(1, Math.round(w * 0.65))
+      );
       device.modes = [{ collection: "device", mode }];
       device.strokes = HAIRLINE;
-      device.sizeKeys = { w: width.key, ...(height ? { h: height.key } : {}) };
+      device.sizeKeys = { w: width.key, ...(height && h > 0 ? { h: height.key } : {}) };
     }
     return true;
   });
@@ -222,6 +229,8 @@ function builder(site: string) {
   const root = frame(null, site, 0, 0);
   root.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 }, opacity: 1 }];
   root.layout = layoutOf("VERTICAL", 24, 32);
+  // Nothing was captured to check these frames' layout against: Figma's is the one.
+  root.keepLayout = true;
 
   const text = (
     parent: FrameOp,
@@ -267,6 +276,7 @@ function builder(site: string) {
     stack(parent: FrameOp, name: string, mode: "HORIZONTAL" | "VERTICAL", gap: number) {
       const op = frame(parent.id, name, 0, 0);
       op.layout = layoutOf(mode, gap, 0);
+      op.keepLayout = true;
       return op;
     },
     box: (parent: FrameOp, name: string, w: number, h: number) => frame(parent.id, name, w, h),
