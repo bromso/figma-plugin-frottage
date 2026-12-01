@@ -1,5 +1,15 @@
 # @repo/figma-mapper
 
+## 0.21.2
+
+### Patch Changes
+
+- [#86](https://github.com/bromso/figma-plugin-frottage/pull/86) [`b87c2b7`](https://github.com/bromso/figma-plugin-frottage/commit/b87c2b78cb2746318b73803594bab34ec20171f8) Thanks [@bromso](https://github.com/bromso)! - A site whose shared header holds menu items with their own slot content (Mainline's navigation) imports again, instead of every size failing with "Something went wrong importing this file".
+
+- [#88](https://github.com/bromso/figma-plugin-frottage/pull/88) [`576e47a`](https://github.com/bromso/figma-plugin-frottage/commit/576e47abb0a09bec543deed81edbaed70b12ca7d) Thanks [@bromso](https://github.com/bromso)! - Site components: the Responsive frames keep plain layers again (they shared far less with site components in them), parts named only "Div" or "Item 2" take their section's name or their first words, and the report no longer writes "builderss".
+- Updated dependencies []:
+  - @repo/capture-schema@0.21.2
+
 ## 0.21.1
 
 ### Patch Changes
