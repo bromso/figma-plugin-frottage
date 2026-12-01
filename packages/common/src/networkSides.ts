@@ -34,7 +34,7 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     name: string;
     layers: PlanLayers;
     options: ImportOptions;
-    placement: "new-page" | "current-page";
+    placement: "file-structure" | "new-page" | "current-page";
   }): void;
   /** The mode limit Figma last refused a mode at, for this user, or null. */
   getModeLimit(): number | null;

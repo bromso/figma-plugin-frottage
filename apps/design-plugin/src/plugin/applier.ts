@@ -100,7 +100,7 @@ export type DeviceSetMeta = {
   layers: PlanLayers;
   options: ImportOptions;
   /** A new page named after the site, or the page open now. */
-  placement: "new-page" | "current-page";
+  placement: "file-structure" | "new-page" | "current-page";
 };
 export type EndResult = TokenCounts & {
   rootId: string;

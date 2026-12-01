@@ -2100,7 +2100,7 @@ describe("a device set", () => {
       { name: "Phone portrait", width: 390, on: true },
     ]);
     expect(review?.contents?.extras).toEqual([{ breakpoint: "lg", width: 1024, on: true }]);
-    expect(review?.contents?.placement).toBe("new-page");
+    expect(review?.contents?.placement).toBe("file-structure");
     expect(review?.contents?.collections).toMatch(/^Device 3 modes · Breakpoint 4 · /);
     expect(review?.contents?.collections).toMatch(/Theme$/);
     expect(review?.contents?.overLimit).toEqual([]);
@@ -2237,6 +2237,23 @@ describe("a device set", () => {
     expect(notesOf(last).some((n) => /[Rr]esponsive/.test(n))).toBe(false);
   });
 
+  test("an unknown placement from the review is File structure; the other two stay", async () => {
+    const placed = async (placement: string) => {
+      const { port } = await runDevices([devicesFile()], fakePort(), (_, d) => ({
+        ...d,
+        contents: {
+          devices: [true, true, true],
+          extras: [true],
+          placement: placement as "new-page",
+        },
+      }));
+      return port.deviceSetMeta?.placement;
+    };
+    expect(await placed("bogus")).toBe("file-structure");
+    expect(await placed("new-page")).toBe("new-page");
+    expect(await placed("current-page")).toBe("current-page");
+  });
+
   test("a file captured without keys says to capture again", async () => {
     const { port, last } = await runDevices([devicesFile()]);
     expect(port.begins).toHaveLength(3);
@@ -2250,7 +2267,7 @@ describe("a device set", () => {
     expect(port.log).toContain("beginDeviceSet");
     expect(port.log).not.toContain("beginSet");
     expect(port.log).not.toContain("modes");
-    expect(port.deviceSetMeta?.placement).toBe("new-page");
+    expect(port.deviceSetMeta?.placement).toBe("file-structure");
     expect(port.deviceSetMeta?.name).toBe("Example");
     expect(port.deviceSetMeta?.layers.collections.find((c) => c.kind === "device")?.modes).toEqual([
       "Laptop",

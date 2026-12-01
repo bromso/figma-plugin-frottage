@@ -139,7 +139,7 @@ export type FileFailure = {
   size?: boolean;
 };
 
-export type Placement = "new-page" | "current-page";
+export type Placement = "file-structure" | "new-page" | "current-page";
 
 /** What a device set's collections and mode warnings come to, for the ticks given. */
 export type ContentsSummary = { collections: string; components: string; overLimit: string[] };
@@ -1694,7 +1694,7 @@ export async function runImports(
       }
       return again.assets;
     };
-    const placement = deviceChoice?.placement ?? "new-page";
+    const placement = deviceChoice?.placement ?? "file-structure";
     countFrames();
     if (site) {
       const pages = sets
@@ -1953,7 +1953,7 @@ async function reviewContents(
           })(),
         }
       : {}),
-    placement: "new-page",
+    placement: "file-structure",
     ...summarize(
       devices.map(() => true),
       extras.map(() => true)
@@ -1991,7 +1991,10 @@ function sanitizeContents(raw: ReviewDecision["contents"]): ReviewDecision["cont
     devices: ticks(raw.devices),
     extras: ticks(raw.extras),
     ...(Array.isArray(raw.pages) ? { pages: ticks(raw.pages) } : {}),
-    placement: raw.placement === "current-page" ? "current-page" : "new-page",
+    placement:
+      raw.placement === "current-page" || raw.placement === "new-page"
+        ? raw.placement
+        : "file-structure",
     ...(raw.themes
       ? { themes: { light: raw.themes.light !== false, dark: raw.themes.dark !== false } }
       : {}),
