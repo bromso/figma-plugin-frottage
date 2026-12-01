@@ -1,5 +1,19 @@
 # @repo/design-plugin
 
+## 0.18.0
+
+### Minor Changes
+
+- [#71](https://github.com/bromso/figma-plugin-frottage/pull/71) [`7502af1`](https://github.com/bromso/figma-plugin-frottage/commit/7502af195cc6dc0839ceb12296a87096e874cca8) Thanks [@bromso](https://github.com/bromso)! - File structure: shared components go on the `🧩 Components` page and icons on `⚛️ Icons` (with `---` and `ELEMENTS` added when missing), and a single-device capture goes on its device's page.
+
+- [#73](https://github.com/bromso/figma-plugin-frottage/pull/73) [`4bf7c71`](https://github.com/bromso/figma-plugin-frottage/commit/4bf7c71e07b2586dac0ba26644898a60a63e8440) Thanks [@bromso](https://github.com/bromso)! - File structure: the import fills `🎨 Palette` (each colour in every Color Mode), `🔠 Typography`, `📏 Spacing`, `⬜ Border radius` and `📐 Device` with layers bound to the variables and styles it made.
+
+### Patch Changes
+
+- Updated dependencies [[`7502af1`](https://github.com/bromso/figma-plugin-frottage/commit/7502af195cc6dc0839ceb12296a87096e874cca8), [`4bf7c71`](https://github.com/bromso/figma-plugin-frottage/commit/4bf7c71e07b2586dac0ba26644898a60a63e8440)]:
+  - @repo/ui@2.13.0
+  - @repo/common@2.13.0
+
 ## 0.17.0
 
 ### Minor Changes

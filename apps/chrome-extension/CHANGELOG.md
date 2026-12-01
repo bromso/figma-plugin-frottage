@@ -1,5 +1,15 @@
 # @repo/chrome-extension
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [[`7502af1`](https://github.com/bromso/figma-plugin-frottage/commit/7502af195cc6dc0839ceb12296a87096e874cca8), [`4bf7c71`](https://github.com/bromso/figma-plugin-frottage/commit/4bf7c71e07b2586dac0ba26644898a60a63e8440)]:
+  - @repo/ui@2.13.0
+  - @repo/capture-dom@0.18.0
+  - @repo/capture-schema@0.18.0
+  - @repo/component-probe@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes
