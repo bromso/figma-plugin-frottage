@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as schema from "@repo/capture-schema";
-import {
-  type Capture,
-  type CaptureNode,
-  FrottageFileError,
-  packFrottage,
-} from "@repo/capture-schema";
+import { type Capture, type CaptureNode, packTracer, TracerFileError } from "@repo/capture-schema";
 import * as mapper from "@repo/figma-mapper";
 import { DEFAULT_IMPORT_OPTIONS, type ImportOptions, type PlanOp } from "@repo/figma-mapper";
 import {
@@ -27,7 +22,6 @@ import {
   deviceSetFile,
   fakePort,
   fontFile,
-  frottageFile,
   imageFile,
   languageSetFile,
   namedFile,
@@ -35,6 +29,7 @@ import {
   setFile,
   setFileWithImage,
   siteFile,
+  tracerFile,
   versionFile,
 } from "./helpers";
 
@@ -46,7 +41,7 @@ async function run(file: File, port = fakePort()) {
 
 describe("messageForError", () => {
   test("too-large names both limits, so oversized page data is not told only 256 MB", () => {
-    const text = messageForError(new FrottageFileError("too-large"));
+    const text = messageForError(new TracerFileError("too-large"));
     expect(text).toContain("256 MB");
     expect(text).toContain("64 MB");
   });
@@ -84,8 +79,8 @@ describe("runImports", () => {
     ["  Spaced  ", "https://acme.example/", "Spaced"],
     ["", "https://acme.example/pricing", "acme.example"],
     ["   ", "http://localhost:4173/a", "localhost"],
-    ["", "file:///a/b.html", "Frottage import"],
-    ["", "not a url", "Frottage import"],
+    ["", "file:///a/b.html", "Tracer import"],
+    ["", "not a url", "Tracer import"],
   ])("title %p at %s names the root %p", async (title, url, name) => {
     const { port } = await run(namedFile(title, url));
     expect(port.beginMeta?.name).toBe(name);
@@ -93,7 +88,7 @@ describe("runImports", () => {
 
   test("sends images before ops, and ops in batches of 50", async () => {
     const port = fakePort();
-    await runImports([frottageFile(119)], port, () => {});
+    await runImports([tracerFile(119)], port, () => {});
     expect(port.log[0]).toBe("listFonts");
     expect(port.batchSizes).toEqual([50, 50, 20]);
     expect(port.log.indexOf("begin")).toBeLessThan(port.log.indexOf("batch"));
@@ -117,7 +112,7 @@ describe("runImports", () => {
       tokenFailures: 5,
     };
     const states: ImportState[] = [];
-    await runImports([frottageFile(1)], port, (s) => states.push(s));
+    await runImports([tracerFile(1)], port, (s) => states.push(s));
     expect(states.at(-1)).toMatchObject({
       step: "done",
       stylesCreated: 1,
@@ -149,7 +144,7 @@ describe("runImports", () => {
       layoutFailures: 1,
     };
     const states: ImportState[] = [];
-    await runImports([frottageFile(1)], port, (s) => states.push(s));
+    await runImports([tracerFile(1)], port, (s) => states.push(s));
     expect(states.at(-1)).toMatchObject({
       componentsCreated: 2,
       instancesCreated: 4,
@@ -163,7 +158,7 @@ describe("runImports", () => {
     const port = fakePort();
     port.endResult = { ...port.endResult, hoverVariants: 3, hoverFailures: 2 };
     const states: ImportState[] = [];
-    await runImports([frottageFile(1)], port, (s) => states.push(s));
+    await runImports([tracerFile(1)], port, (s) => states.push(s));
     expect(states.at(-1)).toMatchObject({ hoverVariants: 3, hoverFailures: 2 });
   });
 
@@ -174,10 +169,10 @@ describe("runImports", () => {
   });
 
   test("a newer file says to update and creates nothing", async () => {
-    const { port, states } = await run(frottageFile(1, 2));
+    const { port, states } = await run(tracerFile(1, 2));
     expect(states.at(-1)).toEqual({
       step: "error",
-      message: "This file needs a newer version of Frottage. Update the plugin and try again.",
+      message: "This file needs a newer version of Tracer. Update the plugin and try again.",
     });
     expect(port.log).not.toContain("begin");
   });
@@ -206,7 +201,7 @@ describe("runImports", () => {
   });
 
   test("progress counts ops and finishes at the total", async () => {
-    const { states } = await run(frottageFile(119));
+    const { states } = await run(tracerFile(119));
     const working = states.filter((s) => s.step === "working");
     expect(working.at(-1)).toMatchObject({ step: "working", done: 120, total: 120 });
     expect(working.map((s) => s.done)).toContain(50);
@@ -223,7 +218,7 @@ describe("runImports", () => {
       autoLayoutFrames: 5,
       fallbackFrames: 2,
     };
-    const { states } = await run(frottageFile(2), port);
+    const { states } = await run(tracerFile(2), port);
     const last = states.at(-1);
     expect(last).toMatchObject({
       step: "done",
@@ -240,7 +235,7 @@ describe("runImports", () => {
   test("a failing batch cancels and shows the generic message", async () => {
     const port = fakePort();
     port.failOn = "batch";
-    const { states } = await run(frottageFile(3), port);
+    const { states } = await run(tracerFile(3), port);
     expect(port.log).toContain("cancel");
     expect(states.at(-1)).toEqual({
       step: "error",
@@ -251,7 +246,7 @@ describe("runImports", () => {
   test("an empty rootId is a failure and cancels", async () => {
     const port = fakePort();
     port.endResult = { rootId: "", failedOps: 0 };
-    const { states } = await run(frottageFile(1), port);
+    const { states } = await run(tracerFile(1), port);
     expect(states.at(-1)?.step).toBe("error");
     expect(port.log).toContain("cancel");
   });
@@ -272,23 +267,23 @@ describe("runImports", () => {
     expect(states.at(-1)).toEqual({
       step: "error",
       message:
-        "This isn't a Frottage file. Capture a page with the extension, then choose its .frottage file.",
+        "This isn't a Tracer file. Capture a page with the extension, then choose its .tracer file.",
     });
   });
 });
 
 describe("messageForError", () => {
-  test("a non-frottage file gets a clear message", () => {
-    expect(messageForError(new FrottageFileError("not-a-frottage-file"))).toBe(
-      "This isn't a Frottage file. Capture a page with the extension, then choose its .frottage file."
+  test("a non-tracer file gets a clear message", () => {
+    expect(messageForError(new TracerFileError("not-a-tracer-file"))).toBe(
+      "This isn't a Tracer file. Capture a page with the extension, then choose its .tracer file."
     );
   });
   test("too large names the limit", () => {
-    expect(messageForError(new FrottageFileError("too-large"))).toContain("256 MB");
+    expect(messageForError(new TracerFileError("too-large"))).toContain("256 MB");
   });
   test("every code has a plain sentence without technical detail", () => {
     const codes = [
-      "not-a-frottage-file",
+      "not-a-tracer-file",
       "too-large",
       "too-many-nodes",
       "too-deep",
@@ -298,7 +293,7 @@ describe("messageForError", () => {
       "corrupt-asset",
     ] as const;
     for (const code of codes) {
-      const msg = messageForError(new FrottageFileError(code, "ZodError at root.children[3]"));
+      const msg = messageForError(new TracerFileError(code, "ZodError at root.children[3]"));
       expect(msg).not.toContain("Zod");
       expect(msg.endsWith(".")).toBe(true);
     }
@@ -325,7 +320,7 @@ function linkedFlexFile(): File {
   root.layout.display = "flex";
   for (const [i, child] of root.children.entries()) child.box = { ...child.box, x: i * 50, w: 50 };
   if (root.children[0]?.runs[0]) root.children[0].runs[0].href = "https://example.com/x";
-  return new File([packFrottage(capture, new Map()) as BlobPart], "p.frottage");
+  return new File([packTracer(capture, new Map()) as BlobPart], "p.tracer");
 }
 
 function confirm(decision: ReviewDecision | null, forceReview = false) {
@@ -361,7 +356,7 @@ describe("the review step", () => {
   test("no missing fonts means no review step", async () => {
     const port = fakePort(fonts);
     const session = confirm(null);
-    const states = await runWith(frottageFile(1), port, session);
+    const states = await runWith(tracerFile(1), port, session);
     expect(session.asked).toBe(0);
     expect(states.some((s) => s.step === "review")).toBe(false);
     expect(states.at(-1)?.step).toBe("done");
@@ -429,12 +424,12 @@ describe("the review step", () => {
   test("options are remembered per domain", async () => {
     const port = fakePort(fonts);
     const chosen = { ...DEFAULT_IMPORT_OPTIONS, autoLayout: false, htmlNames: true };
-    await runWith(frottageFile(1), port, confirm({ options: chosen, fonts: new Map() }, true));
+    await runWith(tracerFile(1), port, confirm({ options: chosen, fonts: new Map() }, true));
     expect(port.prefs.get("options:example.com")).toEqual(chosen);
     expect(port.tokensOptions).toEqual(chosen);
     // A plain drop uses them without asking.
     const session = confirm(null);
-    await runWith(frottageFile(1), port, session);
+    await runWith(tracerFile(1), port, session);
     expect(session.asked).toBe(0);
     expect(port.tokensOptions).toEqual(chosen);
     // Another domain keeps the defaults.
@@ -445,10 +440,10 @@ describe("the review step", () => {
   test("malformed stored options are ignored field by field", async () => {
     const port = fakePort(fonts);
     port.prefs.set("options:example.com", { autoLayout: "no", htmlNames: true, extra: 1 });
-    await runWith(frottageFile(1), port, confirm(null));
+    await runWith(tracerFile(1), port, confirm(null));
     expect(port.tokensOptions).toEqual({ ...DEFAULT_IMPORT_OPTIONS, htmlNames: true });
     port.prefs.set("options:example.com", "garbage");
-    await runWith(frottageFile(1), port, confirm(null));
+    await runWith(tracerFile(1), port, confirm(null));
     expect(port.tokensOptions).toEqual(DEFAULT_IMPORT_OPTIONS);
   });
 
@@ -470,7 +465,7 @@ describe("the review step", () => {
 
   test("opening options reviews even with no missing fonts", async () => {
     const port = fakePort(fonts);
-    const states = await runWith(frottageFile(1), port, confirm(null, true));
+    const states = await runWith(tracerFile(1), port, confirm(null, true));
     expect(states.find((s) => s.step === "review")).toMatchObject({ missing: [] });
   });
 
@@ -570,7 +565,7 @@ describe("a user Cancel", () => {
       await begin(meta);
     };
     const states: ImportState[] = [];
-    await runImports([frottageFile(1)], port, (s) => states.push(s), undefined, controller.signal);
+    await runImports([tracerFile(1)], port, (s) => states.push(s), undefined, controller.signal);
     expect(port.log.indexOf("begin")).toBeLessThan(port.log.indexOf("cancel"));
     expect(port.log).not.toContain("batch");
     expect(port.log).not.toContain("end");
@@ -586,13 +581,7 @@ describe("a user Cancel", () => {
       controller.abort();
     };
     const states: ImportState[] = [];
-    await runImports(
-      [frottageFile(120)],
-      port,
-      (s) => states.push(s),
-      undefined,
-      controller.signal
-    );
+    await runImports([tracerFile(120)], port, (s) => states.push(s), undefined, controller.signal);
     expect(port.batchSizes).toHaveLength(1);
     expect(port.log).toContain("cancel");
     expect(states.at(-1)).toEqual({ step: "idle" });
@@ -784,7 +773,7 @@ describe("runImports with several files", () => {
   test("a file that changed between the two reads fails by name", async () => {
     const changing = await imageFile(true);
     const original = changing.arrayBuffer.bind(changing);
-    const plain = await frottageFile(1).arrayBuffer();
+    const plain = await tracerFile(1).arrayBuffer();
     let reads = 0;
     changing.arrayBuffer = () => {
       reads += 1;
@@ -793,7 +782,7 @@ describe("runImports with several files", () => {
     const { states } = await runMany([changing, versionFile({ name: "ok", width: 100 })]);
     const done = states.at(-1);
     if (done?.step !== "done") throw new Error("not done");
-    expect(done.failures.map((f) => f.name)).toEqual(["1280 · img.frottage"]);
+    expect(done.failures.map((f) => f.name)).toEqual(["1280 · img.tracer"]);
     expect(done.versions.map((v) => v.name)).toEqual(["ok"]);
   });
 
@@ -880,7 +869,7 @@ describe("runImports with several files", () => {
     const states: ImportState[] = [];
     const logAt: string[][] = [];
     await runImports(
-      [frottageFile(1), frottageFile(1, 1, "b.frottage")],
+      [tracerFile(1), tracerFile(1, 1, "b.tracer")],
       port,
       (s) => {
         states.push(s);
@@ -961,7 +950,7 @@ describe("a set of versions", () => {
   });
 
   test("a single file keeps the floor of 3 for each token", async () => {
-    const { port } = await runSet([frottageFile(2)]);
+    const { port } = await runSet([tracerFile(2)]);
     expect(port.tokensSent?.textStyles).toEqual([]);
   });
 
@@ -993,7 +982,7 @@ describe("a set of versions", () => {
   test("a page on its own is mapped with layers, a set's versions without", async () => {
     const spy = spyOn(mapper, "mapCaptureParts");
     try {
-      await runSet([frottageFile(2)]);
+      await runSet([tracerFile(2)]);
       expect(spy.mock.calls.length).toBeGreaterThan(0);
       expect(spy.mock.calls.every((call) => call[2]?.layers === true)).toBe(true);
       spy.mockClear();
@@ -1006,7 +995,7 @@ describe("a set of versions", () => {
   });
 
   test("a page on its own sends the Primitives and Theme collections", async () => {
-    const { port } = await runSet([frottageFile(2)]);
+    const { port } = await runSet([tracerFile(2)]);
     expect(port.tokensSent?.layers?.modes).toEqual(["Light"]);
     expect(port.prefs.get("options:example.com") ?? {}).not.toHaveProperty("layers");
   });
@@ -1323,15 +1312,15 @@ describe("a file holding several captures", () => {
   });
 
   test("a one-capture file keeps its file name as the version's name", async () => {
-    const { last } = await runAll([setFile({ name: "mine.frottage", widths: [1280] })]);
-    expect(doneOf(last).versions[0]?.name).toBe("mine.frottage");
+    const { last } = await runAll([setFile({ name: "mine.tracer", widths: [1280] })]);
+    expect(doneOf(last).versions[0]?.name).toBe("mine.tracer");
   });
 
   test("versions from one file are named by label and page, not a repeated file name", async () => {
-    const { last } = await runAll([setFile({ name: "set.frottage", widths: [1512, 834] })]);
+    const { last } = await runAll([setFile({ name: "set.tracer", widths: [1512, 834] })]);
     const names = doneOf(last).versions.map((v) => v.name);
     expect(names).toEqual(["Home | Volvo Group", "Home | Volvo Group"]);
-    expect(names.some((n) => n.includes("set.frottage"))).toBe(false);
+    expect(names.some((n) => n.includes("set.tracer"))).toBe(false);
     const headings = doneOf(last).versions.map((v) => `${v.label} · ${v.name}`);
     expect(headings).toEqual(["1512 · Home | Volvo Group", "834 · Home | Volvo Group"]);
   });
@@ -1366,9 +1355,9 @@ describe("a file holding several captures", () => {
 
   test("two files of three captures each import as one set of six", async () => {
     const { last } = await runAll([
-      setFile({ name: "a.frottage", widths: [1512, 1000, 834] }),
+      setFile({ name: "a.tracer", widths: [1512, 1000, 834] }),
       setFile({
-        name: "b.frottage",
+        name: "b.tracer",
         widths: [1600, 700, 400],
       }),
     ]);
@@ -1394,16 +1383,16 @@ describe("a file holding several captures", () => {
     expect(port.log.filter((l) => l === "begin" || l === "beginSet")).toEqual([]);
     expect(last).toEqual({
       step: "error",
-      message: "Frottage imports up to 16 sizes at a time. Choose fewer files and try again.",
+      message: "Tracer imports up to 16 sizes at a time. Choose fewer files and try again.",
     });
   });
 
   test("a corrupt capture in a set fails that file by name", async () => {
-    const bad = setFile({ name: "bad.frottage", widths: [1512, 834] });
-    const broken = new File([new Uint8Array(await bad.arrayBuffer()).slice(0, 40)], "bad.frottage");
+    const bad = setFile({ name: "bad.tracer", widths: [1512, 834] });
+    const broken = new File([new Uint8Array(await bad.arrayBuffer()).slice(0, 40)], "bad.tracer");
     const { last } = await runAll([broken, versionFile({ name: "ok", width: 100 })]);
     const done = doneOf(last);
-    expect(done.failures.map((f) => f.name)).toEqual(["bad.frottage"]);
+    expect(done.failures.map((f) => f.name)).toEqual(["bad.tracer"]);
     expect(done.versions.map((v) => v.name)).toEqual(["ok"]);
   });
 
@@ -1480,19 +1469,19 @@ describe("the progress count's unit", () => {
 
 describe("images between files", () => {
   test("a two-file drop lets each file's images go before the next file is read", async () => {
-    const first = setFileWithImage([1512, 834], true, "first.frottage");
+    const first = setFileWithImage([1512, 834], true, "first.tracer");
     const second = setFile({
-      name: "second.frottage",
+      name: "second.tracer",
       widths: [400],
       url: "https://other.example/",
     });
     const maps: Map<string, Uint8Array>[] = [];
-    const unpack = schema.unpackFrottageSet;
-    const spy = spyOn(schema, "unpackFrottageSet").mockImplementation(((bytes: Uint8Array) => {
+    const unpack = schema.unpackTracerSet;
+    const spy = spyOn(schema, "unpackTracerSet").mockImplementation(((bytes: Uint8Array) => {
       const result = unpack(bytes);
       maps.push(result.assets);
       return result;
-    }) as typeof schema.unpackFrottageSet);
+    }) as typeof schema.unpackTracerSet);
     let heldWhenSecondRead = -1;
     const read = second.arrayBuffer.bind(second);
     second.arrayBuffer = () => {
@@ -1622,7 +1611,7 @@ describe("a device set", () => {
       first === "Light"
         ? [lightOne, { ...darkOne, pairOf: { theme: "Dark" as const } }]
         : [darkOne, { ...lightOne, pairOf: { theme: "Light" as const } }];
-    return new File([schema.packFrottageSet([main, pair], new Map()) as BlobPart], "page.frottage");
+    return new File([schema.packTracerSet([main, pair], new Map()) as BlobPart], "page.tracer");
   };
   const rootFill = (port: ReturnType<typeof fakePort>) => {
     const root = port.batches.flat().find((op) => op.op === "frame" && op.parent === null);
@@ -1653,15 +1642,13 @@ describe("a device set", () => {
 
   test("one size and its dark pair keep their images", async () => {
     const plain = await imageFile(true);
-    const { captures, assets } = schema.unpackFrottageSet(
-      new Uint8Array(await plain.arrayBuffer())
-    );
+    const { captures, assets } = schema.unpackTracerSet(new Uint8Array(await plain.arrayBuffer()));
     const [only] = captures as [Capture];
-    const bytes = schema.packFrottageSet(
+    const bytes = schema.packTracerSet(
       [only, { ...structuredClone(only), pairOf: { theme: "Dark" as const } }],
       assets
     );
-    const { port } = await run(new File([bytes as BlobPart], "img.frottage"));
+    const { port } = await run(new File([bytes as BlobPart], "img.tracer"));
     expect(port.log).toContain("image");
   });
 
@@ -1846,7 +1833,7 @@ describe("a device set", () => {
       };
       const capture = captureWithTexts(1);
       withFacts(capture);
-      const facts = new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+      const facts = new File([packTracer(capture, new Map()) as BlobPart], "page.tracer");
       const { lines } = await run(facts);
       expect(lines).toEqual([
         "Accessibility: 5 annotations.",
@@ -1968,10 +1955,10 @@ describe("a device set", () => {
         if (capture.version?.device?.id === "phone") capture.site = undefined;
       });
       // Keep only the Laptop captures: drop the Phones, which lost their site.
-      const { packFrottageSet, unpackFrottageSet } = await import("@repo/capture-schema");
-      const { captures } = unpackFrottageSet(new Uint8Array(await file.arrayBuffer()));
+      const { packTracerSet, unpackTracerSet } = await import("@repo/capture-schema");
+      const { captures } = unpackTracerSet(new Uint8Array(await file.arrayBuffer()));
       const laptops = captures.filter((c) => c.site !== undefined);
-      const one = new File([packFrottageSet(laptops, new Map()) as BlobPart], "one.frottage");
+      const one = new File([packTracerSet(laptops, new Map()) as BlobPart], "one.tracer");
       const { review, port } = await runDevices([one]);
       expect(review?.contents?.pages?.map((p) => p.name)).toEqual(["Home", "Pricing"]);
       expect(port.begins.map((b) => b.page?.index)).toEqual([0, 1]);

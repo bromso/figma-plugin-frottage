@@ -3,7 +3,7 @@
 // so that stays in memory only, keyed by the object it belongs to, until `collectAssets` is done.
 
 const SHORT_URL = 200;
-const PLACEHOLDER = /data:@@frottage-(\d+)@@/g;
+const PLACEHOLDER = /data:@@tracer-(\d+)@@/g;
 const URL_IN_CSS = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/;
 const URLS_IN_CSS = new RegExp(URL_IN_CSS.source, "g");
 // Both run to white space or a quote, since stripping too much is the safe direction. Only
@@ -105,7 +105,7 @@ export function shortenDataUrls(value: string): {
       let end = value.indexOf('"', start);
       while (end > 0 && isEscaped(value, end)) end = value.indexOf('"', end + 1);
       if (end < 0) break;
-      text += `${value.slice(pos, start)}data:@@frottage-${urls.length}@@`;
+      text += `${value.slice(pos, start)}data:@@tracer-${urls.length}@@`;
       urls.push(value.slice(start, end).replace(/\\(.)/g, "$1"));
       pos = end;
       at = value.indexOf(marker, end);

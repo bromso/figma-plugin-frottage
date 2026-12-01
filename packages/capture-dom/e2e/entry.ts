@@ -7,7 +7,7 @@ import {
   inOtherTheme,
 } from "../src/index";
 
-(globalThis as unknown as { __frottageCapture: unknown }).__frottageCapture = {
+(globalThis as unknown as { __tracerCapture: unknown }).__tracerCapture = {
   captureDocument,
   collectAssets,
   browserFetchBytes,

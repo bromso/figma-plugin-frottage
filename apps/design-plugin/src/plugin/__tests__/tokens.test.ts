@@ -301,7 +301,7 @@ describe("binding", () => {
 });
 
 describe("repeat imports", () => {
-  test("a repeat import reuses Frottage's tokens", async () => {
+  test("a repeat import reuses Tracer's tokens", async () => {
     const f = fakeFigma();
     await runImport(f);
     const second = await runImport(f);
@@ -378,7 +378,7 @@ describe("repeat imports", () => {
     expect(variablesIn(f)[0]?.name).toBe("color/500");
   });
 
-  test("a Frottage token the user changed is left alone and not reused", async () => {
+  test("a Tracer token the user changed is left alone and not reused", async () => {
     const f = fakeFigma();
     await runImport(f);
     const [style] = stylesIn(f) as [any];
@@ -594,7 +594,7 @@ describe("a user's own tokens", () => {
     expect(f.tokens.count("paints")).toBe(1);
   });
 
-  test("Frottage's own token comes before a user's of the same value", async () => {
+  test("Tracer's own token comes before a user's of the same value", async () => {
     const f = fakeFigma();
     await runImport(f);
     const [own] = variablesIn(f) as [any];
@@ -607,7 +607,7 @@ describe("a user's own tokens", () => {
     expect(rangesOf(textOf(f), "setRangeTextStyleIdAsync")[0].v).toBe(ownStyle.id);
   });
 
-  test("useLocalStyles off skips the user's tokens but still reuses Frottage's", async () => {
+  test("useLocalStyles off skips the user's tokens but still reuses Tracer's", async () => {
     const f = fakeFigma();
     await runImport(f, tokens({ colors: [] }));
     const brand = f.tokens.seedCollection("Brand");
@@ -1155,7 +1155,7 @@ describe("spacing variables", () => {
     expect(end.fallbackFrames).toBe(0);
   });
 
-  test("a gap and a side of padding bind to one Frottage number variable", async () => {
+  test("a gap and a side of padding bind to one Tracer number variable", async () => {
     const f = fakeFigma();
     const keys = { itemSpacing: gap.key, padding: [gap.key, undefined, undefined, undefined] };
     const end = await runImport(f, spacingTokens(), options(), rowOps(keys));
@@ -1351,7 +1351,7 @@ describe("a text style's bindings on the layered path", () => {
     expect(r.tokenFailures).toBe(1);
   });
 
-  test("a Frottage style from an earlier import is reused as it is", async () => {
+  test("a Tracer style from an earlier import is reused as it is", async () => {
     const f = fakeFigma();
     await runImport(f, tokens({ colors: [] }));
     const [style] = stylesIn(f) as [any];

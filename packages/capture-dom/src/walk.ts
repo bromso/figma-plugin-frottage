@@ -1635,7 +1635,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   return {
     schemaVersion: 1,
     capturedAt: env.now(),
-    tool: { name: "frottage", version: env.toolVersion },
+    tool: { name: "tracer", version: env.toolVersion },
     source: {
       url: cleanUrl(win.location.href),
       title: doc.title,

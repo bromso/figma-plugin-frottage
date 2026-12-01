@@ -1,4 +1,4 @@
-import { type Capture, FrottageFileError, unpackFrottageSet } from "@repo/capture-schema";
+import { type Capture, TracerFileError, unpackTracerSet } from "@repo/capture-schema";
 import { sha256Hex } from "@repo/capture-schema/hash";
 import {
   batchOps,
@@ -102,7 +102,7 @@ export type ThemeReport = {
   variablesRenamed: number;
   /** Theme modes the file had no room for. */
   modesDropped: string[];
-  /** The file has collections from an earlier Frottage version, which were left as they are. */
+  /** The file has collections from an earlier Tracer version, which were left as they are. */
   legacyCollections: boolean;
 };
 
@@ -406,16 +406,16 @@ function importName({ title, url }: Capture["source"]): string {
   const name = title.trim();
   if (name) return name;
   try {
-    return new URL(url).hostname || "Frottage import";
+    return new URL(url).hostname || "Tracer import";
   } catch {
-    return "Frottage import";
+    return "Tracer import";
   }
 }
 
 async function verifyAssets(assets: Map<string, Uint8Array>): Promise<void> {
   for (const [key, bytes] of assets) {
     if (!SHA256_KEY.test(key)) continue;
-    if (sha256Hex(bytes) !== key.toLowerCase()) throw new FrottageFileError("corrupt-asset");
+    if (sha256Hex(bytes) !== key.toLowerCase()) throw new TracerFileError("corrupt-asset");
     await yieldToPaint();
   }
 }
@@ -463,9 +463,9 @@ export function failuresHeading(failures: FileFailure[]): string {
   return failureHeading(failures.length, sizes ? "size" : "file");
 }
 
-const TOO_MANY_FILES = `Frottage imports up to ${MAX_FILES} files at a time. Choose fewer files and try again.`;
-const TOO_MANY_CAPTURES = `Frottage imports up to ${MAX_CAPTURES} sizes at a time. Choose fewer files and try again.`;
-const TOO_MANY_PAGES = `Frottage imports up to ${MAX_SITE_PAGES} pages of a site, each with up to ${MAX_CAPTURES} sizes. Capture fewer and try again.`;
+const TOO_MANY_FILES = `Tracer imports up to ${MAX_FILES} files at a time. Choose fewer files and try again.`;
+const TOO_MANY_CAPTURES = `Tracer imports up to ${MAX_CAPTURES} sizes at a time. Choose fewer files and try again.`;
+const TOO_MANY_PAGES = `Tracer imports up to ${MAX_SITE_PAGES} pages of a site, each with up to ${MAX_CAPTURES} sizes. Capture fewer and try again.`;
 const TOO_MANY_BYTES = "These files add up to more than 600 MB. Choose fewer files and try again.";
 
 /**
@@ -473,10 +473,10 @@ const TOO_MANY_BYTES = "These files add up to more than 600 MB. Choose fewer fil
  * against its hash. A file of several captures names each version by its page, not the file.
  */
 export async function loadFile(file: File, verify = true): Promise<LoadedFile[]> {
-  if (file.size > MAX_FILE_BYTES) throw new FrottageFileError("too-large");
+  if (file.size > MAX_FILE_BYTES) throw new TracerFileError("too-large");
   await yieldToPaint();
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const { captures, assets } = unpackFrottageSet(bytes);
+  const { captures, assets } = unpackTracerSet(bytes);
   if (verify) await verifyAssets(assets);
   const several = captures.length > 1;
   return captures.map((capture) => ({
@@ -1773,7 +1773,7 @@ export async function runImports(
       const { file, index } = sourceOf(version);
       const again = (await loadFile(file))[index];
       if (!again || !sameKeys(again.assets, assetKeys.get(version.capture.source))) {
-        throw new FrottageFileError("invalid-capture");
+        throw new TracerFileError("invalid-capture");
       }
       return again.assets;
     };

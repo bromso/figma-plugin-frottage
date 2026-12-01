@@ -29,7 +29,7 @@ export const MIN_USES = 3;
 const HEADING_RATIO = 1.25;
 const MAX_VAR_DEPTH = 16;
 export const MAX_VALUE_LENGTH = 200;
-const FALLBACK_COLLECTION = "Frottage";
+const FALLBACK_COLLECTION = "Tracer";
 /** Spacing variables per file, so that a page with a huge scale can't flood a Figma file. */
 const MAX_SPACING = 200;
 /**

@@ -15,16 +15,18 @@ import type {
 import { createLayerSet, type LayerCounts } from "./layers";
 
 /**
- * Settles a plan's tokens against the file: Frottage's own from an earlier import, then the user's,
+ * Settles a plan's tokens against the file: Tracer's own from an earlier import, then the user's,
  * and otherwise new ones. A user's tokens are only ever read and bound. Any failure here counts and
  * leaves the runs and paints with plain values. Types only from @repo/figma-mapper, as in the
  * applier.
  */
 
+// The product's earlier name: files made before the rename to Tracer carry it, and a re-import
+// finds its own collections, styles and sets by it.
 export const NAMESPACE = "frottage";
 export const VALUE_KEY = "valueKey";
 /**
- * On a collection Frottage made, holding its hostname, so that it's found under any name. Older
+ * On a collection Tracer made, holding its hostname, so that it's found under any name. Older
  * ones have none, and go by their variables' value keys.
  */
 export const COLLECTION_KEY = "collection";
@@ -251,7 +253,7 @@ function takeName(name: string, taken: Set<string>, keepIfFree: boolean): string
   return out;
 }
 
-/** Tokens Frottage made, by the value each was made for. The value may have changed since. */
+/** Tokens Tracer made, by the value each was made for. The value may have changed since. */
 function byOwnKey<T extends TextStyle | Variable>(list: T[]): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const token of list) {
@@ -330,7 +332,7 @@ function heldBy(style: TextStyle, field: TypeField["field"], look: TextLook): nu
   return style.lineHeight.unit === "PIXELS" ? style.lineHeight.value : look.lineHeight;
 }
 
-/** Marks a collection as Frottage's. Failing costs little: its variables' keys still say so. */
+/** Marks a collection as Tracer's. Failing costs little: its variables' keys still say so. */
 export function tagCollection(collection: VariableCollection, tag: string): void {
   try {
     collection.setSharedPluginData(NAMESPACE, COLLECTION_KEY, tag);
@@ -340,7 +342,7 @@ export function tagCollection(collection: VariableCollection, tag: string): void
 }
 
 /** The name for a new collection: a user's of the host's name stays as it is, beside this one. */
-const ownCollectionName = (hostname: string) => `${hostname} (Frottage)`;
+const ownCollectionName = (hostname: string) => `${hostname} (Tracer)`;
 
 function newCollectionName(collections: VariableCollection[], hostname: string): string {
   const free = !collections.some((c) => c.name === hostname);
@@ -348,7 +350,7 @@ function newCollectionName(collections: VariableCollection[], hostname: string):
 }
 
 /**
- * Frottage's collection for this host: by its tag, then by name. One counts as Frottage's when it's
+ * Tracer's collection for this host: by its tag, then by name. One counts as Tracer's when it's
  * tagged, or when all its variables carry a value key, which is how older ones are told apart.
  * Figma doesn't let a plugin add to a remote or extended one, so those are never it.
  */
@@ -565,7 +567,7 @@ export function createTokenSet(api: PluginAPI) {
   ): Promise<void> {
     const lengths = plan.spacing ?? [];
     if (plan.colors.length + lengths.length === 0) return;
-    // Of every type: whether a collection is Frottage's goes by all its variables.
+    // Of every type: whether a collection is Tracer's goes by all its variables.
     const variables = await api.variables.getLocalVariablesAsync();
     const collections = await api.variables.getLocalVariableCollectionsAsync();
     const paintStyles = useLocal ? await api.getLocalPaintStylesAsync() : [];
@@ -631,7 +633,7 @@ export function createTokenSet(api: PluginAPI) {
         failed();
       }
     }
-    // Frottage's own only: spacing has no matching rule that would take a user's by value.
+    // Tracer's own only: spacing has no matching rule that would take a user's by value.
     const heldPx = (v: Variable) => v.valuesByMode[modes.get(v.variableCollectionId) ?? ""];
     for (const token of lengths) {
       if (runtime.overBudget()) {
@@ -829,7 +831,7 @@ export function createTokenSet(api: PluginAPI) {
         : [...wants.keys()].filter((modeId) => !home?.added.has(modeId));
 
     /**
-     * Keys hold every label, so a set with another width finds nothing by key. Frottage's variable
+     * Keys hold every label, so a set with another width finds nothing by key. Tracer's variable
      * of this name stands in if it reads the same at each label they share, and they share one.
      */
     const byName = <T>(name: string, wants: Map<string, T>, first: T, kind: Kind<T>) => {
@@ -845,7 +847,7 @@ export function createTokenSet(api: PluginAPI) {
     };
 
     /**
-     * Frottage's own variable with this key in the home collection, or else this name, filling in
+     * Tracer's own variable with this key in the home collection, or else this name, filling in
      * any new modes.
      */
     const reuseOwn = async <T extends VariableValue>(
@@ -896,7 +898,7 @@ export function createTokenSet(api: PluginAPI) {
     /** The single-version key of the version `leadOf` takes its value from. */
     const leadKey = (from: (string | null)[]) => from[[...modeIds.keys()][0] ?? 0] ?? "";
 
-    /** Follows `resolveColors`: Frottage's own, then the user's, then a new variable. */
+    /** Follows `resolveColors`: Tracer's own, then the user's, then a new variable. */
     const settleFlatColor = async (
       token: PlanModeColor,
       value: RGBA,
@@ -962,7 +964,7 @@ export function createTokenSet(api: PluginAPI) {
       counts.variablesCreated++;
     };
 
-    /** Frottage's own, as a flat color can't be: a length has no user's variable to take. */
+    /** Tracer's own, as a flat color can't be: a length has no user's variable to take. */
     const settleSpacing = async (token: PlanModeSpacing): Promise<void> => {
       const first = token.values[0]?.value;
       if (first === undefined) throw new Error("no value");
@@ -1033,7 +1035,7 @@ export function createTokenSet(api: PluginAPI) {
     };
 
     const settleFlatRole = (role: PlanModeType, look: TextLook) => {
-      // A style of Frottage's bound to modes reads differently in them, whatever it says here.
+      // A style of Tracer's bound to modes reads differently in them, whatever it says here.
       const fits = (s: TextStyle) =>
         sameTextStyle(s, look) && !(s.getSharedPluginData(NAMESPACE, VALUE_KEY) && boundFields(s));
       const found =
@@ -1053,7 +1055,7 @@ export function createTokenSet(api: PluginAPI) {
     };
 
     /**
-     * Frottage's style of this name for a set with another width. A bound field goes by what its
+     * Tracer's style of this name for a set with another width. A bound field goes by what its
      * variable reads at the labels shared, and a field not bound yet has to hold what they all
      * read, or the style wasn't this role's.
      */

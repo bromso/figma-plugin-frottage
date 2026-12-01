@@ -25,7 +25,7 @@ import {
 
 /**
  * Settles a plan's layered collections (Palette, Spacing, Border radius, Typography, Color Mode
- * and Theme), with its effect and gradient styles, against the file. Frottage's own from an
+ * and Theme), with its effect and gradient styles, against the file. Tracer's own from an
  * earlier import are reused where they hold the same values; a user's are only ever read, and
  * bound to. PR #7's two collections are never touched. Any failure here counts and leaves what it
  * was for plain.
@@ -402,7 +402,7 @@ export function createLayerSet(api: PluginAPI) {
       if (list) list.push(h);
       else map.set(key, [h]);
     };
-    /** Frottage's own, by collection and value key, and by collection and name, with and without any `(n)`. */
+    /** Tracer's own, by collection and value key, and by collection and name, with and without any `(n)`. */
     const ownByKey = new Map<string, Held[]>();
     const ownByName = new Map<string, Held[]>();
     // Colors only, as before layers: a number or a string says too little to take a user's.
@@ -451,7 +451,7 @@ export function createLayerSet(api: PluginAPI) {
       };
 
     /**
-     * A new collection's name: the plan's, else `<name> (Frottage)` beside a user's of that name,
+     * A new collection's name: the plan's, else `<name> (Tracer)` beside a user's of that name,
      * or `<name> (<hostname>)` beside another host's; numbered on if that is taken too.
      */
     const nameFor = (name: string): string => {
@@ -460,10 +460,10 @@ export function createLayerSet(api: PluginAPI) {
         return name;
       }
       const users = collections.some((c) => c.name === name && tagIn(c) === "");
-      return freeName(`${name} (${users ? "Frottage" : plan.hostname})`, collectionNames);
+      return freeName(`${name} (${users ? "Tracer" : plan.hostname})`, collectionNames);
     };
 
-    /** Frottage's collection of this kind, by its tag, else a new one. Made only when needed. */
+    /** Tracer's collection of this kind, by its tag, else a new one. Made only when needed. */
     const homeOf = (kind: PlanCollectionKind): Home => {
       const known = homes.get(kind);
       if (known) return known;
@@ -521,7 +521,7 @@ export function createLayerSet(api: PluginAPI) {
       return figmaValue(next, depth + 1);
     };
 
-    /** Frottage's variable of this key or name in the home, holding these values, if any. */
+    /** Tracer's variable of this key or name in the home, holding these values, if any. */
     const reuse = async (
       token: PlanVariable,
       wants: Map<string, VariableValue>,
@@ -650,7 +650,7 @@ export function createLayerSet(api: PluginAPI) {
       }),
     });
 
-    /** Frottage's style of this key or name that looks the same, else a new one. */
+    /** Tracer's style of this key or name that looks the same, else a new one. */
     const settleStyle = <S extends EffectStyle | PaintStyle>(
       token: PlanEffectStyle | PlanGradientStyle,
       styles: S[],

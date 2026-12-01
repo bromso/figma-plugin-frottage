@@ -2009,7 +2009,7 @@ export function createApplier(api: PluginAPI) {
       }
       case "svg": {
         let imported: FrameNode | null = null;
-        // Markup from a `.frottage` file is untrusted: Figma may reject it, and an oversized one is
+        // Markup from a `.tracer` file is untrusted: Figma may reject it, and an oversized one is
         // not worth the parse. Either way the import goes on with a marker where the vector was.
         if (utf8Bytes(op.markup) <= MAX_SVG_BYTES) {
           try {

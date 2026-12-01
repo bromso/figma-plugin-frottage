@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { unpackFrottage, unpackFrottageSet } from "@repo/capture-schema";
+import { unpackTracer, unpackTracerSet } from "@repo/capture-schema";
 import { groupVersions, type LoadedFile, pageKey, siteOrder } from "../versions";
 import { captureWithTexts, deviceSetFile, versionFile } from "./helpers";
 
 async function load(file: File): Promise<LoadedFile> {
-  const { capture, assets } = unpackFrottage(new Uint8Array(await file.arrayBuffer()));
+  const { capture, assets } = unpackTracer(new Uint8Array(await file.arrayBuffer()));
   return { name: file.name, capture, assets };
 }
 
@@ -151,7 +151,7 @@ describe("groupVersions", () => {
       ],
       extras: [{ breakpoint: "lg", width: 1024 }],
     });
-    const { captures, assets } = unpackFrottageSet(new Uint8Array(await file.arrayBuffer()));
+    const { captures, assets } = unpackTracerSet(new Uint8Array(await file.arrayBuffer()));
     const files = captures.map((capture) => ({
       name: capture.version?.label ?? "",
       capture,

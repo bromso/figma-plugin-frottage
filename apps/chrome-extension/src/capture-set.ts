@@ -1,4 +1,4 @@
-import { type Capture, LIMITS, packFrottageSet } from "@repo/capture-schema";
+import { type Capture, LIMITS, packTracerSet } from "@repo/capture-schema";
 
 /** 180 MiB of images plus the capture JSON stays under the 256 MiB import limit. */
 const ASSET_BYTES = 180 * 1024 * 1024;
@@ -67,6 +67,6 @@ export class CaptureSet {
 
   /** The kept captures and the images they list, as one file. */
   pack(): Uint8Array {
-    return packFrottageSet(this.captures, this.assets);
+    return packTracerSet(this.captures, this.assets);
   }
 }

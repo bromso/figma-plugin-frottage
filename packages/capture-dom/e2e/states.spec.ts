@@ -10,7 +10,7 @@ import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
 let walk = "";
 let probe = "";
 const bundle = (entry: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-states-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-states-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -33,10 +33,10 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
   };
-  __frottageProbe: (doc: Document) => number;
+  __tracerProbe: (doc: Document) => number;
 };
 
 async function capture(page: Page): Promise<Capture> {
@@ -45,9 +45,9 @@ async function capture(page: Page): Promise<Capture> {
   await page.addScriptTag({ content: walk });
   const json = await page.evaluate(() => {
     const hooks = globalThis as unknown as Hooks;
-    hooks.__frottageProbe(document);
+    hooks.__tracerProbe(document);
     return JSON.stringify(
-      hooks.__frottageCapture.captureDocument(document, {
+      hooks.__tracerCapture.captureDocument(document, {
         now: () => "2026-01-01T00:00:00.000Z",
         toolVersion: "test",
       })

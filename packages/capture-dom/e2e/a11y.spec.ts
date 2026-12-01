@@ -8,7 +8,7 @@ import type { Capture, CaptureNode } from "@repo/capture-schema";
 
 let walk = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-a11y-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-a11y-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -26,7 +26,7 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
   };
 };
@@ -46,7 +46,7 @@ test("each element records its accessibility facts as Chrome has them", async ({
   await page.addScriptTag({ content: walk });
   const json = await page.evaluate(() =>
     JSON.stringify(
-      (globalThis as unknown as Hooks).__frottageCapture.captureDocument(document, {
+      (globalThis as unknown as Hooks).__tracerCapture.captureDocument(document, {
         now: () => "2026-01-01T00:00:00.000Z",
         toolVersion: "test",
       })

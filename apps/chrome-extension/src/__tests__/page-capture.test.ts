@@ -39,7 +39,7 @@ function deps(overrides: Partial<PageDeps> = {}) {
   };
   return { sent, deps: { ...base, ...overrides } };
 }
-const run = (): RunWindow => ({ __frottageRunId: "r1", innerWidth: 1280 }) as RunWindow;
+const run = (): RunWindow => ({ __tracerRunId: "r1", innerWidth: 1280 }) as RunWindow;
 
 describe("capturePage", () => {
   test("records the run's pages and which one this is, and clears them from the page", async () => {
@@ -47,10 +47,10 @@ describe("capturePage", () => {
     const { deps: d } = deps({ captureDocument: (() => made) as never });
     const win = run();
     const site = { pages: [{ url: "https://a.test/" }, { url: "https://a.test/b" }], index: 1 };
-    (win as RunWindow & { __frottageSite?: unknown }).__frottageSite = site;
+    (win as RunWindow & { __tracerSite?: unknown }).__tracerSite = site;
     await capturePage(win, taggedPage(), d);
     expect(made.site).toEqual(site);
-    expect((win as RunWindow & { __frottageSite?: unknown }).__frottageSite).toBeUndefined();
+    expect((win as RunWindow & { __tracerSite?: unknown }).__tracerSite).toBeUndefined();
   });
   test("a pair capture walks the page in its other theme and says which", async () => {
     const made: Record<string, unknown> = { root: {} };
@@ -64,16 +64,16 @@ describe("capturePage", () => {
       }) as never,
     });
     const win = run();
-    win.__frottagePair = true;
+    win.__tracerPair = true;
     await capturePage(win, taggedPage(), d);
     expect(switched).toBe("dark");
     expect(made.pairOf).toEqual({ theme: "Dark" });
-    expect(win.__frottagePair).toBeUndefined();
+    expect(win.__tracerPair).toBeUndefined();
   });
   test("a pair capture of a page with no dark context fails with that reason", async () => {
     const { sent, deps: d } = deps();
     const win = run();
-    win.__frottagePair = true;
+    win.__tracerPair = true;
     await capturePage(win, taggedPage(), d);
     expect(sent).toContainEqual({ type: "error", message: NO_DARK_CONTEXT });
   });

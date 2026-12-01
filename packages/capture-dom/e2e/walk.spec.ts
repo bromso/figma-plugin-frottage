@@ -20,12 +20,12 @@ import {
   mergeDevices,
 } from "@repo/figma-mapper";
 
-// Bundle the walker once into an IIFE global (`globalThis.__frottageCapture`), so it runs in the
+// Bundle the walker once into an IIFE global (`globalThis.__tracerCapture`), so it runs in the
 // page exactly as the extension would inject it. Playwright runs under Node, so the bundle is built
 // by the Bun CLI (the same Bun.build bundler). The bundle must not contain Zod.
 let bundle = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-walk-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-walk-"));
   const out = join(dir, "walk.js");
   execFileSync(
     "bun",
@@ -43,7 +43,7 @@ test.beforeAll(() => {
 });
 
 type Hook = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (
       doc: Document,
       env: {
@@ -76,9 +76,9 @@ async function runCapture(page: Page, now: string, options: CaptureOptions = {})
   const json = await page.evaluate(
     ({ at, closed, collapse }) => {
       type Roots = WeakMap<Element, ShadowRoot>;
-      const roots = (window as unknown as { __frottageClosedRoots?: Roots }).__frottageClosedRoots;
+      const roots = (window as unknown as { __tracerClosedRoots?: Roots }).__tracerClosedRoots;
       return JSON.stringify(
-        (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+        (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
           now: () => at,
           toolVersion: "test",
           ...(closed ? { getShadowRoot: (el: Element) => roots?.get(el) ?? el.shadowRoot } : {}),
@@ -298,7 +298,7 @@ test("never reads .value on a password, text-like input or textarea", async ({ p
         },
       });
     }
-    (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
     });
@@ -616,7 +616,7 @@ test("never reads .value inside a shadow root", async ({ page }) => {
         });
       }
     }
-    (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
     });
@@ -644,7 +644,7 @@ test("a user-agent host's shadow root is never read, whatever getShadowRoot retu
       },
     });
     const hosts = ["input", "textarea", "select", "video", "details"];
-    const c = (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    const c = (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
       getShadowRoot: (el) =>
@@ -901,7 +901,7 @@ test("SVG capture never reads typed values", async ({ page }) => {
         },
       });
     }
-    (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
     });
@@ -1372,7 +1372,7 @@ test("the text of an editable element is not read at all", async ({ page }) => {
         counted(walker.currentNode, "textContent");
       }
     }
-    (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
     });
@@ -1403,7 +1403,7 @@ test("tags, roles and font families named after Object.prototype are plain strin
   await page.addScriptTag({ content: bundle });
   // Not through JSON, which would drop a function or an object in a string field.
   const out = await page.evaluate(() => {
-    const c = (globalThis as unknown as Hook).__frottageCapture.captureDocument(document, {
+    const c = (globalThis as unknown as Hook).__tracerCapture.captureDocument(document, {
       now: () => "x",
       toolVersion: "t",
     });
@@ -2859,7 +2859,7 @@ async function addButtons(page: Page, label: string): Promise<void> {
       const button = document.createElement("button");
       button.className = kind;
       button.textContent = words;
-      button.setAttribute("data-frottage-component", tag(props));
+      button.setAttribute("data-tracer-component", tag(props));
       actions.append(button);
     }
     document.querySelector("main")?.append(actions);

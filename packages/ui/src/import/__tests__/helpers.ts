@@ -1,9 +1,4 @@
-import {
-  type Capture,
-  type CaptureNode,
-  packFrottage,
-  packFrottageSet,
-} from "@repo/capture-schema";
+import { type Capture, type CaptureNode, packTracer, packTracerSet } from "@repo/capture-schema";
 import { sha256Hex } from "@repo/capture-schema/hash";
 import type {
   FontRef,
@@ -84,7 +79,7 @@ export function captureWithTexts(count: number, version = 1, family = "Inter"): 
   return {
     schemaVersion: version,
     capturedAt: "2026-10-31T00:00:00.000Z",
-    tool: { name: "frottage", version: "0.0.0" },
+    tool: { name: "tracer", version: "0.0.0" },
     source: {
       url: "https://example.com/",
       title: "Example",
@@ -108,12 +103,12 @@ export function captureWithTexts(count: number, version = 1, family = "Inter"): 
 export function fontFile(family: string, url = "https://example.com/"): File {
   const capture = captureWithTexts(1, 1, family);
   capture.source.url = url;
-  return new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+  return new File([packTracer(capture, new Map()) as BlobPart], "page.tracer");
 }
 
 /** A File of a packed capture: the root frame plus `texts` text layers. */
-export function frottageFile(texts: number, version = 1, name = "page.frottage"): File {
-  const bytes = packFrottage(captureWithTexts(texts, version), new Map());
+export function tracerFile(texts: number, version = 1, name = "page.tracer"): File {
+  const bytes = packTracer(captureWithTexts(texts, version), new Map());
   return new File([bytes as BlobPart], name);
 }
 
@@ -126,7 +121,7 @@ export function repeatedFile(count: number, language?: Capture["language"]): Fil
     return { ...card, semantic: { tag: "x-card" } } as CaptureNode;
   });
   capture.root = element("root", cards);
-  return new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+  return new File([packTracer(capture, new Map()) as BlobPart], "page.tracer");
 }
 
 /**
@@ -159,7 +154,7 @@ export function themedFile(
   const root = capture.root as { children: CaptureNode[] };
   capture.root = element("root", [...root.children, ...frames]);
   edit?.(capture);
-  return new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+  return new File([packTracer(capture, new Map()) as BlobPart], "page.tracer");
 }
 
 export type FakePort = ImportPort & {
@@ -360,8 +355,8 @@ export async function imageFile(good: boolean, edit?: (capture: Capture) => void
     } as CaptureNode,
   ];
   edit?.(capture);
-  const bytes = packFrottage(capture, new Map([[key, PNG]]));
-  return new File([bytes as BlobPart], "img.frottage");
+  const bytes = packTracer(capture, new Map([[key, PNG]]));
+  return new File([bytes as BlobPart], "img.tracer");
 }
 
 /** A file whose one image was downscaled during capture. */
@@ -383,7 +378,7 @@ export function namedFile(title: string, url: string): File {
   const capture = captureWithTexts(1);
   capture.source.title = title;
   capture.source.url = url;
-  return new File([packFrottage(capture, new Map()) as BlobPart], "page.frottage");
+  return new File([packTracer(capture, new Map()) as BlobPart], "page.tracer");
 }
 
 /** A File of one page version: its URL, client width, and label and kind when it has them. */
@@ -404,7 +399,7 @@ export function versionFile(opts: {
     capture.root = captureWithTexts(opts.texts, 1, opts.family).root;
   }
   if (opts.label) capture.version = { label: opts.label, kind: opts.kind ?? "viewport" };
-  return new File([packFrottage(capture, new Map()) as BlobPart], opts.name);
+  return new File([packTracer(capture, new Map()) as BlobPart], opts.name);
 }
 
 /** A File holding one capture per width, of one page, each labelled by its width. */
@@ -426,12 +421,12 @@ export function setFile(opts: {
     opts.edit?.(capture, i);
     return capture;
   });
-  const bytes = packFrottageSet(captures, opts.assets ?? new Map());
-  return new File([bytes as BlobPart], opts.name ?? "set.frottage");
+  const bytes = packTracerSet(captures, opts.assets ?? new Map());
+  return new File([bytes as BlobPart], opts.name ?? "set.tracer");
 }
 
 /** A set file whose every capture shows one image, which is packed once. */
-export function setFileWithImage(widths: number[], good = true, name = "set.frottage"): File {
+export function setFileWithImage(widths: number[], good = true, name = "set.tracer"): File {
   const key = good ? sha256Hex(PNG) : "a".repeat(64);
   return setFile({
     name,
@@ -528,8 +523,8 @@ export function deviceSetFile(opts: {
       ])
     : devices;
   // Extras first, so the import has to put them after the devices.
-  const bytes = packFrottageSet([...extras, ...paired], new Map());
-  return new File([bytes as BlobPart], opts.name ?? "devices.frottage");
+  const bytes = packTracerSet([...extras, ...paired], new Map());
+  return new File([bytes as BlobPart], opts.name ?? "devices.tracer");
 }
 
 /**
@@ -554,7 +549,7 @@ export function languageSetFile(phoneTexts = 0, phone = true): File {
     capture.language = { code, name, url, current: code === "en" };
     return capture;
   };
-  const bytes = packFrottageSet(
+  const bytes = packTracerSet(
     [
       make("Laptop", 1512, "en", 3),
       ...(phone ? [make("Phone", 390, "en", 3)] : []),
@@ -563,7 +558,7 @@ export function languageSetFile(phoneTexts = 0, phone = true): File {
     ],
     new Map()
   );
-  return new File([bytes as BlobPart], "languages.frottage");
+  return new File([bytes as BlobPart], "languages.tracer");
 }
 
 /** Three buttons the page's code names `Button`, which differ by `variant` and by their look. */
@@ -618,5 +613,5 @@ export function siteFile(
       return capture;
     })
   );
-  return new File([packFrottageSet(captures, new Map()) as BlobPart], "site.frottage");
+  return new File([packTracerSet(captures, new Map()) as BlobPart], "site.tracer");
 }

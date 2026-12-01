@@ -11,7 +11,7 @@ import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
 let walk = "";
 let probe = "";
 const bundle = (entry: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-components-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-components-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -34,13 +34,13 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (
       doc: Document,
       env: { now: () => string; toolVersion: string; collapseWrappers?: boolean }
     ) => Capture;
   };
-  __frottageProbe: (doc: Document) => number;
+  __tracerProbe: (doc: Document) => number;
 };
 
 type Options = { collapseWrappers?: boolean; probe?: boolean };
@@ -53,17 +53,17 @@ async function capture(page: Page, options: Options = {}): Promise<Capture> {
     ({ collapse, run }) => {
       const hooks = globalThis as unknown as Hooks;
       if (run) {
-        hooks.__frottageProbe(document);
+        hooks.__tracerProbe(document);
         // What a page script could write after the probe: a prop the privacy rule refuses.
         for (const el of document.querySelectorAll(".forged")) {
           el.setAttribute(
-            "data-frottage-component",
+            "data-tracer-component",
             '{"source":"react","name":"Panel","props":{"onClick":true}}'
           );
         }
       }
       return JSON.stringify(
-        hooks.__frottageCapture.captureDocument(document, {
+        hooks.__tracerCapture.captureDocument(document, {
           now: () => "2026-01-01T00:00:00.000Z",
           toolVersion: "test",
           collapseWrappers: collapse,

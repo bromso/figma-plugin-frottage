@@ -209,12 +209,12 @@ describe("inOtherTheme", () => {
     const doc = page("a b", { style: "color-scheme: light" });
     const seen = await inOtherTheme(doc, { kind: "class", name: "dark" }, () => ({
       cls: doc.documentElement.className,
-      styles: doc.querySelectorAll("style[data-frottage-pass]").length,
+      styles: doc.querySelectorAll("style[data-tracer-pass]").length,
     }));
     expect(seen).toEqual({ theme: "Dark", value: { cls: "a b dark", styles: 1 } });
     expect(doc.documentElement.getAttribute("class")).toBe("a b");
     expect(doc.documentElement.getAttribute("style")).toBe("color-scheme: light");
-    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+    expect(doc.querySelectorAll("style[data-tracer-pass]").length).toBe(0);
   });
 
   test("a dark page is captured in Light; the class keeps its place after", async () => {
@@ -237,7 +237,7 @@ describe("inOtherTheme", () => {
       })
     ).rejects.toThrow("walk failed");
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
-    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+    expect(doc.querySelectorAll("style[data-tracer-pass]").length).toBe(0);
   });
 
   test("next-themes' light class comes off while dark, and the inline colour scheme follows", async () => {
@@ -257,6 +257,6 @@ describe("inOtherTheme", () => {
       inOtherTheme(doc, { kind: "class", name: "dark" }, () => "walked")
     ).rejects.toThrow(SWITCH_HAD_NO_EFFECT);
     expect(doc.documentElement.getAttribute("class")).toBe("");
-    expect(doc.querySelectorAll("style[data-frottage-pass]").length).toBe(0);
+    expect(doc.querySelectorAll("style[data-tracer-pass]").length).toBe(0);
   });
 });

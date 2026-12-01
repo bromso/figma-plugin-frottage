@@ -9,7 +9,7 @@ import type { Capture, CaptureNode } from "@repo/capture-schema";
 // The walker bundled as the extension injects it: once per capture, into the same document.
 let walk = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-keys-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-keys-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -27,7 +27,7 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
   };
 };
@@ -37,7 +37,7 @@ async function capture(page: Page): Promise<Capture> {
   await page.addScriptTag({ content: walk });
   const json = await page.evaluate(() =>
     JSON.stringify(
-      (globalThis as unknown as Hooks).__frottageCapture.captureDocument(document, {
+      (globalThis as unknown as Hooks).__tracerCapture.captureDocument(document, {
         now: () => "2026-01-01T00:00:00.000Z",
         toolVersion: "test",
       })

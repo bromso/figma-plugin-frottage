@@ -8,7 +8,7 @@ import type { Capture, CaptureNode } from "@repo/capture-schema";
 
 let walk = "";
 test.beforeAll(() => {
-  const dir = mkdtempSync(join(tmpdir(), "frottage-transformed-"));
+  const dir = mkdtempSync(join(tmpdir(), "tracer-transformed-"));
   const out = join(dir, "out.js");
   execFileSync(
     "bun",
@@ -26,7 +26,7 @@ test.beforeAll(() => {
 });
 
 type Hooks = {
-  __frottageCapture: {
+  __tracerCapture: {
     captureDocument: (doc: Document, env: { now: () => string; toolVersion: string }) => Capture;
   };
 };
@@ -48,7 +48,7 @@ test("an element moved by a transform keeps its true size, not a whole number of
   await page.addScriptTag({ content: walk });
   const json = await page.evaluate(() =>
     JSON.stringify(
-      (globalThis as unknown as Hooks).__frottageCapture.captureDocument(document, {
+      (globalThis as unknown as Hooks).__tracerCapture.captureDocument(document, {
         now: () => "2026-01-01T00:00:00.000Z",
         toolVersion: "test",
       })

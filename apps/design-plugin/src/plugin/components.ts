@@ -20,7 +20,7 @@ const GAP = 40;
 const WRAP_AT = 1600;
 /** Between the variants of a set. */
 const VARIANT_GAP = 24;
-/** The shared plugin data key that marks a set as Frottage's: `<host>#component:<Name>`. */
+/** The shared plugin data key that marks a set as Tracer's: `<host>#component:<Name>`. */
 export const COMPONENT_KEY = "component";
 
 /** What a definition's root says about the component it makes. */
@@ -294,7 +294,7 @@ export function createComponentSet(
 
   const tagOf = (name: string) => `${host()}#component:${name}`;
 
-  /** Frottage's set of `name` for this host on the page, from an earlier import. */
+  /** Tracer's set of `name` for this host on the page, from an earlier import. */
   function taggedSet(name: string): ComponentSetNode | null {
     if (!fileSets) {
       try {

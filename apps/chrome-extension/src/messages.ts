@@ -10,12 +10,12 @@ import type { HeldTab, ReleaseOutcome } from "./tab-hold";
 export const NO_DARK_CONTEXT = "This page has no dark mode the capture can switch.";
 
 /** Prefix of the port the page script opens to the service worker. */
-export const CAPTURE_PORT = "frottage-capture:";
+export const CAPTURE_PORT = "tracer-capture:";
 /** Prefix of the port the service worker opens to the offscreen document to pass chunks on. */
-export const RELAY_PORT = "frottage-relay:";
+export const RELAY_PORT = "tracer-relay:";
 
 /** Prefix of the port the page script opens, one per image: `<prefix><runId>:<nonce>`. */
-export const IMAGE_PORT = "frottage-image:";
+export const IMAGE_PORT = "tracer-image:";
 
 /** Page script to worker, once per image port. */
 export type ImageRequest = { type: "fetch-image"; url: string };

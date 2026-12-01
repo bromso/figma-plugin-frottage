@@ -6,7 +6,7 @@ export type KeyRegistry = {
 };
 
 type Registries = WeakMap<Document, KeyRegistry>;
-const HOLDER = "__frottageKeys";
+const HOLDER = "__tracerKeys";
 
 /**
  * The registry of `doc`, made on first use and kept on `globalThis` for the document's life. The

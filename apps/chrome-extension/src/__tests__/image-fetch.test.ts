@@ -46,7 +46,7 @@ function fakeFetch(
 }
 
 /** Two linked ports: what the page posts reaches the worker, and the other way round. */
-function pair(sender: PortLike["sender"], name = "frottage-image:run1:n1") {
+function pair(sender: PortLike["sender"], name = "tracer-image:run1:n1") {
   const page = { msg: [] as Array<(m: unknown) => void>, dis: [] as Array<() => void> };
   const worker = { msg: [] as Array<(m: unknown) => void>, dis: [] as Array<() => void> };
   let closed = false;
@@ -428,7 +428,7 @@ describe("the run behind a port", () => {
   test("the worker asks about the run named in the port, and fetches only when it is live", async () => {
     const asked: string[] = [];
     const f = fakeFetch(new Uint8Array([1]));
-    const p = pair(sender, "frottage-image:run-42:abc");
+    const p = pair(sender, "tracer-image:run-42:abc");
     serveImagePort(
       p.workerPort,
       base(f, async (id) => {
@@ -455,7 +455,7 @@ describe("the run behind a port", () => {
 
   test("a port with no run id is refused", () => {
     const f = fakeFetch(new Uint8Array([1]));
-    const p = pair(sender, "frottage-image:");
+    const p = pair(sender, "tracer-image:");
     serveImagePort(
       p.workerPort,
       base(f, async () => true)
