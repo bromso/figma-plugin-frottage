@@ -53,3 +53,28 @@ An independent review found 7 bugs. All are fixed, with tests:
 - A resting rule that overrides a state rule by coming later at equal specificity is not seen. For example, a site-wide `:focus-visible { outline }` placed before `.outline-none` reads as an outline Chrome wouldn't draw. Mainline has no such rule.
 - Focus and Disabled sit on the first element in a component that takes focus. A component with several focusable parts gets states on the first only.
 - States drawn by script, and `:focus-within`, are not read.
+
+## Stage 2: states as variants (Mainline debug merge, Laptop)
+
+The stage 1 capture, mapped with the default options:
+
+| Component | States |
+|---|---|
+| Button, each of its 3 variants (Variant × Size) | Hover, Focus, Disabled |
+| Switch | Disabled |
+| CollapsibleTrigger, Collapsible, Accordion, NavigationMenuItem, Card, CardContent | Hover |
+
+- **Report line:** `States: 7 components with Hover, 1 with Focus, 2 with Disabled.`
+- **Disabled folded into State:** Button had four variants with the option off (Variant × Size × Disabled) and has three with it on. The two carousel arrows' code passes `disabled`, but the page showed them enabled when captured: no `disabled` attribute, opacity 1. So they are enabled instances, as the page showed them. An occurrence counts as disabled only when the element its disabled rules sit on is disabled and looks it.
+- **One button more stays plain (5 against 4):** the theme toggle. With the option off it had a variant to itself (`Disabled=false`). Now it shares the outline icon combination with the carousel arrows, and its icon sits differently from theirs, which is the existing "different icon place" limit.
+- **Hover reaches into nested components, as hovering does on the page:** a card holding a button gets a Hover variant showing that button hovered. Focus and Disabled stop at nested components, which carry their own.
+- **Fixed after review:** an independent review found 8 bugs, all fixed with tests:
+  - A disabled button that stays a plain layer keeps its dimming; the fold now hands the opacity back to any layer that didn't become an instance.
+  - A disabled button inside a repeated card is neither lost nor spread to every card; only occurrences on the page itself fold.
+  - A disabled element beside the one the rules sit on (a submit beside a field) no longer disables the component.
+  - The device merge's input keeps which occurrences were disabled.
+  - A later device frame's instances get their Disabled state.
+  - No instance is set to a state variant Figma refused to make, so there is no false "properties" note.
+  - Failures are counted per component.
+  - The "swapped component" warning no longer counts Focus and Disabled left out on purpose.
+- **Not checked yet:** a real import, and the option's import time. The owner checks both in real Figma.

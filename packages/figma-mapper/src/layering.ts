@@ -176,7 +176,13 @@ function visitKeys(layers: StagedLayers, plan: LayeringPlan, rekey: Rekey) {
         if (op.layout.mode !== "NONE" && op.layout.spacingKeys) {
           rekeySpacing(op.layout.spacingKeys, rekey);
         }
-        for (const patch of op.component?.hover ?? []) {
+        const component = op.component;
+        const patches = [
+          ...(component?.hover ?? []),
+          ...(component?.focus ?? []),
+          ...(component?.disabled ?? []),
+        ];
+        for (const patch of patches) {
           for (const paint of patch.fills ?? []) rekeyPaint(paint, rekey);
         }
         break;

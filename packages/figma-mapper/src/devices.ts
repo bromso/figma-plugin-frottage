@@ -2,7 +2,7 @@ import type { Capture, PageLanguage } from "@repo/capture-schema";
 import { breakpointName } from "@repo/capture-schema/css-values";
 import { isRadiusDiffers, isThemeNote, MAX_VARIABLES } from "./catalogue";
 import { canvasInstances, extractComponents } from "./components";
-import type { HoverPatch } from "./hover";
+import type { StatePatches } from "./hover";
 import { languageHrefMap, pairTexts } from "./languages";
 import { COLLECTION_NAMES, COLLECTION_ORDER, orderVariables } from "./layering";
 import { isSectionName } from "./names";
@@ -25,6 +25,7 @@ import {
   unifyPages,
   WIDTH_KEY,
 } from "./responsive";
+import { settleDisabled } from "./states";
 import {
   type ComponentInput,
   componentLines,
@@ -908,7 +909,7 @@ function mergeSet(entries: DeviceEntry[], options: MergeOptions): SetMerge {
             hovers: new Map(
               [...hovers].map(([id, patch]) => [
                 id,
-                rekeyed(patch, themeKey, styleKey) as HoverPatch,
+                rekeyed(patch, themeKey, styleKey) as StatePatches,
               ])
             ),
           }
@@ -1154,7 +1155,8 @@ function shareComponents(
     const made = shared.definitions.filter((d) => d.owner === k).length;
     next[i] = {
       ...plan,
-      ops: found.ops.filter((op) => !own.has(op)),
+      // Whether an occurrence was disabled is on its instance now; a plain layer keeps its look.
+      ops: settleDisabled(found.ops.filter((op) => !own.has(op))),
       report: {
         ...plan.report,
         warnings: plan.report.warnings.filter((line) => !lines.has(line)),

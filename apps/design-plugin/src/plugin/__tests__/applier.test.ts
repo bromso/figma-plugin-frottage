@@ -555,7 +555,7 @@ test("a bad stroke weight drops the stroke, not the frame", async () => {
   await a.applyBatch([frame("a", null, { strokes })]);
   const r = await a.end();
   expect(r.failedOps).toBe(0);
-  expect(f.node(r.rootId).strokes).toBeUndefined();
+  expect(f.node(r.rootId).strokes).toEqual([]);
 });
 
 const textNodeOf = (f: ReturnType<typeof fakeFigma>) =>
@@ -2606,6 +2606,70 @@ describe("a device set", () => {
   }
   const liveSets = (f: ReturnType<typeof fakeFigma>) =>
     f.created.filter((n) => n.type === "COMPONENT_SET" && !n.removed);
+
+  test("a later frame's disabled instances show Disabled, in a set and on a plain main", async () => {
+    const disabled = [{ path: [], opacity: 0.5 }];
+    const card: PlanOp[] = [
+      frame("x-card/n", null, {
+        name: "x-card",
+        w: 80,
+        h: 30,
+        fills,
+        childCount: 1,
+        component: { key: "x-card", name: "x-card", disabled },
+      }),
+      textOp("x-card/t", "x-card/n", [run(0, 5, inter)]),
+    ];
+    const { f } = await importShared({
+      devices: [
+        { device: "Desktop", breakpoint: "lg", w: 1440 },
+        { device: "Phone", breakpoint: "base", w: 390 },
+      ],
+      brings: [[...sharedButtons({ disabled }), ...card], null],
+      moreKeys: ["x-card"],
+      ops: (index) => [
+        frame("a", null, { w: 400, h: 800, fills, childCount: 2 }),
+        { ...buttonOn(`b-${index}`, "outline"), state: "Disabled" } as PlanOp,
+        {
+          op: "instance",
+          id: `c-${index}`,
+          parent: "a",
+          name: "x-card",
+          x: 0,
+          y: 40,
+          w: 80,
+          h: 30,
+          key: "x-card",
+          resize: false,
+          overrides: [],
+          state: "Disabled",
+        },
+      ],
+    });
+    const frames = sectionOf(f).children as FakeNode[];
+    expect(frames).toHaveLength(2);
+    for (const frameNode of frames) {
+      const [button, cardNode] = frameNode.children as [FakeNode, FakeNode];
+      expect(button.componentProperties.State.value).toBe("Disabled");
+      expect(cardNode.componentProperties.State.value).toBe("Disabled");
+    }
+  });
+
+  test("an instance asks for no Disabled variant that Figma refused to make", async () => {
+    // The copy fails to paint (no such layer), so the set has no Disabled to switch to.
+    const broken = [{ path: [7], opacity: 0.5 }];
+    const { f, ends } = await importShared({
+      devices: [{ device: "Desktop", breakpoint: "lg", w: 1440 }],
+      brings: [sharedButtons({ disabled: broken })],
+      ops: () => [
+        frame("a", null, { w: 400, h: 800, fills, childCount: 1 }),
+        { ...buttonOn("b", "outline"), state: "Disabled" } as PlanOp,
+      ],
+    });
+    const [frameNode] = sectionOf(f).children as [FakeNode];
+    expect((frameNode.children[0] as FakeNode).componentProperties.State?.value).toBe("Default");
+    expect(ends[0]?.componentNotes ?? []).toEqual([]);
+  });
 
   test("a frame after one that failed brings the shared definitions, made only once", async () => {
     // The first frame makes the default variant only, then fails; the next brings all again.

@@ -1646,7 +1646,9 @@ export function createApplier(api: PluginAPI) {
       if (definition) markBroken(definition);
     } else {
       // First, so that an icon this swaps in takes the size an override then gives it.
-      if (op.properties) holderOf(op.key)?.setProperties(op.key, node, op.properties);
+      if (op.properties || op.state) {
+        holderOf(op.key)?.setProperties(op.key, node, op.properties ?? {}, op.state);
+      }
       await applyOverrides(node, op.overrides);
       fillSlots(node, op);
     }

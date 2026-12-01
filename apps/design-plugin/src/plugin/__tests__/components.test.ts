@@ -1786,3 +1786,100 @@ describe("slots", () => {
     expect(r.failedOps).toBe(1);
   });
 });
+
+describe("states as variants", () => {
+  const GREY = { r: 0.6, g: 0.6, b: 0.6, a: 0.5 };
+  const states = {
+    hover: [{ path: [], fills: blueFill }],
+    focus: [{ path: [], outline: { color: GREY, width: 3, offset: 0 } }],
+    disabled: [{ path: [], opacity: 0.5 }],
+  };
+
+  test("each variant gets Default, Hover, Focus and Disabled, in that order", async () => {
+    const page = [
+      ...iconDefs(),
+      ...BUTTONS.flatMap((v) => variant(v, states)),
+      frame("root", null, { childCount: 2 }),
+      instance("b0", "root", buttonKey(BUTTONS[0] as Values), { properties: LABELS[0] }),
+      instance("b1", "root", buttonKey(BUTTONS[1] as Values), {
+        properties: LABELS[1],
+        state: "Disabled",
+      }),
+    ];
+    const { f, r, root } = await importButtons(page);
+    const [set] = buttonSets(f) as [FakeNode];
+    const names = (set.children as FakeNode[]).map((v) => v.name);
+    expect(names.filter((n) => n.startsWith("Variant=default, Size=default"))).toEqual([
+      "Variant=default, Size=default, State=Default",
+      "Variant=default, Size=default, State=Hover",
+      "Variant=default, Size=default, State=Focus",
+      "Variant=default, Size=default, State=Disabled",
+    ]);
+    expect(r).toMatchObject({ hoverVariants: 9, hoverFailures: 0 });
+    const [enabled, disabled] = root.children as [FakeNode, FakeNode];
+    expect(enabled.componentProperties.State.value).toBe("Default");
+    expect(disabled.componentProperties.State.value).toBe("Disabled");
+    expect(disabled.componentProperties.Variant.value).toBe("outline");
+  });
+
+  test("a focus outline is an outside stroke, or a ring beside a stroke of its own", async () => {
+    const { f } = await importButtons([
+      ...iconDefs(),
+      ...variant(BUTTONS[0] as Values, states),
+      ...variant(BUTTONS[1] as Values, {
+        focus: [{ path: [], outline: { color: GREY, width: 3, offset: 2 } }],
+      }).map((op, i) =>
+        i === 0 && op.op === "frame"
+          ? {
+              ...op,
+              strokes: {
+                color: RED,
+                opacity: 1,
+                weights: { top: 1, right: 1, bottom: 1, left: 1 },
+              },
+            }
+          : op
+      ),
+      frame("root", null, { childCount: 0 }),
+    ]);
+    const [set] = buttonSets(f) as [FakeNode];
+    const focus = (prefix: string) =>
+      (set.children as FakeNode[]).find((v) => v.name === `${prefix}, State=Focus`) as FakeNode;
+    const plain = focus("Variant=default, Size=default");
+    expect(plain.strokes).toHaveLength(1);
+    expect(plain.strokeAlign).toBe("OUTSIDE");
+    expect(plain.strokeWeight).toBe(3);
+    const stroked = focus("Variant=outline, Size=default");
+    expect(stroked.effects.at(-1)).toMatchObject({ type: "DROP_SHADOW", spread: 3, radius: 0 });
+  });
+
+  test("a plain main gets a State set, and a disabled instance of it shows Disabled", async () => {
+    const page: PlanOp[] = [
+      main("x-card", {
+        childCount: 1,
+        component: { key: "x-card", name: "x-card", ...states },
+      }),
+      text("x-card/t", "x-card/n"),
+      frame("root", null, { childCount: 2 }),
+      instance("i0", "root", "x-card"),
+      instance("i1", "root", "x-card", { state: "Disabled" }),
+    ];
+    const { f, root } = await imported(page);
+    const [set] = setsOf(f) as [FakeNode];
+    expect(set.children.map((v: FakeNode) => v.name)).toEqual([
+      "State=Default",
+      "State=Hover",
+      "State=Focus",
+      "State=Disabled",
+    ]);
+    const [first, second] = root.children as [FakeNode, FakeNode];
+    expect(first.componentProperties.State.value).toBe("Default");
+    expect(second.componentProperties.State.value).toBe("Disabled");
+  });
+
+  test("a hover-only main makes the same set as before", async () => {
+    const { f } = await imported(hovered());
+    const [set] = setsOf(f) as [FakeNode];
+    expect(set.children.map((v: FakeNode) => v.name)).toEqual(["State=Default", "State=Hover"]);
+  });
+});

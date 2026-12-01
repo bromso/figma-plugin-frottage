@@ -893,8 +893,8 @@ describe("options", () => {
     expect(instances(p)).toHaveLength(2);
   });
 
-  test("hover components start off", () => {
-    expect(DEFAULT_IMPORT_OPTIONS.hoverComponents).toBe(false);
+  test("component states start on", () => {
+    expect(DEFAULT_IMPORT_OPTIONS.hoverComponents).toBe(true);
   });
 });
 
@@ -915,7 +915,10 @@ describe("hover patches", () => {
   };
 
   test("hoverComponents off emits no patch", () => {
-    const p = plan([button("a", { backgroundColor: blue }), button("b")], on);
+    const p = plan([button("a", { backgroundColor: blue }), button("b")], {
+      ...on,
+      hoverComponents: false,
+    });
     expect(definitions(p)).toHaveLength(1);
     expect(hoverOf(p)).toBeUndefined();
   });
@@ -1138,7 +1141,7 @@ describe("hover patches", () => {
         expect(mainOf(p)).toBeDefined();
         expect(mainOf(p)?.component?.hover).toBeUndefined();
         expect(p.report.warnings.filter((w) => /swapped/.test(w))).toEqual([
-          "Hover changes on 2 layers inside a swapped component were left out.",
+          "State changes on 2 layers inside a swapped component were left out.",
         ]);
       });
       test("a patch beside the swap stays", () => {
@@ -1169,7 +1172,7 @@ describe("hover patches", () => {
     test("a border color on a border that paints nothing at rest is counted", () => {
       const p = plan([bordered("a", { borderColor: blue }), bordered("b")], hoverOn);
       expect(lost(p)).toEqual([
-        "Hover changes on 1 layer have no place in Figma and were left out.",
+        "State changes on 1 layer have no place in Figma and were left out.",
       ]);
     });
     test("a border color with no border at all changes nothing, so it is not counted", () => {

@@ -2,7 +2,11 @@ import type { CaptureNode, ElementNode } from "@repo/capture-schema";
 import type { PlanEffect, PlanOp, PlanPaint, PlanRgb, PlanRun } from "./plan";
 
 type Color = { r: number; g: number; b: number; a: number };
-type Hover = NonNullable<ElementNode["hover"]>;
+/** What one state changes on an element, as the capture gives it. */
+type Look = NonNullable<NonNullable<ElementNode["states"]>["focus"]>;
+/** The states a component variant can have beside Default. */
+export type State = "hover" | "focus" | "disabled";
+export const STATES: State[] = ["hover", "focus", "disabled"];
 
 /** A patch before it has a place in a definition. */
 export type HoverPatch = {
@@ -15,7 +19,12 @@ export type HoverPatch = {
   /** The color text inherits at rest, so `ranges` can be found again in another text. */
   resting?: Color;
   decoration?: PlanRun["decoration"];
+  /** A ring drawn with `outline`; its offset can't be shown. */
+  outline?: { color: Color; width: number; offset: number };
 };
+
+/** What each state changes on one layer. */
+export type StatePatches = Partial<Record<State, HoverPatch>>;
 
 const rgb = (c: Color): PlanRgb => ({ r: c.r, g: c.g, b: c.b });
 const sameColor = (p: Color, q: Color) => p.r === q.r && p.g === q.g && p.b === q.b && p.a === q.a;
@@ -34,11 +43,17 @@ const cssRgb = ({ r, g, b }: Color) =>
 
 const SHADOWS = new Set<PlanEffect["type"]>(["DROP_SHADOW", "INNER_SHADOW"]);
 
-function boxPatch(node: ElementNode, hover: Hover, op: PlanOp, onLost: () => void): HoverPatch {
+function boxPatch(node: ElementNode, hover: Look, op: PlanOp, onLost: () => void): HoverPatch {
   const patch: HoverPatch = {};
   const { style } = node;
-  if (hover.opacity !== undefined && hover.opacity !== node.opacity) patch.opacity = hover.opacity;
+  // Against the layer as planned: a disabled occurrence's own opacity may have been taken off it.
+  const resting = "opacity" in op ? op.opacity : node.opacity;
+  if (hover.opacity !== undefined && hover.opacity !== resting) patch.opacity = hover.opacity;
   if (op.op !== "frame") return patch;
+  if (hover.outline && hover.outline.width > 0 && hover.outline.color.a > 0) {
+    const { color, width, offset } = hover.outline;
+    patch.outline = { color, width, offset };
+  }
 
   const clipped = (style.backgroundClip ?? "").split(/[\s,]+/).includes("text");
   const bg = hover.backgroundColor;
@@ -94,16 +109,32 @@ export function inheritedRanges(
   return ranges;
 }
 
+/** What each state changes, per op id: `hoverPatches` for each, joined by layer. */
+export function statePatches(
+  root: CaptureNode,
+  ops: PlanOp[],
+  onLost: () => void = () => {}
+): Map<string, StatePatches> {
+  const out = new Map<string, StatePatches>();
+  for (const state of STATES) {
+    for (const [id, patch] of hoverPatches(root, ops, onLost, state)) {
+      out.set(id, { ...out.get(id), [state]: patch });
+    }
+  }
+  return out;
+}
+
 /**
- * What `:hover` changes, per op id, compared with the look the plan already has. A color or
- * decoration on a hovered element reaches the text below it, until a deeper element sets its own.
- * Hovering something inside also hovers what holds it, so what a holder sets is kept below.
- * `onLost` hears of each layer a hover changes that no patch can reach.
+ * What a state (`:hover` unless said) changes, per op id, compared with the look the plan already
+ * has. A color or decoration on an element in the state reaches the text below it, until a deeper
+ * element sets its own. What a holder sets is kept below. `onLost` hears of each layer a state
+ * changes that no patch can reach.
  */
 export function hoverPatches(
   root: CaptureNode,
   ops: PlanOp[],
-  onLost: () => void = () => {}
+  onLost: () => void = () => {},
+  state: State = "hover"
 ): Map<string, HoverPatch> {
   const byId = new Map(ops.map((op) => [op.id, op]));
   const out = new Map<string, HoverPatch>();
@@ -114,7 +145,7 @@ export function hoverPatches(
     const op = byId.get(node.id);
     if (node.kind === "element") {
       // A file captured before `states` holds its hover as `hover`.
-      const hover = node.states?.hover ?? node.hover;
+      const hover = node.states?.[state] ?? (state === "hover" ? node.hover : undefined);
       if (hover) {
         inherited = {
           color: hover.color ?? inherited.color,
