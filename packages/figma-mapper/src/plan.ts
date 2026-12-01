@@ -248,6 +248,11 @@ export type PlanOp = (
        * with its own layers. Always the only child of a layer in a definition.
        */
       slot?: true;
+      /**
+       * Modes the frame is set to, by collection kind and mode name: an element page's column that
+       * shows a colour in one Color Mode, or a device's frame in its Device mode.
+       */
+      modes?: { collection: PlanCollectionKind; mode: string }[];
       /** Set on the root of a definition, whose `parent` is null. */
       component?: {
         key: string;

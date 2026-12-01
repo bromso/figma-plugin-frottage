@@ -13,6 +13,7 @@ export {
   type MergeOptions,
   mergeDevices,
 } from "./devices";
+export { type ElementPage, planElementPages } from "./elements";
 export { matchFont } from "./fonts";
 export { iconKeys } from "./icons";
 export { COLLECTION_NAMES, COLLECTION_ORDER, layerCollections, paletteName } from "./layering";
