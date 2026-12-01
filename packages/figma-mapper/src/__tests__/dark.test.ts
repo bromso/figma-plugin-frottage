@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Capture, CaptureNode, ElementNode } from "@repo/capture-schema";
-import { mapCapture } from "../map";
+import { mapCapture, mapCaptureParts } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp } from "../plan";
 import { cap, el, imageStyle, inter, run, textNode } from "./fixtures";
@@ -396,5 +396,22 @@ describe("pairing a capture with its dark twin", () => {
     expect(added?.op).toBe("image");
     expect(p.assetHashes).toContain("ccc");
     expect(p.report.warnings.some((w) => w.includes("weren't added"))).toBe(false);
+  });
+
+  test("a text hover only the dark page has reaches the main, coloured as it rests in Light", () => {
+    const p = mapCapture(tagged(page(twoCards(white))), inter, {
+      ...options(tagged(page(twoCards(white)), { hover: { color: light, restingColor: black } })),
+      components: true,
+      hoverComponents: true,
+    });
+    const text = mainOf(p)?.component?.hover?.find((h) => h.textColorKey);
+    expect(text?.textColor).toEqual({ ...black });
+    expect(text?.ranges).toEqual([[0, 4]]);
+    expect(text?.textColorKey).toMatch(/^theme:color\/dark\/text-/);
+  });
+
+  test("a swapped image's dark copy carries its own key, so every width's copy is one layer", () => {
+    const p = mapCaptureParts(withImage("aaa"), inter, options(withImage("bbb"))).plan;
+    expect(p.ops.find((o) => o.id === "pic~dark")?.nodeKey).toBe("pic~dark");
   });
 });

@@ -90,3 +90,12 @@ An independent review found 8 issues, all fixed with tests:
 - **Swapped images:** an image whose Dark hash differs gets a `~dark` copy beside it with the dark image. It shows in Dark only (`show/dark/dark-only`), and the Light one shows in Light only. The pairing names the dark hashes, so the import sends their bytes, which the `.frottage` file already holds.
 - **Images only in Dark:** they're added inside dark-only subtrees, no longer skipped.
 - **Still not:** images inverted by a CSS filter (Figma can't switch a filter by mode); background images (`IMAGE` fills) that differ in Dark.
+- **Review:** 2 important issues fixed with tests:
+  - a text state only Dark has was dropped when the main took it, because its ranges were found again against Light's own colour. It now carries `resting`, and the main uses the runs at that colour.
+  - a swapped image's dark copy had no key, so the responsive frame could show both images. It now keys as `<key>~dark`.
+
+  The images of a capped dark-only subtree are no longer sent.
+- **Recorded, not fixed:**
+  - the state colour count includes elements in no component;
+  - any image difference counts as a swap, so a rotating carousel or an image still loading gets one;
+  - a variable cap reached between the two show tokens leaves one unused.

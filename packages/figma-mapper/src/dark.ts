@@ -341,6 +341,8 @@ export function pairTheme(
           const copy = {
             ...rest,
             id: `${op.id}~dark`,
+            // Its own key, the same at every width, so the device and responsive merges pair it.
+            ...(key !== undefined ? { nodeKey: `${key}~dark` } : {}),
             parent: op.parent,
             x: op.x,
             y: op.y,
@@ -498,6 +500,8 @@ export function pairTheme(
     // Only the top of such a subtree, under a layer Light has.
     if (!into || into.op !== "frame") continue;
     const subtree = [op, ...descendants(darkPlan.ops, op.id)];
+    const token = pairToken("BOOLEAN", "show|false|true", "show/dark/dark-only", [false, true], []);
+    if (!token) continue;
     // Its images' bytes are in the file with the pair's: the import sends them.
     for (const o of subtree) {
       if (o.op === "image") result.hashes.push(o.hash);
@@ -505,8 +509,6 @@ export function pairTheme(
         for (const p of o.fills) if (p.type === "IMAGE") result.hashes.push(p.hash);
       }
     }
-    const token = pairToken("BOOLEAN", "show|false|true", "show/dark/dark-only", [false, true], []);
-    if (!token) continue;
     const rename = (id: string) => `${id}~dark`;
     const copies = subtree.map((o): PlanOp => {
       const { nodeKey: _key, ...rest } = o;
@@ -683,6 +685,7 @@ export function pairTheme(
           if (token) {
             patch.textColor = lightValue;
             patch.textColorKey = token;
+            patch.resting = lightValue;
             patch.ranges = [[0, op.text.length]];
           }
         }
