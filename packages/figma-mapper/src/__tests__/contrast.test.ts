@@ -175,16 +175,30 @@ describe("rateContrast", () => {
     expect(at?.[0]?.notes[0]?.label).toBe("Contrast: Light 2:1, fails AA in Light (needs 4.5:1)");
   });
 
-  test("a text set directly over a background that changes by mode is rated where it was captured", () => {
-    // The text stays #333333 in Dark while its background turns dark: the page themes it some way
-    // the capture didn't see, so Dark isn't rated, and it's counted.
+  test("a text whose colour doesn't follow the mode is the file's to check where only an unseen mode fails", () => {
+    // The text stays #333333 in Dark while its background turns dark: the page may theme it some
+    // way the capture didn't see. Dark fails in the file, so it's said, but it is no issue.
     const ops = [
       frame("root", null, [solid("#ffffff", "theme:color/background")]),
       text("t", "root", "#333333"),
     ];
     const rated = rateContrast(ops, [], LAYERS);
-    expect(notes(ops[1])).toEqual([]);
+    expect(notes(ops[1])).toEqual([
+      "Contrast: Light 12.6:1 · Dark 1:1 in this file; the page's Dark colour for this text wasn't captured, check by hand",
+    ]);
+    expect(ops[1]?.a11y?.some((n) => n.issue)).toBe(false);
     expect([...rated.unthemed]).toEqual([`contrast:${(ops[1] as { text: string }).text}`]);
+  });
+
+  test("such a text that fails where it was captured is the site's issue, for that mode", () => {
+    const ops = [
+      frame("root", null, [solid("#ffffff", "theme:color/background")]),
+      text("t", "root", "#eeeeee"),
+    ];
+    rateContrast(ops, [], LAYERS);
+    expect(notes(ops[1])[1]).toBe(
+      "Text contrast fails AA in Light. Darken or lighten the text or its background."
+    );
   });
 
   test("an instance's slot shows its own layers: they are rated and noted on themselves", () => {
@@ -208,6 +222,39 @@ describe("rateContrast", () => {
     rateContrast(ops, mains, undefined);
     expect((instance as Extract<PlanOp, { op: "instance" }>).a11yAt).toBeUndefined();
     expect(notes(own)[0]).toMatch(/^Contrast: Light 1\.6:1, fails AA/);
+  });
+
+  test("a nested instance's slot in a main shows the main's layers, reached by path", () => {
+    // Menu's main holds an Item instance whose slot the main fills with its own text.
+    const mains = [
+      frame("item/n", null, [solid("#ffffff")], { component: { key: "item", name: "Item" } }),
+      frame("item/slot", "item/n"),
+      text("item/t", "item/slot", "#000000"),
+      frame("menu/n", null, [solid("#ffffff")], { component: { key: "menu", name: "Menu" } }),
+      {
+        op: "instance",
+        id: "menu/i",
+        parent: "menu/n",
+        name: "Item",
+        key: "item",
+        overrides: [],
+        slots: [{ path: [0], id: "menu/i#slot0" }],
+      } as unknown as PlanOp,
+      text("menu/own", "menu/i#slot0", "#cccccc"),
+    ];
+    const page = {
+      op: "instance",
+      id: "p",
+      parent: "root",
+      name: "Menu",
+      key: "menu",
+      overrides: [],
+    } as unknown as PlanOp;
+    rateContrast([frame("root", null, [solid("#ffffff")]), page], mains, undefined);
+    const at = (page as Extract<PlanOp, { op: "instance" }>).a11yAt;
+    // The main's own text, the light one, at Item's slot: not Item's first occurrence's black.
+    expect(at?.map((a) => a.path)).toEqual([[0, 0, 0]]);
+    expect(at?.[0]?.notes[0]?.label).toMatch(/^Contrast: Light 1\.6:1/);
   });
 
   test("an image painted behind a text as a sibling, not a parent, is found", () => {

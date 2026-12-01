@@ -12,7 +12,10 @@ export type PageA11y = {
   issues: Map<A11yIssue, Set<string>>;
   /** Texts that pass in every mode, by element. */
   passed: Set<string>;
-  /** Texts rated only in the mode the page was captured in: their colour doesn't follow the mode. */
+  /**
+   * Texts whose colour doesn't follow the mode and that fail only in a mode the capture didn't
+   * see: the file's to check by hand, not the site's issue.
+   */
   unthemed: Set<string>;
   /** Whether its captures record accessibility facts at all. */
   facts: boolean;
@@ -123,7 +126,7 @@ export function pageLines(page: PageA11y): string[] {
   if (found.length > 0) lines.push(`${page.prefix}Accessibility issues: ${found.join(", ")}.`);
   // A text that fails on one frame doesn't pass in every mode, though it passes on another.
   const failing = page.issues.get("contrast") ?? new Set<string>();
-  const n = [...page.passed].filter((e) => !failing.has(e) && !page.unthemed.has(e)).length;
+  const n = [...page.passed].filter((e) => !failing.has(e)).length;
   if (n > 0) {
     lines.push(
       `${page.prefix}Contrast: ${plural(n, "text passes", "texts pass")} AA in every mode.`
@@ -132,7 +135,7 @@ export function pageLines(page: PageA11y): string[] {
   const u = page.unthemed.size;
   if (u > 0) {
     lines.push(
-      `${page.prefix}Contrast: ${plural(u, "text was", "texts were")} rated only in the mode the page was captured in: ${u === 1 ? "its" : "their"} colour doesn't follow the mode, so check the others by hand.`
+      `${page.prefix}Contrast: ${plural(u, "text fails", "texts fail")} only in a mode ${u === 1 ? "its" : "their"} colour wasn't captured for; check ${u === 1 ? "it" : "them"} by hand.`
     );
   }
   return lines;

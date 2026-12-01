@@ -436,7 +436,12 @@ function stateColors(tokens: PlanTokens): PlanColor[] {
     }
     return null;
   };
-  const colors = layers.variables.filter((v) => v.type === "COLOR");
+  // Fills only: a text colour of the same value (foreground beside primary) is no background.
+  const FILL_SCOPES = ["ALL_SCOPES", "ALL_FILLS", "FRAME_FILL", "SHAPE_FILL"];
+  const colors = layers.variables.filter(
+    (v) =>
+      v.type === "COLOR" && (v.scopes.length === 0 || v.scopes.some((s) => FILL_SCOPES.includes(s)))
+  );
   const ordered = [
     ...colors.filter((v) => v.collection === "theme"),
     ...colors.filter((v) => v.collection !== "theme"),

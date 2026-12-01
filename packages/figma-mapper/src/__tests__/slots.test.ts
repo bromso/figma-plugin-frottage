@@ -318,4 +318,27 @@ describe("notes in slots", () => {
       true
     );
   });
+
+  test("nav items nested in a repeated menu: each link's notes once, none lost", () => {
+    const menu = (id: string, items: ElementNode[]): ElementNode =>
+      column(id, [0, 0], [100, LINE * 4], items, {
+        over: { component: { source: "react", name: "Menu", props: {} } },
+      });
+    const entry = on("Laptop", [
+      menu("m1", [item("a", "About", ["Us"]), item("b", "Pricing")]),
+      menu("m2", [item("c", "FAQ"), item("d", "Contact", ["Us"])]),
+    ]);
+    const made = mapCaptureParts(entry.capture, inter, { ...ON, a11y: true });
+    const merge = mergeDevices([{ capture: entry.capture, ...made }]);
+    const ops = (merge.plans[0] as LayerPlan).ops;
+    const labels = [
+      ...ops.flatMap((o) => (o.a11y ?? []).map((n) => n.label)),
+      ...ops.flatMap((o) =>
+        o.op === "instance" ? (o.a11yAt ?? []).flatMap((a) => a.notes.map((n) => n.label)) : []
+      ),
+    ].filter((l) => l.startsWith("Link:"));
+    for (const name of ["About", "Pricing", "FAQ", "Contact"]) {
+      expect(labels.filter((l) => l.startsWith(`Link: ${name}`))).toHaveLength(1);
+    }
+  });
 });

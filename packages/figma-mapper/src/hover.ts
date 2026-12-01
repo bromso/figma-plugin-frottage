@@ -47,19 +47,25 @@ const SHADOWS = new Set<PlanEffect["type"]>(["DROP_SHADOW", "INNER_SHADOW"]);
 const TOKEN_EPSILON = 1.5 / 255;
 
 /**
- * The fill a state paints: bound to the colour token it is, as `hover:bg-primary/90` is primary at
- * 90 %, so it follows the theme as the resting fill does; else the colour as captured.
+ * The fill a state paints: bound to the colour token it is, as `hover:bg-accent` is accent, so it
+ * follows the theme as the resting fill does; else the colour as captured.
+ *
+ * Only a token of the same alpha binds: measured in Figma, a bound fill's opacity is always 1, so
+ * `hover:bg-primary/90` would lose its 90 %; it stays the captured colour. The token the layer rests
+ * on wins; otherwise one only, as two tokens of one value (primary and foreground in shadcn's Light)
+ * differ in other modes, and guessing would give the wrong one there.
  */
-function stateFill(bg: Color, colors: PlanColor[]): PlanPaint {
+function stateFill(bg: Color, colors: PlanColor[], resting: string | undefined): PlanPaint {
+  const plain: PlanPaint = { type: "SOLID", color: rgb(bg), opacity: bg.a };
   const near = (c: PlanColor) =>
     Math.abs(c.rgba.r - bg.r) <= TOKEN_EPSILON &&
     Math.abs(c.rgba.g - bg.g) <= TOKEN_EPSILON &&
     Math.abs(c.rgba.b - bg.b) <= TOKEN_EPSILON &&
-    c.rgba.a > 0;
-  const token = colors.find((c) => near(c) && c.rgba.a === 1) ?? colors.find(near);
-  if (!token) return { type: "SOLID", color: rgb(bg), opacity: bg.a };
-  const opacity = Math.min(1, bg.a / token.rgba.a);
-  return { type: "SOLID", color: rgb(token.rgba), opacity, colorKey: token.key };
+    Math.abs(c.rgba.a - bg.a) <= TOKEN_EPSILON;
+  const found = colors.filter(near);
+  const token = found.find((c) => c.key === resting) ?? (found.length === 1 ? found[0] : undefined);
+  if (!token) return plain;
+  return { type: "SOLID", color: rgb(token.rgba), opacity: token.rgba.a, colorKey: token.key };
 }
 
 function boxPatch(
@@ -85,7 +91,9 @@ function boxPatch(
   if (bg && !clipped && !sameColor(bg, style.backgroundColor)) {
     // The background color is the lowest fill, and only there when it was painted at all.
     const rest = style.backgroundColor.a > 0 ? op.fills.slice(1) : op.fills;
-    const solid = stateFill(bg, colors);
+    const lowest = op.fills[0];
+    const resting = lowest?.type === "SOLID" ? lowest.colorKey : undefined;
+    const solid = stateFill(bg, colors, resting);
     patch.fills = bg.a > 0 ? [solid, ...rest] : rest;
   }
 

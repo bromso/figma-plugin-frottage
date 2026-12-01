@@ -2247,6 +2247,8 @@ export function createApplier(api: PluginAPI) {
         }
       }
     }
+    // A cancel while the clicks were added took the set back: its frames are gone.
+    if (held !== set) return { made, failed };
     const flows: { nodeId: string; name: string }[] = [];
     const pages = [...new Set(finished.flatMap((f) => (f.page ? [f.page.index] : [])))];
     for (const index of pages) {

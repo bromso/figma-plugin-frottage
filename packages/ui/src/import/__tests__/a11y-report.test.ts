@@ -40,14 +40,14 @@ describe("accessibility report lines", () => {
     ]);
   });
 
-  test("texts rated only where they were captured are said apart, not counted as passing", () => {
+  test("texts that fail only in a mode their colour wasn't captured for are said apart", () => {
     const page = pageA11y();
     page.facts = true;
-    page.passed = new Set(["contrast:Body", "contrast:Title"]);
-    page.unthemed = new Set(["contrast:Body"]);
+    page.passed = new Set(["contrast:Title"]);
+    page.unthemed = new Set(["contrast:Body", "contrast:Note"]);
     expect(pageLines(page)).toEqual([
       "Contrast: 1 text passes AA in every mode.",
-      "Contrast: 1 text was rated only in the mode the page was captured in: its colour doesn't follow the mode, so check the others by hand.",
+      "Contrast: 2 texts fail only in a mode their colour wasn't captured for; check them by hand.",
     ]);
   });
 });
