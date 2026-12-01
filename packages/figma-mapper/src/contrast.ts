@@ -36,7 +36,16 @@ const shown = (ratio: number) => {
 type Layer = { fills: PlanPaint[]; alpha: number };
 
 /** A layer as it is painted: what it fills with, and where it sits on the frame. */
-type Painted = { op: PlanOp; x: number; y: number; w: number; h: number; inside: Painted[] };
+type Painted = {
+  op: PlanOp;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  inside: Painted[];
+  /** A page layer an instance's slot holds: noted on itself, not on the instance. */
+  own?: true;
+};
 
 const boxOf = (op: PlanOp) => {
   const o = op as unknown as { x?: number; y?: number; w?: number; h?: number };
@@ -59,8 +68,11 @@ export function rateContrast(
   layers: PlanLayers | undefined,
   /** The frame's own modes in collections other than Color Mode, as `{ device: "Phone" }`. */
   frameModes: Record<string, string | null> = {}
-): { passes: number; passed: Set<string> } {
+): { passes: number; passed: Set<string>; unthemed: Set<string> } {
   const modes = layers && layers.modes.length > 0 ? layers.modes : ["Light"];
+  /** The mode the page was captured in: the only one a colour set directly is known in. */
+  const captured =
+    layers?.activeMode && modes.includes(layers.activeMode) ? layers.activeMode : modes[0];
   const variables = new Map((layers?.variables ?? []).map((v) => [v.key, v]));
   const modesOf = new Map((layers?.collections ?? []).map((c) => [c.kind as string, c.modes]));
 
@@ -106,12 +118,50 @@ export function rateContrast(
    * The painted tree of a layer at (x, y), an instance standing for its main's layers. Each text
    * is noted with how it is reached: its op, and for one inside an instance the instance and path.
    */
-  const paint = (op: PlanOp, x: number, y: number, depth = 0): Painted => {
+  const paint = (
+    op: PlanOp,
+    x: number,
+    y: number,
+    depth = 0,
+    /** Inside a page's instance: the layer's path in it, and the slots filled there by path. */
+    within?: { path: number[]; slots: Map<string, { id: string; own: boolean }> }
+  ): Painted => {
     const box = boxOf(op);
     const at = { x: x + box.x, y: y + box.y };
     const main = op.op === "instance" ? mainOf.get(op.key) : undefined;
     const source = main && depth < 16 ? main : op;
-    const inside = (kids.get(source.id) ?? []).map((child) => paint(child, at.x, at.y, depth + 1));
+    const fills = op.op === "instance" ? (op.slots ?? []) : [];
+    let scope = within;
+    if (main && op.op === "instance" && !scope) {
+      // A page's instance lists the slots it fills with the page's layers, its nested ones' too.
+      scope = {
+        path: [],
+        slots: new Map(fills.map((s) => [s.path.join("/"), { id: s.id, own: true }])),
+      };
+    } else if (main && scope && fills.length > 0) {
+      // An instance inside a main fills its slots with the main's layers, unless the page's
+      // instance fills them with its own.
+      const slots = new Map(scope.slots);
+      for (const s of fills) {
+        const key = [...scope.path, ...s.path].join("/");
+        if (!slots.has(key)) slots.set(key, { id: s.id, own: false });
+      }
+      scope = { path: scope.path, slots };
+    }
+    const fill = scope?.slots.get(scope.path.join("/"));
+    const childrenOf = fill ? fill.id : source.id;
+    const inside = (kids.get(childrenOf) ?? []).map((child, i): Painted => {
+      // The page's own layers are noted on themselves; a main's are reached by path from the
+      // page's instance, as any layer of it.
+      if (fill?.own) return { ...paint(child, at.x, at.y, depth + 1), own: true };
+      return paint(
+        child,
+        at.x,
+        at.y,
+        depth + 1,
+        scope ? { path: [...scope.path, i], slots: scope.slots } : undefined
+      );
+    });
     return {
       op: main && depth < 16 ? { ...main, ...pick(op) } : op,
       ...at,
@@ -192,6 +242,11 @@ export function rateContrast(
   let passes = 0;
   /** The texts that passed, by the element key their issue would have, to count them per page. */
   const passed = new Set<string>();
+  /**
+   * Texts rated in the captured mode only: their colour is set directly while what is behind them
+   * changes by mode, so the page's colour for them there was never captured.
+   */
+  const unthemed = new Set<string>();
   /** Rates one text against what is behind it; gives its notes, or none when it passes. */
   const rate = (
     runs: PlanRun[],
@@ -205,9 +260,21 @@ export function rateContrast(
       return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
     }
     const needs = runs.every(large) ? AA_LARGE : AA;
+    // A colour that stays the same over a background that changes by mode: the site may theme the
+    // text another way (Tailwind's `dark:prose-invert` sets it through variables on the element),
+    // seen only in the mode it was captured in. Every mode is rated, as the file shows them, but a
+    // failure only in a mode the capture didn't see is the file's to check, not the site's issue.
+    const inkOf = (mode: string) =>
+      JSON.stringify(runs.map((run) => colorIn(run.color, run.opacity, run.colorKey, mode)));
+    const themed = new Set(modes.map(inkOf)).size > 1;
+    const changes =
+      modes.length > 1 &&
+      new Set(modes.map((mode) => JSON.stringify(backgrounds(fills, mode)))).size > 1;
+    const unseen = !themed && changes;
+    const rated = modes;
     const worst: number[] = [];
     let mixed = false;
-    for (const mode of modes) {
+    for (const mode of rated) {
       let low = Number.POSITIVE_INFINITY;
       let high = 0;
       for (const bg of backgrounds(fills, mode)) {
@@ -224,14 +291,26 @@ export function rateContrast(
       worst.push(low);
     }
     if (mixed) return [{ category: "contrast", label: "Contrast: over a gradient, check by hand" }];
-    const failing = modes.filter((_, i) => (worst[i] ?? 0) < needs);
+    const failing = rated.filter((_, i) => (worst[i] ?? 0) < needs);
     if (failing.length === 0) {
       passes++;
       passed.add(`contrast:${text}`);
       return [];
     }
-    const values = modes.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
-    const where = failing.join(" and ");
+    const values = rated.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
+    if (unseen && !failing.includes(captured as string)) {
+      unthemed.add(`contrast:${text}`);
+      const others = failing.join(" and ");
+      return [
+        {
+          category: "contrast",
+          label: `Contrast: ${values} in this file; the page's ${others} colour for this text wasn't captured, check by hand`,
+        },
+      ];
+    }
+    // Where the text's colour doesn't follow the mode, only the captured mode is the site's.
+    const named = unseen ? [captured as string] : failing;
+    const where = named.join(" and ");
     return [
       {
         category: "contrast",
@@ -251,7 +330,9 @@ export function rateContrast(
   for (const root of roots) {
     const tree = paint(root, -boxOf(root).x, -boxOf(root).y);
     /** Walks the painted tree; `holder` and `path` say where a text inside an instance is noted. */
-    const walk = (p: Painted, path: Painted[], holder: InstanceOp | null, at: number[]) => {
+    const walk = (p: Painted, path: Painted[], outer: InstanceOp | null, at: number[]) => {
+      // What fills an instance's slot is the page's own: noted on itself.
+      const holder = p.own ? null : outer;
       const here = [...path, p];
       const original = pageOps.get(p.op.id);
       // Only a page's own instance holds notes; one inside it is reached by path from it.
@@ -292,5 +373,5 @@ export function rateContrast(
     };
     walk(tree, [], null, []);
   }
-  return { passes, passed };
+  return { passes, passed, unthemed };
 }

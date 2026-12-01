@@ -1,5 +1,5 @@
 import type { CaptureNode, ElementNode } from "@repo/capture-schema";
-import type { PlanEffect, PlanOp, PlanPaint, PlanRgb, PlanRun } from "./plan";
+import type { PlanColor, PlanEffect, PlanOp, PlanPaint, PlanRgb, PlanRun } from "./plan";
 
 type Color = { r: number; g: number; b: number; a: number };
 /** What one state changes on an element, as the capture gives it. */
@@ -43,7 +43,38 @@ const cssRgb = ({ r, g, b }: Color) =>
 
 const SHADOWS = new Set<PlanEffect["type"]>(["DROP_SHADOW", "INNER_SHADOW"]);
 
-function boxPatch(node: ElementNode, hover: Look, op: PlanOp, onLost: () => void): HoverPatch {
+/** How far a state's colour may be from a token's, per channel, to be that token: 8-bit rounding. */
+const TOKEN_EPSILON = 1.5 / 255;
+
+/**
+ * The fill a state paints: bound to the colour token it is, as `hover:bg-accent` is accent, so it
+ * follows the theme as the resting fill does; else the colour as captured.
+ *
+ * Only a token of the same alpha binds: measured in Figma, a bound fill's opacity is always 1, so
+ * `hover:bg-primary/90` would lose its 90 %; it stays the captured colour. The token the layer rests
+ * on wins; otherwise one only, as two tokens of one value (primary and foreground in shadcn's Light)
+ * differ in other modes, and guessing would give the wrong one there.
+ */
+function stateFill(bg: Color, colors: PlanColor[], resting: string | undefined): PlanPaint {
+  const plain: PlanPaint = { type: "SOLID", color: rgb(bg), opacity: bg.a };
+  const near = (c: PlanColor) =>
+    Math.abs(c.rgba.r - bg.r) <= TOKEN_EPSILON &&
+    Math.abs(c.rgba.g - bg.g) <= TOKEN_EPSILON &&
+    Math.abs(c.rgba.b - bg.b) <= TOKEN_EPSILON &&
+    Math.abs(c.rgba.a - bg.a) <= TOKEN_EPSILON;
+  const found = colors.filter(near);
+  const token = found.find((c) => c.key === resting) ?? (found.length === 1 ? found[0] : undefined);
+  if (!token) return plain;
+  return { type: "SOLID", color: rgb(token.rgba), opacity: token.rgba.a, colorKey: token.key };
+}
+
+function boxPatch(
+  node: ElementNode,
+  hover: Look,
+  op: PlanOp,
+  onLost: () => void,
+  colors: PlanColor[]
+): HoverPatch {
   const patch: HoverPatch = {};
   const { style } = node;
   // Against the layer as planned: a disabled occurrence's own opacity may have been taken off it.
@@ -60,7 +91,9 @@ function boxPatch(node: ElementNode, hover: Look, op: PlanOp, onLost: () => void
   if (bg && !clipped && !sameColor(bg, style.backgroundColor)) {
     // The background color is the lowest fill, and only there when it was painted at all.
     const rest = style.backgroundColor.a > 0 ? op.fills.slice(1) : op.fills;
-    const solid: PlanPaint = { type: "SOLID", color: rgb(bg), opacity: bg.a };
+    const lowest = op.fills[0];
+    const resting = lowest?.type === "SOLID" ? lowest.colorKey : undefined;
+    const solid = stateFill(bg, colors, resting);
     patch.fills = bg.a > 0 ? [solid, ...rest] : rest;
   }
 
@@ -113,11 +146,13 @@ export function inheritedRanges(
 export function statePatches(
   root: CaptureNode,
   ops: PlanOp[],
-  onLost: () => void = () => {}
+  onLost: () => void = () => {},
+  /** The page's colour tokens, which a state's background binds to when it is one. */
+  colors: PlanColor[] = []
 ): Map<string, StatePatches> {
   const out = new Map<string, StatePatches>();
   for (const state of STATES) {
-    for (const [id, patch] of hoverPatches(root, ops, onLost, state)) {
+    for (const [id, patch] of hoverPatches(root, ops, onLost, state, colors)) {
       out.set(id, { ...out.get(id), [state]: patch });
     }
   }
@@ -134,7 +169,8 @@ export function hoverPatches(
   root: CaptureNode,
   ops: PlanOp[],
   onLost: () => void = () => {},
-  state: State = "hover"
+  state: State = "hover",
+  colors: PlanColor[] = []
 ): Map<string, HoverPatch> {
   const byId = new Map(ops.map((op) => [op.id, op]));
   const out = new Map<string, HoverPatch>();
@@ -152,7 +188,7 @@ export function hoverPatches(
           resting: hover.color ? hover.restingColor : inherited.resting,
           decoration: hover.decoration ?? inherited.decoration,
         };
-        const patch = op ? boxPatch(node, hover, op, onLost) : {};
+        const patch = op ? boxPatch(node, hover, op, onLost, colors) : {};
         if (Object.keys(patch).length > 0) out.set(node.id, patch);
       }
       for (const child of node.children) stack.push({ node: child, inherited });

@@ -39,4 +39,15 @@ describe("accessibility report lines", () => {
       "/pricing: Contrast: 1 text passes AA in every mode.",
     ]);
   });
+
+  test("texts that fail only in a mode their colour wasn't captured for are said apart", () => {
+    const page = pageA11y();
+    page.facts = true;
+    page.passed = new Set(["contrast:Title"]);
+    page.unthemed = new Set(["contrast:Body", "contrast:Note"]);
+    expect(pageLines(page)).toEqual([
+      "Contrast: 1 text passes AA in every mode.",
+      "Contrast: 2 texts fail only in a mode their colour wasn't captured for; check them by hand.",
+    ]);
+  });
 });

@@ -274,3 +274,71 @@ describe("slots", () => {
     for (const t of texts) expect(t.textKey).toBeDefined();
   });
 });
+
+describe("notes in slots", () => {
+  /** A coded nav item holding one link, whose text differs per item: a slot holds the link. */
+  const item = (id: string, label: string, extra: string[] = []): ElementNode => {
+    const link = el(
+      `${id}-a`,
+      [0, 0],
+      [
+        words(`${id}-t`, label, 0, 0),
+        ...extra.map((e, i) => words(`${id}-x${i}`, e, 0, LINE * (i + 1))),
+      ],
+      {
+        semantic: { tag: "a", href: `https://mainline.example.com/${label.toLowerCase()}` },
+      },
+      [80, LINE * (extra.length + 1)]
+    );
+    return column(id, [0, 0], [100, LINE * (extra.length + 1)], [link], {
+      over: { component: { source: "react", name: "NavigationMenuItem", props: {} } },
+    });
+  };
+  test("every instance's slot content keeps its links' notes, the first one's too", () => {
+    const entry = on("Laptop", [
+      item("a", "About", ["Us"]),
+      item("b", "Pricing"),
+      item("c", "FAQ"),
+    ]);
+    const capture = entry.capture;
+    const made = mapCaptureParts(capture, inter, { ...ON, a11y: true });
+    const merge = mergeDevices([{ capture, ...made }]);
+    const ops = (merge.plans[0] as LayerPlan).ops;
+    const notes = (id: string) =>
+      ops.filter((o) => o.id.includes(id)).flatMap((o) => (o.a11y ?? []).map((n) => n.label));
+    // The first item's link is the main's own layer, reached by path through the slot.
+    const first = ops.find((o) => o.id === "a");
+    expect(first?.op === "instance" ? first.a11yAt : undefined).toEqual([
+      {
+        path: [0, 0],
+        notes: [expect.objectContaining({ label: expect.stringMatching(/^Link: About/) })],
+      },
+    ]);
+    expect(ops.some((o) => (o.a11y ?? []).some((n) => n.label.startsWith("Link: Pricing")))).toBe(
+      true
+    );
+  });
+
+  test("nav items nested in a repeated menu: each link's notes once, none lost", () => {
+    const menu = (id: string, items: ElementNode[]): ElementNode =>
+      column(id, [0, 0], [100, LINE * 4], items, {
+        over: { component: { source: "react", name: "Menu", props: {} } },
+      });
+    const entry = on("Laptop", [
+      menu("m1", [item("a", "About", ["Us"]), item("b", "Pricing")]),
+      menu("m2", [item("c", "FAQ"), item("d", "Contact", ["Us"])]),
+    ]);
+    const made = mapCaptureParts(entry.capture, inter, { ...ON, a11y: true });
+    const merge = mergeDevices([{ capture: entry.capture, ...made }]);
+    const ops = (merge.plans[0] as LayerPlan).ops;
+    const labels = [
+      ...ops.flatMap((o) => (o.a11y ?? []).map((n) => n.label)),
+      ...ops.flatMap((o) =>
+        o.op === "instance" ? (o.a11yAt ?? []).flatMap((a) => a.notes.map((n) => n.label)) : []
+      ),
+    ].filter((l) => l.startsWith("Link:"));
+    for (const name of ["About", "Pricing", "FAQ", "Contact"]) {
+      expect(labels.filter((l) => l.startsWith(`Link: ${name}`))).toHaveLength(1);
+    }
+  });
+});

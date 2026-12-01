@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { extractComponents } from "../components";
+import { statePatches } from "../hover";
 import { mapCapture } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { FontRef, LayerPlan, PlanOp, PlanOverride } from "../plan";
@@ -928,6 +929,45 @@ describe("hover patches", () => {
     expect(hoverOf(p)).toEqual([
       { path: [], fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 1 }, opacity: 1 }] },
     ]);
+  });
+
+  test("a state's background binds to the one colour token it is, of the same alpha", () => {
+    const at = (alpha: number) => {
+      const node = { ...painted(tagged("x-btn", "a", [label("ta", "Buy")]), red) };
+      const root = el(
+        "root",
+        [0, 0],
+        [{ ...node, states: { hover: { backgroundColor: { ...blue, a: alpha } } } }]
+      );
+      return { root, ops: mapCapture(cap(root), inter, off).ops };
+    };
+    const token = (key: string, r = 0) => ({
+      key,
+      name: key,
+      rgba: { r, g: 0, b: 1, a: 1 },
+      uses: 0,
+    });
+    const fill = (alpha: number, colors: ReturnType<typeof token>[]) => {
+      const { root, ops } = at(alpha);
+      return statePatches(root, ops, () => {}, colors).get("a")?.hover?.fills?.[0];
+    };
+    const accent = token("theme:color/accent", 0.5 / 255);
+    expect(fill(1, [accent])).toEqual({
+      type: "SOLID",
+      color: { r: 0.5 / 255, g: 0, b: 1 },
+      opacity: 1,
+      colorKey: "theme:color/accent",
+    });
+    // A bound fill's opacity is always 1 in Figma: at 90 % it stays the captured colour.
+    expect(fill(0.9, [accent])).toEqual({
+      type: "SOLID",
+      color: { r: 0, g: 0, b: 1 },
+      opacity: 0.9,
+    });
+    // Two tokens of that value: no guess.
+    expect(
+      (fill(1, [accent, token("theme:color/foreground")]) as { colorKey?: string }).colorKey
+    ).toBeUndefined();
   });
 
   test("a capture's states.hover patches as the older hover does", () => {

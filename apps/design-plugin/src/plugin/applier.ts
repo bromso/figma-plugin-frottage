@@ -2247,6 +2247,8 @@ export function createApplier(api: PluginAPI) {
         }
       }
     }
+    // A cancel while the clicks were added took the set back: its frames are gone.
+    if (held !== set) return { made, failed };
     const flows: { nodeId: string; name: string }[] = [];
     const pages = [...new Set(finished.flatMap((f) => (f.page ? [f.page.index] : [])))];
     for (const index of pages) {
@@ -2258,7 +2260,12 @@ export function createApplier(api: PluginAPI) {
       if (responsive) flows.push({ nodeId: responsive.root.id, name: `${name} — Responsive` });
     }
     try {
-      set.page.flowStartingPoints = [...set.page.flowStartingPoints, ...flows];
+      // Measured in Figma: each click added above gave its frame a flow of Figma's own ("Flow 1"),
+      // and a list naming a frame twice is refused whole. This import's frames are new, so their
+      // flows are Figma's: they give way to the named ones; the file's other flows stay.
+      const own = new Set(finished.map((f) => f.root.id));
+      const kept = set.page.flowStartingPoints.filter((f) => !own.has(f.nodeId));
+      set.page.flowStartingPoints = [...kept, ...flows];
     } catch {
       // The frames and their links stay; the user can start a flow on them by hand.
     }

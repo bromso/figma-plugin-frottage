@@ -74,6 +74,21 @@ type PropertyValue = string | boolean;
 
 const fontId = (f: { family: string; style: string }) => `${f.family}|${f.style}`;
 
+/** As in Figma: a page's flows, which refuse a list that names one frame twice. */
+function installFlows(page: FakeNode) {
+  page.flows = [];
+  Object.defineProperty(page, "flowStartingPoints", {
+    get: () => [...page.flows],
+    set: (next: { nodeId: string; name: string }[]) => {
+      const ids = next.map((f) => f.nodeId);
+      if (new Set(ids).size !== ids.length) {
+        throw new Error("in set_flowStartingPoints: Found duplicate input nodeIds");
+      }
+      page.flows = [...next];
+    },
+  });
+}
+
 export function fakeFigma(opts: Options = {}) {
   const calls: string[] = [];
   const nodes = new Map<string, FakeNode>();
@@ -93,7 +108,6 @@ export function fakeFigma(opts: Options = {}) {
 
   const pageKids: FakeNode[] = [];
   const page: FakeNode = {
-    flowStartingPoints: [],
     id: "page",
     type: "PAGE",
     children: pageKids,
@@ -116,6 +130,7 @@ export function fakeFigma(opts: Options = {}) {
     return out;
   }
   page.findAll = findAll;
+  installFlows(page);
   page.findAllWithCriteria = ({ types }: { types: string[] }) =>
     findAll((n) => types.includes(n.type));
   page.name = "Page 1";
@@ -133,7 +148,6 @@ export function fakeFigma(opts: Options = {}) {
         return [...kids];
       },
       selection: [],
-      flowStartingPoints: [],
       removed: false,
       findAllWithCriteria({ types }: { types: string[] }) {
         if (!loaded) throw new Error("page not loaded");
@@ -166,6 +180,7 @@ export function fakeFigma(opts: Options = {}) {
         pages.splice(pages.indexOf(p), 1);
       },
     };
+    installFlows(p);
     pages.push(p);
     return p;
   }
@@ -346,6 +361,16 @@ export function fakeFigma(opts: Options = {}) {
       async setReactionsAsync(reactions: unknown[]) {
         if (opts.reactionsThrow) throw new Error("reaction refused");
         node.reactions = reactions;
+        // Measured in Figma: a reaction gives the frame it is in a flow of Figma's own, if it has none.
+        let top: FakeNode = node;
+        while (top.parent && top.parent.type !== "PAGE" && top.parent.type !== "SECTION")
+          top = top.parent;
+        let onPage: FakeNode | undefined = top;
+        while (onPage && onPage.type !== "PAGE") onPage = onPage.parent;
+        const flows = onPage?.flows as { nodeId: string; name: string }[] | undefined;
+        if (reactions.length > 0 && flows && !flows.some((f) => f.nodeId === top.id)) {
+          flows.push({ nodeId: top.id, name: `Flow ${flows.length + 1}` });
+        }
       },
       removed: false,
       // As in Figma: bound to a boolean, it reads the variable's value in the mode the node is in.

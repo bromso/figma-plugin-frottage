@@ -21,6 +21,7 @@ import type {
   ImportReport,
   LayerPlan,
   PlanChildLayout,
+  PlanColor,
   PlanEffect,
   PlanLayout,
   PlanOp,
@@ -28,6 +29,7 @@ import type {
   PlanRgb,
   PlanRun,
   PlanStroke,
+  PlanTokens,
 } from "./plan";
 import { foldDisabled, settleDisabled, stateLines } from "./states";
 import { extractTokens } from "./tokens";
@@ -404,6 +406,50 @@ function namedOf(root: CaptureNode): Map<string, FoundComponent> {
     stack.push(...node.children);
   }
   return named;
+}
+
+/**
+ * The colours a state's background can bind to: the page's colour tokens, or with layers the Theme
+ * tokens first, then the rest, each at its value in the mode the page was captured in.
+ */
+function stateColors(tokens: PlanTokens): PlanColor[] {
+  const layers = tokens.layers;
+  if (!layers) return tokens.colors;
+  const byKey = new Map(layers.variables.map((v) => [v.key, v]));
+  const modesOf = new Map(layers.collections.map((c) => [c.kind as string, c.modes]));
+  const active = layers.activeMode ?? layers.modes[0] ?? "Light";
+  const resolve = (key: string): PlanColor["rgba"] | null => {
+    let variable = byKey.get(key);
+    for (let depth = 0; variable && depth < 16; depth++) {
+      const modes = modesOf.get(variable.collection) ?? [];
+      const at = variable.collection === "colorMode" ? Math.max(0, modes.indexOf(active)) : 0;
+      const value = variable.values[at] as unknown;
+      if (value && typeof value === "object" && "alias" in value) {
+        variable = byKey.get((value as { alias: string }).alias);
+        continue;
+      }
+      if (value && typeof value === "object" && "r" in value) {
+        const c = value as PlanColor["rgba"];
+        return { r: c.r, g: c.g, b: c.b, a: c.a ?? 1 };
+      }
+      return null;
+    }
+    return null;
+  };
+  // Fills only: a text colour of the same value (foreground beside primary) is no background.
+  const FILL_SCOPES = ["ALL_SCOPES", "ALL_FILLS", "FRAME_FILL", "SHAPE_FILL"];
+  const colors = layers.variables.filter(
+    (v) =>
+      v.type === "COLOR" && (v.scopes.length === 0 || v.scopes.some((s) => FILL_SCOPES.includes(s)))
+  );
+  const ordered = [
+    ...colors.filter((v) => v.collection === "theme"),
+    ...colors.filter((v) => v.collection !== "theme"),
+  ];
+  return ordered.flatMap((v) => {
+    const rgba = resolve(v.key);
+    return rgba ? [{ key: v.key, name: v.name, rgba, uses: 0 }] : [];
+  });
 }
 
 /** Each element's tag by node id; iterative, like the walk, so depth is no limit. */
@@ -868,9 +914,14 @@ export function mapCaptureParts(
     // Before the patches: a disabled occurrence's own opacity comes off its layers first.
     if (options.hoverComponents) foldDisabled(pageRoot, ops, named);
     const hovers = options.hoverComponents
-      ? statePatches(pageRoot, ops, () => {
-          lostHovers++;
-        })
+      ? statePatches(
+          pageRoot,
+          ops,
+          () => {
+            lostHovers++;
+          },
+          stateColors(tokens)
+        )
       : undefined;
     const sources = capture.language !== undefined;
     const tags = tagsOf(pageRoot);

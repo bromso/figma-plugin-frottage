@@ -908,7 +908,8 @@ function annotated(plan: Plan, capture: Capture, on: boolean): { plan: Plan; pag
   dropMainA11y(plan.ops);
   const page = pageA11y();
   page.facts = hasA11yFacts(capture);
-  noteFrame(page, plan.ops, rateContrast(plan.ops, [], plan.tokens.layers).passed);
+  const { passed, unthemed } = rateContrast(plan.ops, [], plan.tokens.layers);
+  noteFrame(page, plan.ops, passed, unthemed);
   return { plan, page };
 }
 const MAX_RESPONSIVE_LINES = 10;
@@ -1084,7 +1085,7 @@ function devicesSpec(
     }
     // A frame's own mains are made once for all its copies, so they carry none either.
     dropMainA11y(member.plan.ops);
-    const { passed } = rateContrast(member.plan.ops, ops, member.plan.tokens.layers, {
+    const { passed, unthemed } = rateContrast(member.plan.ops, ops, member.plan.tokens.layers, {
       device: member.device?.mode ?? null,
       breakpoint: member.device?.breakpoint ?? null,
     });
@@ -1092,7 +1093,7 @@ function devicesSpec(
     // A later page's lines say which page they are about, as the merge's do.
     const frame = pageA11y(index > 0 ? `${pathOf(member.version.capture.source.url)}: ` : "");
     frame.facts = hasA11yFacts(member.version.capture);
-    noteFrame(frame, member.plan.ops, passed);
+    noteFrame(frame, member.plan.ops, passed, unthemed);
     a11yFrames.push({ member, index, frame });
   }
   return {
@@ -1147,6 +1148,7 @@ function devicesSpec(
             page.issues.set(kind, seen);
           }
           for (const element of frame.passed) page.passed.add(element);
+          for (const element of frame.unthemed) page.unthemed.add(element);
           pages.set(index, page);
         }
         for (const index of [...pages.keys()].sort((a, b) => a - b))
