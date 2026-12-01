@@ -1,5 +1,14 @@
 # @repo/ui
 
+## 2.13.1
+
+### Patch Changes
+
+- Updated dependencies [[`f0a9e7a`](https://github.com/bromso/figma-plugin-frottage/commit/f0a9e7a461228d65114d122acd8fd36d98dbdc1f)]:
+  - @repo/figma-mapper@0.18.1
+  - @repo/common@2.13.1
+  - @repo/capture-schema@0.18.1
+
 ## 2.13.0
 
 ### Minor Changes
