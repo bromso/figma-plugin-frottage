@@ -1,5 +1,16 @@
 # @repo/design-plugin
 
+## 0.18.1
+
+### Patch Changes
+
+- [#76](https://github.com/bromso/figma-plugin-frottage/pull/76) [`f0a9e7a`](https://github.com/bromso/figma-plugin-frottage/commit/f0a9e7a461228d65114d122acd8fd36d98dbdc1f) Thanks [@bromso](https://github.com/bromso)! - Dark mode: a focus ring's colour follows it, a hover or focus only the dark page has becomes a state variant, and an image the dark page swaps (or only it shows) is added, shown in Dark only.
+
+- [#74](https://github.com/bromso/figma-plugin-frottage/pull/74) [`a8438d5`](https://github.com/bromso/figma-plugin-frottage/commit/a8438d557b4ae9ade2d84b2916b664d56c3726e5) Thanks [@bromso](https://github.com/bromso)! - With the File structure, component sets and their Hover, Focus and Disabled variants are made again: Figma puts a copy of a component on a page that isn't open onto the open page, so each copy now goes back beside its component before the set is combined.
+- Updated dependencies []:
+  - @repo/common@2.13.1
+  - @repo/ui@2.13.1
+
 ## 0.18.0
 
 ### Minor Changes

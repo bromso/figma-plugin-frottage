@@ -1,5 +1,13 @@
 # @repo/figma-mapper
 
+## 0.18.1
+
+### Patch Changes
+
+- [#76](https://github.com/bromso/figma-plugin-frottage/pull/76) [`f0a9e7a`](https://github.com/bromso/figma-plugin-frottage/commit/f0a9e7a461228d65114d122acd8fd36d98dbdc1f) Thanks [@bromso](https://github.com/bromso)! - Dark mode: a focus ring's colour follows it, a hover or focus only the dark page has becomes a state variant, and an image the dark page swaps (or only it shows) is added, shown in Dark only.
+- Updated dependencies []:
+  - @repo/capture-schema@0.18.1
+
 ## 0.18.0
 
 ### Minor Changes
