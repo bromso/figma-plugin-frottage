@@ -610,7 +610,17 @@ export function fakeFigma(opts: Options = {}) {
       : Object.assign(n, sizeOf(from));
   }
 
-  /** As in Figma, a clone of a main is a new main beside it. */
+  /** The page a node sits on. */
+  function pageOf(node: FakeNode | undefined): FakeNode | undefined {
+    let at = node;
+    while (at && at.type !== "PAGE") at = at.parent;
+    return at;
+  }
+
+  /**
+   * As in Figma, a clone of a main is a new main beside it; measured in Figma, a clone of one on a
+   * page that isn't open goes on the open page instead.
+   */
   function cloneMain(from: FakeNode): FakeNode {
     calls.push("clone");
     const n = figma.createComponent() as FakeNode;
@@ -619,7 +629,8 @@ export function fakeFigma(opts: Options = {}) {
     n.name = from.name;
     n.moveTo("x", from.x);
     n.moveTo("y", from.y);
-    from.parent.appendChild(n);
+    if (pageOf(from) === current) from.parent.appendChild(n);
+    else current.appendChild(n);
     return n;
   }
 
@@ -860,6 +871,12 @@ export function fakeFigma(opts: Options = {}) {
       for (const v of variants) checkVariantName(v.name);
       if (variants.length < 1 || variants.some((v) => v.type !== "COMPONENT")) {
         throw new Error("combineAsVariants needs components");
+      }
+      // Measured in Figma.
+      if (variants.some((v) => pageOf(v) !== pageOf(parent))) {
+        throw new Error(
+          "in combineAsVariants: Grouped nodes must be in the same page as the parent"
+        );
       }
       // Lays nothing out: the variants stay where they are, and the set wraps them.
       const set = makeNode("COMPONENT_SET");

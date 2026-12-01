@@ -1867,6 +1867,37 @@ describe("a device set", () => {
       expect(swap?.preferredValues?.map((v) => v.key)).toEqual([f.frame("Plus").key]);
     });
 
+    test("a shared main's Hover variant is made on the Components page, though it isn't open", async () => {
+      const f = fakeFigma();
+      const hovered = frame(`${TILE}/n`, null, {
+        name: "Tile",
+        w: 80,
+        h: 80,
+        component: {
+          key: TILE,
+          name: "Tile",
+          hover: [
+            { path: [], fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 1 }, opacity: 1 }] },
+          ],
+        },
+      });
+      const { r } = await importDevices(f, {
+        placement: "file-structure",
+        devices: [laptop, phone],
+        shared: [TILE],
+        sharedIcons: [],
+        more: () => [hovered, useOf(TILE, "use0")],
+      });
+      const [mains] = sectionsOn(f, "🧩 Components");
+      const set = (mains?.children as FakeNode[] | undefined)?.find(
+        (n) => n.type === "COMPONENT_SET"
+      );
+      expect(set?.children.map((n: FakeNode) => n.name)).toEqual(["State=Default", "State=Hover"]);
+      expect(r?.components?.notes.some((n) => /couldn't/.test(n)) ?? false).toBe(false);
+      // Nothing was left on the page that was open.
+      expect(f.page.children).toHaveLength(0);
+    });
+
     test("with only icons there is no Components page", async () => {
       const f = fakeFigma();
       await importDevices(f, withMains([ICON], [ICON]));

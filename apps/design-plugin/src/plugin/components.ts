@@ -326,6 +326,12 @@ export function createComponentSet(
     let hover: ComponentNode | undefined;
     try {
       hover = main.clone();
+      // Measured in Figma: a clone of a main on a page that isn't open lands on the open page, and
+      // a set can't combine across pages. It goes back beside its main.
+      const home = main.parent;
+      if (home && hover.parent !== home && "appendChild" in home) {
+        (home as BaseNode & ChildrenMixin).appendChild(hover);
+      }
       paint.mode(hover);
       for (const patch of patches) {
         patchLayer(childAt(hover, patch.path), patch, paint, () => outlineOffsets++);
