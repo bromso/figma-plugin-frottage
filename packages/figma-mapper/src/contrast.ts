@@ -68,8 +68,11 @@ export function rateContrast(
   layers: PlanLayers | undefined,
   /** The frame's own modes in collections other than Color Mode, as `{ device: "Phone" }`. */
   frameModes: Record<string, string | null> = {}
-): { passes: number; passed: Set<string> } {
+): { passes: number; passed: Set<string>; unthemed: Set<string> } {
   const modes = layers && layers.modes.length > 0 ? layers.modes : ["Light"];
+  /** The mode the page was captured in: the only one a colour set directly is known in. */
+  const captured =
+    layers?.activeMode && modes.includes(layers.activeMode) ? layers.activeMode : modes[0];
   const variables = new Map((layers?.variables ?? []).map((v) => [v.key, v]));
   const modesOf = new Map((layers?.collections ?? []).map((c) => [c.kind as string, c.modes]));
 
@@ -228,6 +231,11 @@ export function rateContrast(
   let passes = 0;
   /** The texts that passed, by the element key their issue would have, to count them per page. */
   const passed = new Set<string>();
+  /**
+   * Texts rated in the captured mode only: their colour is set directly while what is behind them
+   * changes by mode, so the page's colour for them there was never captured.
+   */
+  const unthemed = new Set<string>();
   /** Rates one text against what is behind it; gives its notes, or none when it passes. */
   const rate = (
     runs: PlanRun[],
@@ -241,9 +249,20 @@ export function rateContrast(
       return [{ category: "contrast", label: "Contrast: over an image, check by hand" }];
     }
     const needs = runs.every(large) ? AA_LARGE : AA;
+    // A colour set directly over a background that changes by mode: a site that themes the text
+    // another way (Tailwind's `dark:prose-invert` sets it through variables on the element) was
+    // only seen in the mode it was captured in, so that is the only mode it is rated in.
+    const inkOf = (mode: string) =>
+      JSON.stringify(runs.map((run) => colorIn(run.color, run.opacity, run.colorKey, mode)));
+    const themed = new Set(modes.map(inkOf)).size > 1;
+    const changes =
+      modes.length > 1 &&
+      new Set(modes.map((mode) => JSON.stringify(backgrounds(fills, mode)))).size > 1;
+    const rated = themed || !changes ? modes : [captured as string];
+    if (rated.length < modes.length) unthemed.add(`contrast:${text}`);
     const worst: number[] = [];
     let mixed = false;
-    for (const mode of modes) {
+    for (const mode of rated) {
       let low = Number.POSITIVE_INFINITY;
       let high = 0;
       for (const bg of backgrounds(fills, mode)) {
@@ -260,13 +279,13 @@ export function rateContrast(
       worst.push(low);
     }
     if (mixed) return [{ category: "contrast", label: "Contrast: over a gradient, check by hand" }];
-    const failing = modes.filter((_, i) => (worst[i] ?? 0) < needs);
+    const failing = rated.filter((_, i) => (worst[i] ?? 0) < needs);
     if (failing.length === 0) {
       passes++;
       passed.add(`contrast:${text}`);
       return [];
     }
-    const values = modes.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
+    const values = rated.map((m, i) => `${m} ${shown(worst[i] ?? 0)}:1`).join(" · ");
     const where = failing.join(" and ");
     return [
       {
@@ -330,5 +349,5 @@ export function rateContrast(
     };
     walk(tree, [], null, []);
   }
-  return { passes, passed };
+  return { passes, passed, unthemed };
 }

@@ -12,12 +12,14 @@ export type PageA11y = {
   issues: Map<A11yIssue, Set<string>>;
   /** Texts that pass in every mode, by element. */
   passed: Set<string>;
+  /** Texts rated only in the mode the page was captured in: their colour doesn't follow the mode. */
+  unthemed: Set<string>;
   /** Whether its captures record accessibility facts at all. */
   facts: boolean;
 };
 
 export function pageA11y(prefix = ""): PageA11y {
-  return { prefix, issues: new Map(), passed: new Set(), facts: false };
+  return { prefix, issues: new Map(), passed: new Set(), unthemed: new Set(), facts: false };
 }
 
 /** Whether a capture records accessibility facts: one made before they were captured has none. */
@@ -32,7 +34,12 @@ export function hasA11yFacts(capture: Capture): boolean {
 }
 
 /** Adds a frame's issues and passes to its page's. */
-export function noteFrame(page: PageA11y, ops: PlanOp[], passed: Set<string>): void {
+export function noteFrame(
+  page: PageA11y,
+  ops: PlanOp[],
+  passed: Set<string>,
+  unthemed: Set<string> = new Set()
+): void {
   const add = (notes: A11yNote[] | undefined) => {
     for (const note of notes ?? []) {
       if (!note.issue) continue;
@@ -46,6 +53,7 @@ export function noteFrame(page: PageA11y, ops: PlanOp[], passed: Set<string>): v
     if (op.op === "instance") for (const at of op.a11yAt ?? []) add(at.notes);
   }
   for (const element of passed) page.passed.add(element);
+  for (const element of unthemed) page.unthemed.add(element);
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -115,10 +123,16 @@ export function pageLines(page: PageA11y): string[] {
   if (found.length > 0) lines.push(`${page.prefix}Accessibility issues: ${found.join(", ")}.`);
   // A text that fails on one frame doesn't pass in every mode, though it passes on another.
   const failing = page.issues.get("contrast") ?? new Set<string>();
-  const n = [...page.passed].filter((element) => !failing.has(element)).length;
+  const n = [...page.passed].filter((e) => !failing.has(e) && !page.unthemed.has(e)).length;
   if (n > 0) {
     lines.push(
       `${page.prefix}Contrast: ${plural(n, "text passes", "texts pass")} AA in every mode.`
+    );
+  }
+  const u = page.unthemed.size;
+  if (u > 0) {
+    lines.push(
+      `${page.prefix}Contrast: ${plural(u, "text was", "texts were")} rated only in the mode the page was captured in: ${u === 1 ? "its" : "their"} colour doesn't follow the mode, so check the others by hand.`
     );
   }
   return lines;

@@ -175,6 +175,18 @@ describe("rateContrast", () => {
     expect(at?.[0]?.notes[0]?.label).toBe("Contrast: Light 2:1, fails AA in Light (needs 4.5:1)");
   });
 
+  test("a text set directly over a background that changes by mode is rated where it was captured", () => {
+    // The text stays #333333 in Dark while its background turns dark: the page themes it some way
+    // the capture didn't see, so Dark isn't rated, and it's counted.
+    const ops = [
+      frame("root", null, [solid("#ffffff", "theme:color/background")]),
+      text("t", "root", "#333333"),
+    ];
+    const rated = rateContrast(ops, [], LAYERS);
+    expect(notes(ops[1])).toEqual([]);
+    expect([...rated.unthemed]).toEqual([`contrast:${(ops[1] as { text: string }).text}`]);
+  });
+
   test("an instance's slot shows its own layers: they are rated and noted on themselves", () => {
     // The main's slot holds its first occurrence's text; this instance fills it with its own.
     const mains = [
