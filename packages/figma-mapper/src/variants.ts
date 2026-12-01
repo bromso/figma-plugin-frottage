@@ -538,7 +538,12 @@ type Axes = { kept: string[]; booleans: Set<string> };
  * The axes over the entries that decide: a prop is kept when any of them keeps it, so every entry's
  * variant names and keys agree.
  */
-function axesOf(sides: Side[], decides: (side: Side) => boolean): Axes {
+function axesOf(
+  sides: Side[],
+  decides: (side: Side) => boolean,
+  /** Props that are axes whenever they're there: a site part's device, one value per frame. */
+  forced: string[] = []
+): Axes {
   const keys: string[] = [];
   const kept = new Set<string>();
   const booleans = new Set<string>();
@@ -549,7 +554,7 @@ function axesOf(sides: Side[], decides: (side: Side) => boolean): Axes {
     for (const key of own.keys) if (!keys.includes(key) && !collides(keys, key)) keys.push(key);
     for (const key of keptIn(side)) kept.add(key);
   }
-  return { kept: keys.filter((key) => kept.has(key)), booleans };
+  return { kept: keys.filter((key) => kept.has(key) || forced.includes(key)), booleans };
 }
 
 /** One entry's occurrences of one variant: its main, the ones that join it, and its values. */
@@ -667,9 +672,10 @@ function buildSet(
   icons: Icons,
   switches: (key: string) => boolean,
   /** Room left for size variables, shared by every set; absent when no size may differ. */
-  sizing: { rangeAt: number[]; left: number; inputs: number } | undefined
+  sizing: { rangeAt: number[]; left: number; inputs: number } | undefined,
+  forced: string[] = []
 ): Built {
-  const axes = axesOf(sides, decides);
+  const axes = axesOf(sides, decides, forced);
   const { kept } = axes;
   let notJoined = 0;
   const byVariant = new Map<string, Part[]>();
@@ -1416,7 +1422,9 @@ export function shareVariantSets(
   /** Whether a token or text style key switches by Breakpoint, its value then each device's. */
   switches: (key: string) => boolean = () => false,
   /** Given when the inputs are in Breakpoint modes, so a fixed size may differ between them. */
-  sizing?: Sizing
+  sizing?: Sizing,
+  /** A site's repeated parts: each qualifies with two occurrences in all, one per page. */
+  siteNames?: Set<string>
 ): SharedSets | null {
   const decidesAt = inputs.map((input) => input.decides !== false);
   const forests = inputs.map((input) => buildForest(input.ops));
@@ -1437,7 +1445,11 @@ export function shareVariantSets(
   }
   // Inner names first, so an outer one's look reads them as their sets.
   const qualifying = [...byName]
-    .filter(([, perEntry]) => perEntry.some((o, entry) => decidesAt[entry] && o.length >= 2))
+    .filter(
+      ([name, perEntry]) =>
+        perEntry.some((o, entry) => decidesAt[entry] && o.length >= 2) ||
+        (siteNames?.has(name) === true && perEntry.flat().length >= 2)
+    )
     .map(([name, perEntry]) => ({
       name,
       perEntry,
@@ -1462,7 +1474,9 @@ export function shareVariantSets(
         : []
     );
     const decides = (side: Side) => decidesAt[side.entry] === true;
-    const built = buildSet(name, sides, decides, icons, switches, budget);
+    // A site part that differs by device has a variant per device, one per frame.
+    const forced = siteNames?.has(name) ? ["device"] : [];
+    const built = buildSet(name, sides, decides, icons, switches, budget, forced);
     sizes.push(...built.sizes);
     variants.push(...built.variants);
     for (const [i, c] of built.variants.entries()) owners.set(c, built.owners[i] as number);
