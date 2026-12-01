@@ -1,5 +1,16 @@
 # @repo/figma-mapper
 
+## 0.20.0
+
+### Minor Changes
+
+- [#79](https://github.com/bromso/figma-plugin-frottage/pull/79) [`3dbdf36`](https://github.com/bromso/figma-plugin-frottage/commit/3dbdf366fb7a68d3265140caf6fad63291a43e01) Thanks [@bromso](https://github.com/bromso)! - Site components: parts that several pages of a site repeat, such as the header and the footer, become one component each, with an instance on every page and device frame, and a variant per device where their layout changes between devices.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes
