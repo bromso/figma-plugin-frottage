@@ -1,5 +1,12 @@
 # @repo/component-probe
 
+## 0.20.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes
