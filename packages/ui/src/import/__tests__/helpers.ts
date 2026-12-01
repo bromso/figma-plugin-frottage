@@ -464,6 +464,8 @@ export function deviceSetFile(opts: {
   edit?: (capture: Capture) => void;
   /** Each device's capture gets a twin in the other theme, after it, as the dark pass makes. */
   pairs?: boolean;
+  /** Changes each twin, to give it its dark look. */
+  darkEdit?: (capture: Capture) => void;
 }): File {
   const make = (width: number) => {
     const capture = captureWithTexts(1);
@@ -498,7 +500,11 @@ export function deviceSetFile(opts: {
   const paired = opts.pairs
     ? devices.flatMap((capture) => [
         capture,
-        { ...structuredClone(capture), pairOf: { theme: "Dark" as const } },
+        (() => {
+          const twin: Capture = { ...structuredClone(capture), pairOf: { theme: "Dark" as const } };
+          opts.darkEdit?.(twin);
+          return twin;
+        })(),
       ])
     : devices;
   // Extras first, so the import has to put them after the devices.

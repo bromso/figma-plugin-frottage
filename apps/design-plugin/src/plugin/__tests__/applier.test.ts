@@ -1976,6 +1976,38 @@ describe("a device set", () => {
     expect(mains.y).toBeGreaterThanOrEqual(section.y + section.height);
   });
 
+  test("a layer's opacity binds to the token that holds its Light and Dark values", async () => {
+    const pairOpacity: PlanVariable = {
+      key: "colorMode:pair/1",
+      name: "pair/1",
+      collection: "colorMode",
+      type: "FLOAT",
+      values: [1, 0.5],
+      description: "",
+      scopes: [],
+    };
+    const opacity: PlanVariable = {
+      key: "theme:opacity/card",
+      name: "opacity/card",
+      collection: "theme",
+      type: "FLOAT",
+      values: [{ alias: pairOpacity.key }],
+      description: "",
+      scopes: ["OPACITY"],
+    };
+    const plan: PlanLayers = { ...layers, variables: [...layers.variables, pairOpacity, opacity] };
+    const f = fakeFigma();
+    await importDevices(f, {
+      plan,
+      devices: [{ device: "Desktop", breakpoint: "lg", w: 1440 }],
+      more: () => [frame("faded", "a", { opacityKey: opacity.key, layout: { mode: "NONE" } })],
+    });
+    const node = f.frame("faded");
+    const bound = node.boundVariables?.opacity;
+    const named = [...f.tokens.variables.values()].find((v: { id: string }) => v.id === bound?.id);
+    expect(named?.name).toBe("opacity/card");
+  });
+
   test("a frame the file had no Breakpoint mode for stays plain; no Device mode still binds", async () => {
     // Room for two modes: Phone has no Device mode, and lg (Desktop's range) no Breakpoint mode.
     const f = fakeFigma({ modeLimit: 2 });

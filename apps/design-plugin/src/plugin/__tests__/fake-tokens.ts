@@ -544,7 +544,8 @@ export function tokenModel(
         // A layer shows by a boolean variable, mode by mode.
         const shows = field === "visible";
         if (shows && opts.failVisibleBinding) throw new Error("visible refused");
-        if (![...BINDABLE_LENGTHS, ...CORNERS].includes(field) && !text && !shows)
+        // As in Figma: a layer's opacity binds to a number too.
+        if (![...BINDABLE_LENGTHS, ...CORNERS, "opacity"].includes(field) && !text && !shows)
           throw new Error(`can't bind ${field}`);
         if (opts.failRadiusBinding === field) throw new Error(`${field} refused`);
         if (text && opts.failTextBinding) throw new Error("characters refused");

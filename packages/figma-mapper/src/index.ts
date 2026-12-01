@@ -18,7 +18,7 @@ export { COLLECTION_NAMES, COLLECTION_ORDER, layerCollections, paletteName } fro
 export { inferChildLayout, inferLayout } from "./layout";
 export { batchOps, type MissingFont, mapCapture, mapCaptureParts, missingFonts } from "./map";
 export { isReadableName, layerName } from "./names";
-export { DEFAULT_IMPORT_OPTIONS, type ImportOptions } from "./options";
+export { DEFAULT_IMPORT_OPTIONS, type ImportOptions, type PlanOptions } from "./options";
 export type {
   A11yCategory,
   A11yIssue,

@@ -277,6 +277,34 @@ export function pairTheme(
       const same =
         op.fills.length === twin.fills.length &&
         op.fills.every((p, i) => p.type === twin.fills[i]?.type);
+      // Painted in one theme only: one fill, transparent in the other, as the page shows it.
+      const solidOf = (list: typeof op.fills) =>
+        list.length === 1 && list[0]?.type === "SOLID" ? list[0] : undefined;
+      const darkOnly = op.fills.length === 0 ? solidOf(twin.fills) : undefined;
+      const lightOnly = twin.fills.length === 0 ? solidOf(op.fills) : undefined;
+      const clear = { r: 0, g: 0, b: 0, a: 0 };
+      if (darkOnly) {
+        const token = colour("fill", op.name, undefined, clear, {
+          ...darkOnly.color,
+          a: darkOnly.opacity,
+        });
+        if (token) {
+          op.fills = [{ type: "SOLID", color: darkOnly.color, opacity: 1, colorKey: token }];
+          mark();
+        }
+      } else if (lightOnly && lightOnly.type === "SOLID") {
+        const token = colour(
+          "fill",
+          op.name,
+          lightOnly.colorKey,
+          { ...lightOnly.color, a: lightOnly.opacity },
+          clear
+        );
+        if (token) {
+          lightOnly.colorKey = token;
+          mark();
+        }
+      }
       if (same) {
         op.fills.forEach((paint, i) => {
           const other = twin.fills[i];

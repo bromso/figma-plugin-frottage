@@ -162,4 +162,17 @@ describe("pairing a capture with its dark twin", () => {
       "3 images are inverted in dark mode, which Figma can't switch by mode; they keep their Light look."
     );
   });
+
+  test("a layer painted in one theme only gets one fill, transparent in the other", () => {
+    const clear = { r: 0, g: 0, b: 0, a: 0 };
+    const p = plan(
+      page([{ key: "a", text: "Hi", look: { bg: clear } }]),
+      page([{ key: "a", text: "Hi", look: { bg: black } }])
+    );
+    const fill = frameOf(p, "a")?.fills[0];
+    expect(fill?.type === "SOLID" && fill.colorKey).toMatch(/^theme:color\//);
+    const pair = aliased(p, fill?.type === "SOLID" ? fill.colorKey : undefined);
+    const light = pair?.values[0];
+    expect(light && typeof light === "object" && "a" in light ? light.a : -1).toBe(0);
+  });
 });

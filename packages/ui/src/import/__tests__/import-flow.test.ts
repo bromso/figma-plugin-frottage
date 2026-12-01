@@ -14,6 +14,7 @@ import {
   type ImportState,
   mergeMissing,
   messageForError,
+  pairFor,
   type ReviewDecision,
   type ReviewSession,
   runImports,
@@ -1555,6 +1556,60 @@ describe("a device set", () => {
     await runImports(files, port, (s) => states.push(s), session, signal);
     return { port, states, review, last: states.at(-1) as ImportState };
   }
+
+  test("each device frame is planned with its own dark pair, into shared Color Mode values", async () => {
+    const keyed = (capture: Capture) => {
+      const stamp = (node: CaptureNode) => {
+        (node as CaptureNode & { key?: string }).key = node.id;
+        if (node.kind === "element") for (const child of node.children) stamp(child);
+      };
+      stamp(capture.root);
+      capture.themeChoice = { light: true, dark: true };
+      (capture.root as Extract<CaptureNode, { kind: "element" }>).style.backgroundColor = {
+        r: 1,
+        g: 1,
+        b: 1,
+        a: 1,
+      };
+    };
+    const file = deviceSetFile({
+      devices: [
+        { name: "Laptop", width: 1512, height: 982 },
+        { name: "Phone portrait", width: 390, height: 844 },
+      ],
+      breakpoints: [640],
+      edit: keyed,
+      pairs: true,
+      darkEdit: (twin) => {
+        const root = twin.root as Extract<CaptureNode, { kind: "element" }>;
+        root.style.backgroundColor = { r: 0.05, g: 0.05, b: 0.05, a: 1 };
+      },
+    });
+    const { port } = await runDevices([file]);
+    const variables = port.deviceSetMeta?.layers.variables ?? [];
+    expect(variables.filter((v) => v.key.startsWith("colorMode:pair/"))).toHaveLength(1);
+    const roots = port.batches
+      .flat()
+      .filter((op) => op.op === "frame" && op.parent === null && !op.component);
+    for (const root of roots.slice(0, 2)) {
+      expect(
+        root.op === "frame" && root.fills[0]?.type === "SOLID" && root.fills[0].colorKey
+      ).toMatch(/^theme:color\//);
+    }
+  });
+
+  test("a pair is found by page, version, language and site page, with both themes chosen", () => {
+    const base = captureWithTexts(1);
+    base.themeChoice = { light: true, dark: true };
+    base.version = { label: "Laptop", kind: "viewport" };
+    const twin = { ...structuredClone(base), pairOf: { theme: "Dark" as const } };
+    const other = {
+      ...structuredClone(twin),
+      version: { label: "Phone", kind: "viewport" as const },
+    };
+    expect(pairFor(base, [other, twin])).toBe(twin);
+    expect(pairFor({ ...base, themeChoice: { light: true, dark: false } }, [twin])).toBeUndefined();
+  });
 
   test("one size and its dark pair keep their images", async () => {
     const plain = await imageFile(true);
