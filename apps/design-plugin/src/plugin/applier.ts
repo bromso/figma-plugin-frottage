@@ -1,3 +1,4 @@
+import type { LinkFailure, LinkResult } from "@repo/common";
 import type {
   FontRef,
   ImportOptions,
@@ -169,7 +170,7 @@ export type SetResult = TokenCounts & {
   /** What a device set's shared definitions came to, which no one frame reports. */
   components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
   /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
-  links?: { made: number; failed: number };
+  links?: LinkResult;
 };
 
 /** A set of versions under way. Its finished frames and sections are held until `endSet`. */
@@ -250,7 +251,8 @@ type HeldSet = {
  * A layer that links to another page of the site, and its place in its frame by child index, for
  * when Figma has replaced it.
  */
-type NotedLink = { node: SceneNode; page: number; at: number[] | null };
+/** `name` is the layer's, read when noted: Figma may replace the layer before its click is added. */
+type NotedLink = { node: SceneNode; name: string; page: number; at: number[] | null };
 
 /** `layer`'s child-index path from `top`, or null when it isn't below it. */
 function pathIn(top: BaseNode, layer: BaseNode): number[] | null {
@@ -412,8 +414,8 @@ export function createApplier(api: PluginAPI) {
   let versionLinks: NotedLink[] = [];
   /** The version under way is an element page of the File structure. */
   let versionElement = false;
-  /** Instance links whose layer could not be found: counted with the set's failed links. */
-  let linkFailures = 0;
+  /** Instance links whose layer could not be found: reported with the set's failed links. */
+  let linkFailures: { frame: string; layer: string; page: number }[] = [];
   /** Figma refused this version's mode, so its values wouldn't be what its frames should read. */
   let modeRefused = false;
   /** This version's Device and Breakpoint modes, in a device set. */
@@ -511,7 +513,7 @@ export function createApplier(api: PluginAPI) {
     if (plan) dropCreated(plan);
     dropLone();
     held = null;
-    linkFailures = 0;
+    linkFailures = [];
     annotator.forget();
     // After the mains: one would keep what it uses in use.
     if (tokens) cleaning = Promise.all([cleaning, tokens.discard()]);
@@ -2216,7 +2218,12 @@ export function createApplier(api: PluginAPI) {
   function noteLinks(node: SceneNode, op: PlanOp) {
     if (versionPage === null) return;
     const keep = (layer: SceneNode, page: number) =>
-      versionLinks.push({ node: layer, page, at: root ? pathIn(root, layer) : null });
+      versionLinks.push({
+        node: layer,
+        name: layer.name,
+        page,
+        at: root ? pathIn(root, layer) : null,
+      });
     if (op.linkPage !== undefined) keep(node, op.linkPage);
     if (op.op !== "instance" || !op.links) return;
     for (const link of op.links) {
@@ -2226,7 +2233,11 @@ export function createApplier(api: PluginAPI) {
         const inner = link.path.length === 0 ? node : childAt(node as InstanceNode, link.path);
         keep(inner, link.page);
       } catch {
-        linkFailures++;
+        linkFailures.push({
+          frame: root?.name ?? "",
+          layer: `a layer inside ${op.name}`,
+          page: link.page,
+        });
       }
     }
   }
@@ -2549,17 +2560,37 @@ export function createApplier(api: PluginAPI) {
    * first frame and its Responsive frame become flow starting points. None for a set that is not
    * a site's.
    */
-  async function addInteractions(set: HeldSet): Promise<{ made: number; failed: number } | null> {
+  async function addInteractions(set: HeldSet): Promise<LinkResult | null> {
     const { finished } = set;
     if (!finished.some((f) => f.page) && !set.fileStructure) return null;
+    const pageName = (index: number) =>
+      finished.find((f) => f.page?.index === index)?.page?.name ?? `page ${index + 1}`;
+    const failures: LinkFailure[] = linkFailures.map((f) => ({
+      ...f,
+      page: pageName(f.page),
+      reason: "not-found",
+    }));
+    linkFailures = [];
     let made = 0;
-    let failed = linkFailures;
-    linkFailures = 0;
     for (const from of finished) {
       for (const link of from.links ?? []) {
+        const fail = (reason: LinkFailure["reason"]) =>
+          failures.push({
+            frame: from.root.name,
+            layer: link.name,
+            page: pageName(link.page),
+            reason,
+          });
         const to = finished.find((f) => f.page?.index === link.page && f.label === from.label);
         if (!to) {
-          failed++;
+          fail("no-frame");
+          continue;
+        }
+        let node: SceneNode;
+        try {
+          node = current(link, from.root);
+        } catch {
+          fail("gone");
           continue;
         }
         try {
@@ -2575,20 +2606,24 @@ export function createApplier(api: PluginAPI) {
               } as unknown as Action, // DOM's Navigation type shadows Figma's here
             ],
           };
-          const node = current(link, from.root);
           if (!("setReactionsAsync" in node)) throw new Error("no reactions");
           await (node as SceneNode & ReactionMixin).setReactionsAsync([reaction]);
           made++;
         } catch {
-          failed++;
+          fail("refused");
         }
       }
     }
+    const result: LinkResult = {
+      made,
+      failed: failures.length,
+      ...(failures.length > 0 ? { failures } : {}),
+    };
     // A cancel while the clicks were added took the set back: its frames are gone.
-    if (held !== set) return { made, failed };
+    if (held !== set) return result;
     if (set.fileStructure) {
       setPageFlows(set, set.fileStructure.name);
-      return finished.some((f) => f.page) ? { made, failed } : null;
+      return finished.some((f) => f.page) ? result : null;
     }
     const flows: { nodeId: string; name: string }[] = [];
     const pages = [...new Set(finished.flatMap((f) => (f.page ? [f.page.index] : [])))];
@@ -2610,7 +2645,7 @@ export function createApplier(api: PluginAPI) {
     } catch {
       // The frames and their links stay; the user can start a flow on them by hand.
     }
-    return { made, failed };
+    return result;
   }
 
   /**

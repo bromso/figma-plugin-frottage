@@ -2164,14 +2164,45 @@ describe("a device set", () => {
         links: [1, undefined, undefined, undefined],
         failing: [2],
       });
-      expect(r?.links).toEqual({ made: 0, failed: 1 });
+      const [missingHome] = sections(missing);
+      const linkName = missingHome.children[0].children[0].name;
+      expect(r?.links).toEqual({
+        made: 0,
+        failed: 1,
+        failures: [
+          {
+            frame: missingHome.children[0].name,
+            layer: linkName,
+            page: "Pricing",
+            reason: "no-frame",
+          },
+        ],
+      });
       const refused = fakeFigma({ reactionsThrow: true });
       const second = await importDevices(refused, {
         devices: SITE_DEVICES,
         pages: [HOME, HOME, PRICING, PRICING],
         links: [1, undefined, undefined, 0],
       });
-      expect(second.r?.links).toEqual({ made: 0, failed: 2 });
+      const [home, pricing] = sections(refused);
+      expect(second.r?.links).toEqual({
+        made: 0,
+        failed: 2,
+        failures: [
+          {
+            frame: home.children[0].name,
+            layer: home.children[0].children[0].name,
+            page: "Pricing",
+            reason: "refused",
+          },
+          {
+            frame: pricing.children[1].name,
+            layer: pricing.children[1].children[0].name,
+            page: "Home",
+            reason: "refused",
+          },
+        ],
+      });
     });
 
     test("an instance link whose layer isn't there is counted, and the instance stays", async () => {
@@ -2209,7 +2240,18 @@ describe("a device set", () => {
       const instance = home.children[0].children.find((n: FakeNode) => n.type === "INSTANCE");
       expect(instance).toBeDefined();
       expect(instance?.children[0].reactions).toHaveLength(1);
-      expect(r?.links).toEqual({ made: 1, failed: 1 });
+      expect(r?.links).toEqual({
+        made: 1,
+        failed: 1,
+        failures: [
+          {
+            frame: home.children[0].name,
+            layer: "a layer inside i",
+            page: "Pricing",
+            reason: "not-found",
+          },
+        ],
+      });
     });
 
     test("an instance link survives Figma copying the instance's layers again", async () => {
