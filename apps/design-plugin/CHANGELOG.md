@@ -1,5 +1,16 @@
 # @repo/design-plugin
 
+## 0.21.3
+
+### Patch Changes
+
+- [#90](https://github.com/bromso/figma-plugin-frottage/pull/90) [`8b54427`](https://github.com/bromso/figma-plugin-frottage/commit/8b54427015cac7df5c845fb38585865c595deb0f) Thanks [@bromso](https://github.com/bromso)! - Prototype links inside a site component's instance no longer get lost when Figma copies the instance's layers again (as it does after a note or a variable mode is set on a nested layer). Each link remembers its place in the frame and finds its layer there when the clicks are added.
+
+- [#93](https://github.com/bromso/figma-plugin-frottage/pull/93) [`fa90b65`](https://github.com/bromso/figma-plugin-frottage/commit/fa90b65fa0690c499345f41b54c9d85db5d2b1ee) Thanks [@bromso](https://github.com/bromso)! - The import report names each link it couldn't add: the layer, its frame, the page it points to and why. Up to 10 are named, and the rest are counted.
+- Updated dependencies [[`fa90b65`](https://github.com/bromso/figma-plugin-frottage/commit/fa90b65fa0690c499345f41b54c9d85db5d2b1ee)]:
+  - @repo/ui@2.15.3
+  - @repo/common@2.15.3
+
 ## 0.21.2
 
 ### Patch Changes

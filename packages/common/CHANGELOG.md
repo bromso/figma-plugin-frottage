@@ -1,5 +1,11 @@
 # @repo/common
 
+## 2.15.3
+
+### Patch Changes
+
+- [#93](https://github.com/bromso/figma-plugin-frottage/pull/93) [`fa90b65`](https://github.com/bromso/figma-plugin-frottage/commit/fa90b65fa0690c499345f41b54c9d85db5d2b1ee) Thanks [@bromso](https://github.com/bromso)! - The import report names each link it couldn't add: the layer, its frame, the page it points to and why. Up to 10 are named, and the rest are counted.
+
 ## 2.15.2
 
 No changes in this release.
