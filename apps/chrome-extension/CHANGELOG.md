@@ -1,5 +1,16 @@
 # @repo/chrome-extension
 
+## 0.21.3
+
+### Patch Changes
+
+- [#91](https://github.com/bromso/figma-plugin-frottage/pull/91) [`2983baa`](https://github.com/bromso/figma-plugin-frottage/commit/2983baafb8cac4b66bbf540304e8b64673e4b0e3) Thanks [@bromso](https://github.com/bromso)! - New Tracer icon. The build now renders the toolbar, extensions page and store sizes from the one `icons/tracer-icon.png`, so replacing that file changes every size.
+- Updated dependencies [[`fa90b65`](https://github.com/bromso/figma-plugin-frottage/commit/fa90b65fa0690c499345f41b54c9d85db5d2b1ee)]:
+  - @repo/ui@2.15.3
+  - @repo/capture-dom@0.21.3
+  - @repo/capture-schema@0.21.3
+  - @repo/component-probe@0.21.3
+
 ## 0.21.2
 
 ### Patch Changes
