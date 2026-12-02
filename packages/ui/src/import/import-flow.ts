@@ -1,5 +1,6 @@
 import { type Capture, TracerFileError, unpackTracerSet } from "@repo/capture-schema";
 import { sha256Hex } from "@repo/capture-schema/hash";
+import type { LinkFailure, LinkResult } from "@repo/common";
 import {
   type A11yNote,
   batchOps,
@@ -315,7 +316,7 @@ type SetResult = {
   /** A device set's shared definitions: what Figma made of their sets and state variants. */
   components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
   /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
-  links?: { made: number; failed: number };
+  links?: LinkResult;
 };
 
 /**
@@ -871,11 +872,19 @@ function sharedLines(made: SetResult["components"]): string[] {
   return lines;
 }
 
+/** The most failed links the report names; the rest are counted. */
+const NAMED_LINK_FAILURES = 10;
+
+/** Why a link got no interaction, as the report says it. */
+const LINK_FAILURE_REASONS: Record<LinkFailure["reason"], string> = {
+  "no-frame": "that page has no frame of this kind.",
+  refused: "Figma refused the click.",
+  "not-found": "the layer isn't in its instance.",
+  gone: "Figma replaced the layer and its copy wasn't found.",
+};
+
 /** What became of a site's links: interactions made, refused, and those to pages not imported. */
-export function linkLines(
-  made: { made: number; failed: number } | undefined,
-  elsewhere: number
-): string[] {
+export function linkLines(made: LinkResult | undefined, elsewhere: number): string[] {
   const lines: string[] = [];
   if (made && made.made > 0) {
     lines.push(
@@ -885,11 +894,18 @@ export function linkLines(
     );
   }
   if (made && made.failed > 0) {
-    lines.push(
+    const named = made.failures ?? [];
+    const count =
       made.failed === 1
-        ? "1 link couldn't be added in Figma."
-        : `${made.failed} links couldn't be added in Figma.`
-    );
+        ? "1 link couldn't be added in Figma"
+        : `${made.failed} links couldn't be added in Figma`;
+    lines.push(`${count}${named.length > 0 ? ":" : "."}`);
+    for (const f of named.slice(0, NAMED_LINK_FAILURES)) {
+      lines.push(`${f.layer} in ${f.frame} → ${f.page}: ${LINK_FAILURE_REASONS[f.reason]}`);
+    }
+    if (named.length > NAMED_LINK_FAILURES) {
+      lines.push(`And ${named.length - NAMED_LINK_FAILURES} more.`);
+    }
   }
   if (elsewhere > 0) {
     lines.push(

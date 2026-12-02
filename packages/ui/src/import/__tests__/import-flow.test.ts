@@ -8,6 +8,7 @@ import {
   failuresHeading,
   type ImportState,
   isTwin,
+  linkLines,
   mergeMissing,
   messageForError,
   type ReviewDecision,
@@ -2744,5 +2745,52 @@ describe("a device set", () => {
       expect(last.message).toContain(`${name} · Example`);
     }
     expect(last.message).not.toContain("1024");
+  });
+});
+
+describe("linkLines", () => {
+  const fail = (n: number, reason: "no-frame" | "refused" | "not-found" | "gone") => ({
+    frame: "/ — Laptop",
+    layer: `Link - ${n}`,
+    page: "/pricing",
+    reason,
+  });
+
+  test("names each link that couldn't be added, with why", () => {
+    expect(
+      linkLines(
+        {
+          made: 4,
+          failed: 4,
+          failures: [
+            fail(1, "no-frame"),
+            fail(2, "refused"),
+            fail(3, "not-found"),
+            fail(4, "gone"),
+          ],
+        },
+        0
+      )
+    ).toEqual([
+      "Links: 4 became prototype interactions.",
+      "4 links couldn't be added in Figma:",
+      "Link - 1 in / — Laptop → /pricing: that page has no frame of this kind.",
+      "Link - 2 in / — Laptop → /pricing: Figma refused the click.",
+      "Link - 3 in / — Laptop → /pricing: the layer isn't in its instance.",
+      "Link - 4 in / — Laptop → /pricing: Figma replaced the layer and its copy wasn't found.",
+    ]);
+  });
+
+  test("names the first 10 and counts the rest", () => {
+    const failures = Array.from({ length: 12 }, (_, i) => fail(i + 1, "refused"));
+    const lines = linkLines({ made: 0, failed: 12, failures }, 0);
+    expect(lines[0]).toBe("12 links couldn't be added in Figma:");
+    expect(lines).toHaveLength(12);
+    expect(lines[10]).toBe("Link - 10 in / — Laptop → /pricing: Figma refused the click.");
+    expect(lines[11]).toBe("And 2 more.");
+  });
+
+  test("a count without names, from an older plugin, reads as before", () => {
+    expect(linkLines({ made: 0, failed: 1 }, 0)).toEqual(["1 link couldn't be added in Figma."]);
   });
 });

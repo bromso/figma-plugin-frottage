@@ -9,6 +9,21 @@ import type {
 } from "@repo/figma-mapper";
 import { Networker } from "monorepo-networker";
 
+/**
+ * A site link that got no interaction, named for the import report: its layer and frame, the page
+ * it points to, and why: the page has no frame of the same kind, Figma refused the click, an
+ * instance doesn't have the layer, or Figma replaced the layer and its copy wasn't found.
+ */
+export type LinkFailure = {
+  frame: string;
+  layer: string;
+  page: string;
+  reason: "no-frame" | "refused" | "not-found" | "gone";
+};
+
+/** A site's links: how many became interactions, and each that didn't. */
+export type LinkResult = { made: number; failed: number; failures?: LinkFailure[] };
+
 /** Anything `figma.clientStorage` keeps. Stored values are untrusted when read back. */
 export type StoredValue = string | number | boolean | object | null | undefined;
 
@@ -132,8 +147,8 @@ export const PLUGIN = Networker.createSide("Plugin-side").listens<{
     plainVersions: number[];
     /** A device set's shared definitions: what Figma made of their sets and state variants. */
     components?: { notes: string[]; hoverVariants: number; hoverFailures: number };
-    /** A site's prototype interactions: those made, and those Figma refused or had no frame for. */
-    links?: { made: number; failed: number };
+    /** A site's prototype interactions: those made, and each that Figma refused or had no frame for. */
+    links?: LinkResult;
     stylesCreated: number;
     stylesReused: number;
     variablesCreated: number;
