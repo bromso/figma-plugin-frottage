@@ -68,6 +68,7 @@ export function ContentsSection({
   summary: ContentsSummary;
   onChange: (choice: ContentsChoice) => void;
 }) {
+  const placementLabel = useId();
   const tick = (list: boolean[], at: number, value: boolean) =>
     list.map((on, i) => (i === at ? value : on));
   return (
@@ -163,16 +164,25 @@ export function ContentsSection({
           ))}
         </fieldset>
       )}
-      {summary.collections && <p>{summary.collections}</p>}
-      {summary.components && <p>{summary.components}</p>}
+      {(summary.collections || summary.components) && (
+        <div className="flex flex-col gap-1 rounded-md bg-figma-bg-secondary p-2">
+          {summary.collections && <p>{summary.collections}</p>}
+          {summary.components && <p>{summary.components}</p>}
+        </div>
+      )}
       {summary.overLimit.map((line) => (
         <p key={line} className="text-figma-text-danger">
           {line}
         </p>
       ))}
       {contents.devices.length > 0 && (
+        <p id={placementLabel} className="flex h-6 items-center text-figma-text-secondary">
+          Where it goes
+        </p>
+      )}
+      {contents.devices.length > 0 && (
         <RadioGroup
-          aria-label="Where it goes"
+          aria-labelledby={placementLabel}
           value={choice.placement}
           onValueChange={(value) =>
             onChange({
