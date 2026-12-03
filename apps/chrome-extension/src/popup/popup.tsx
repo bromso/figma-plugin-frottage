@@ -1,7 +1,7 @@
 import type { PageLanguage } from "@repo/capture-schema";
-import { Button, Checkbox, Icon, Input, Label, Type } from "@repo/ui";
+import { Button, Checkbox, Icon, Input, Progress, Type } from "@repo/ui";
 import "@repo/ui/styles.css";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { RunStatus } from "../capture-run";
 import type { PopupMessage, Reply } from "../messages";
@@ -61,6 +61,21 @@ function pathOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** A grouped list's frame: rows divided by hairlines, iOS settings style. */
+const GROUP =
+  "divide-y divide-border overflow-hidden rounded-lg border border-border bg-figma-bg-secondary";
+/** One row of a grouped list. */
+const ROW = "flex min-h-8 items-center gap-2 px-3 py-1";
+
+/** A list's heading, the same for every section of the popup. */
+function SectionHeading({ children }: { children: ReactNode }) {
+  return (
+    <Type as="h2" size="xsmall" weight="bold" className="px-1 text-muted-foreground">
+      {children}
+    </Type>
+  );
 }
 
 function loadChoices(): WidthChoice[] {
@@ -382,7 +397,11 @@ function Popup() {
   const badTick = choices.some((c) => c.on && parseWidths([c.text]).length === 0);
 
   const outcome = (
-    <div aria-live="polite" ref={results} className="flex flex-col gap-1">
+    <div
+      aria-live="polite"
+      ref={results}
+      className="flex flex-col gap-1 empty:-mt-4 has-[*]:rounded-lg has-[*]:border has-[*]:border-border has-[*]:p-3"
+    >
       {run && (
         <>
           <Type>{run.summary}</Type>
@@ -420,7 +439,13 @@ function Popup() {
     return (
       <main className="flex w-[320px] flex-col gap-3 bg-background p-4 text-foreground">
         {heading}
-        <Type role="status">{viewportStatusLabel(status)}</Type>
+        <div className="flex flex-col gap-2">
+          <Type role="status">{viewportStatusLabel(status)}</Type>
+          <Progress
+            value={(Math.max(0, status.index - 1) / Math.max(1, status.total)) * 100}
+            aria-label="Capture progress"
+          />
+        </div>
         {leftOut.map((l) => (
           <Type key={l.code} size="xsmall" className="text-muted-foreground">
             {leftOutLine(l)}
@@ -456,18 +481,46 @@ function Popup() {
 
   return (
     <main className="flex max-h-[600px] w-[320px] flex-col bg-background text-foreground">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {heading}
-        <Type className="text-muted-foreground">
-          Save the page at each ticked size as one .tracer file, then open it in the Tracer Figma
-          plugin.
-        </Type>
-        <Type size="xsmall" className="text-muted-foreground">
-          This file contains the page's content, including anything visible in a logged-in session.
-        </Type>
-        <fieldset className="m-0 min-w-0 border-0 p-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        <div className="flex flex-col gap-1">
+          {heading}
+          <Type className="text-muted-foreground">
+            Save the page at each ticked size as one .tracer file, then open it in the Tracer Figma
+            plugin.
+          </Type>
+        </div>
+        {outcome}
+        {(images?.offerAccess || offerCollapse) && (
+          <div className="flex flex-col gap-2">
+            {images?.offerAccess && (
+              <>
+                <Button variant="secondary" onClick={allowImages}>
+                  Allow image access
+                </Button>
+                <Type size="xsmall" className="text-muted-foreground">
+                  The sizes will be captured again, and a new file saved. This lets Tracer download
+                  images from any site, only to put them in the file while you capture. The access
+                  stays until you remove it in Chrome's extension settings. Nothing is sent
+                  anywhere.
+                </Type>
+              </>
+            )}
+            {offerCollapse && (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  status.state === "viewport-done" && captureWidths(rerunRequest(status, true))
+                }
+              >
+                Capture again without wrappers
+              </Button>
+            )}
+          </div>
+        )}
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
           <legend className="sr-only">Sizes to capture</legend>
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-figma-bg-secondary">
+          <SectionHeading>Sizes</SectionHeading>
+          <div className={GROUP}>
             {DEVICES.map((device, index) => {
               const choice = choices[index];
               const invalid = choice.on && parseWidths([choice.text]).length === 0;
@@ -475,18 +528,22 @@ function Popup() {
                 <label
                   key={device.id}
                   htmlFor={`size-on-${device.id}`}
-                  className="flex cursor-pointer items-center gap-2 px-3 py-1.5"
+                  className={`${ROW} cursor-pointer`}
                 >
                   <Icon
                     name={device.icon}
-                    className={device.rotate ? "shrink-0 rotate-90" : "shrink-0"}
+                    className={
+                      device.rotate
+                        ? "shrink-0 rotate-90 text-muted-foreground"
+                        : "shrink-0 text-muted-foreground"
+                    }
                   />
                   <Type as="span" className="min-w-0 flex-1 truncate">
                     {device.name}
                   </Type>
                   <Input
                     inputMode="numeric"
-                    className="w-[64px] shrink-0 text-right tabular-nums"
+                    className="w-[64px] shrink-0 border-border bg-background text-right tabular-nums"
                     value={choice.text}
                     maxLength={5}
                     aria-label={`${device.name} width in pixels`}
@@ -503,14 +560,21 @@ function Popup() {
               );
             })}
           </div>
+          <Type size="xsmall" className="px-1 text-muted-foreground">
+            Widths from 120 to 3840. Your tab moves to a small window for each size, then comes
+            back. Leave the window alone while it runs.
+          </Type>
+          {badTick && (
+            <Type size="xsmall" className="px-1 text-destructive">
+              A ticked size with no width from 120 to 3840 is skipped.
+            </Type>
+          )}
         </fieldset>
         {plan.ranges.length > 0 && (
-          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
             <legend className="sr-only">Breakpoints to capture</legend>
-            <Type size="xsmall" weight="bold">
-              Breakpoints
-            </Type>
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-figma-bg-secondary">
+            <SectionHeading>Breakpoints</SectionHeading>
+            <div className={GROUP}>
               {plan.ranges.map((range) => {
                 const id = `breakpoint-on-${range.name.replace(/\s+/g, "-")}`;
                 return (
@@ -518,11 +582,7 @@ function Popup() {
                     key={range.name}
                     htmlFor={range.coveredBy ? undefined : id}
                     data-breakpoint={range.name}
-                    className={
-                      range.coveredBy
-                        ? "flex items-center gap-2 px-3 py-1.5"
-                        : "flex cursor-pointer items-center gap-2 px-3 py-1.5"
-                    }
+                    className={range.coveredBy ? ROW : `${ROW} cursor-pointer`}
                   >
                     <Type as="span" className="shrink-0">
                       {range.name}
@@ -563,22 +623,11 @@ function Popup() {
             </div>
           </fieldset>
         )}
-        <Type size="xsmall" className="text-muted-foreground">
-          Widths from 120 to 3840. Your tab moves to a small window for each size, then comes back.
-          Leave the window alone while it runs.
-        </Type>
-        {badTick && (
-          <Type size="xsmall" className="text-destructive">
-            A ticked size with no width from 120 to 3840 is skipped.
-          </Type>
-        )}
-        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
           <legend className="sr-only">Pages to capture</legend>
-          <Type size="xsmall" weight="bold">
-            Pages
-          </Type>
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-figma-bg-secondary">
-            <div className="flex items-center gap-2 px-3 py-1.5">
+          <SectionHeading>Pages</SectionHeading>
+          <div className={GROUP}>
+            <div className={ROW}>
               <Type as="span" className="min-w-0 flex-1 truncate">
                 {pathOf(here)}
               </Type>
@@ -595,11 +644,7 @@ function Popup() {
                   key={page.url}
                   htmlFor={`page-${index}`}
                   data-page={page.path}
-                  className={
-                    off
-                      ? "flex items-center gap-2 px-3 py-1.5"
-                      : "flex cursor-pointer items-center gap-2 px-3 py-1.5"
-                  }
+                  className={off ? ROW : `${ROW} cursor-pointer`}
                 >
                   <Type as="span" className="min-w-0 shrink truncate">
                     {page.path}
@@ -626,48 +671,52 @@ function Popup() {
                 </label>
               );
             })}
+            <form
+              className={`${ROW} gap-2`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                addPage();
+              }}
+            >
+              <Input
+                className="min-w-0 flex-1 border-border bg-background"
+                placeholder="Add a page, like /pricing"
+                value={pageText}
+                maxLength={2048}
+                aria-label="Page address"
+                aria-invalid={pageError !== null}
+                disabled={pagesLocked || pagesFull}
+                onChange={(e) => setPageText(e.target.value)}
+              />
+              <Button type="submit" variant="secondary" disabled={pagesLocked || pagesFull}>
+                Add
+              </Button>
+            </form>
           </div>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addPage();
-            }}
-          >
-            <Input
-              className="min-w-0 flex-1"
-              placeholder="/pricing"
-              value={pageText}
-              maxLength={2048}
-              aria-label="Page address"
-              aria-invalid={pageError !== null}
-              disabled={pagesLocked || pagesFull}
-              onChange={(e) => setPageText(e.target.value)}
-            />
-            <Button type="submit" variant="secondary" disabled={pagesLocked || pagesFull}>
-              Add
-            </Button>
-          </form>
           {pageError && (
-            <Type size="xsmall" className="text-destructive">
+            <Type size="xsmall" className="px-1 text-destructive">
               {pageError}
             </Type>
           )}
           {pagesLocked && (
-            <Type size="xsmall" className="text-muted-foreground">
+            <Type size="xsmall" className="px-1 text-muted-foreground">
               {PAGES_WITH_LANGUAGES}
             </Type>
           )}
           {pagesFull && !pagesLocked && (
-            <Type size="xsmall" className="text-muted-foreground">
+            <Type size="xsmall" className="px-1 text-muted-foreground">
               {PAGE_LIMIT}
             </Type>
           )}
         </fieldset>
-        <fieldset className="flex flex-col gap-2 border-0 p-0">
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
           <legend className="sr-only">Themes to import</legend>
-          <div className="flex gap-4">
-            <div className="flex items-center gap-2">
+          <SectionHeading>Theme</SectionHeading>
+          <div className={GROUP}>
+            <label htmlFor="theme-light" className={`${ROW} cursor-pointer`}>
+              <Type as="span" className="flex-1">
+                Light
+              </Type>
               <Checkbox
                 id="theme-light"
                 checked={themes.light}
@@ -676,9 +725,11 @@ function Popup() {
                   setThemes((t) => ({ ...t, light: on === true }));
                 }}
               />
-              <Label htmlFor="theme-light">Light</Label>
-            </div>
-            <div className="flex items-center gap-2">
+            </label>
+            <label htmlFor="theme-dark" className={darkEnabled ? `${ROW} cursor-pointer` : ROW}>
+              <Type as="span" className={darkEnabled ? "flex-1" : "flex-1 text-muted-foreground"}>
+                Dark
+              </Type>
               <Checkbox
                 id="theme-dark"
                 checked={themes.dark}
@@ -689,79 +740,71 @@ function Popup() {
                   setThemes((t) => ({ ...t, dark: on === true }));
                 }}
               />
-              <Label htmlFor="theme-dark">Dark</Label>
-            </div>
+            </label>
           </div>
           {!darkEnabled && (
-            <Type id="theme-dark-hint" size="xsmall" className="text-muted-foreground">
+            <Type id="theme-dark-hint" size="xsmall" className="px-1 text-muted-foreground">
               {NO_DARK_HINT}
             </Type>
           )}
           {noThemeHint && (
-            <Type id="theme-none-hint" size="xsmall" className="text-muted-foreground">
+            <Type id="theme-none-hint" size="xsmall" className="px-1 text-muted-foreground">
               {noThemeHint}
             </Type>
           )}
         </fieldset>
         {languages.length > 1 && (
-          <fieldset className="flex flex-col gap-2 border-0 p-0">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
             <legend className="sr-only">Languages to capture</legend>
-            <Type size="xsmall" weight="bold">
-              Languages
-            </Type>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {languages.map((language) => (
-                <div key={language.code} className="flex items-center gap-2">
-                  <Checkbox
-                    id={`language-${language.code}`}
-                    checked={language.current || tickedCodes.includes(language.code)}
-                    disabled={language.current || languagesLocked}
-                    onCheckedChange={(on) => {
-                      touchedLanguages.current = true;
-                      setTickedCodes((codes) =>
-                        on === true
-                          ? [...codes, language.code]
-                          : codes.filter((c) => c !== language.code)
-                      );
-                    }}
-                  />
-                  <Label htmlFor={`language-${language.code}`}>{language.name}</Label>
-                </div>
-              ))}
+            <SectionHeading>Languages</SectionHeading>
+            <div className={GROUP}>
+              {languages.map((language) => {
+                const off = language.current || languagesLocked;
+                return (
+                  <label
+                    key={language.code}
+                    htmlFor={`language-${language.code}`}
+                    className={off ? ROW : `${ROW} cursor-pointer`}
+                  >
+                    <Type as="span" className="min-w-0 flex-1 truncate">
+                      {language.name}
+                    </Type>
+                    {language.current && (
+                      <Type as="span" className="shrink-0 text-muted-foreground">
+                        This page
+                      </Type>
+                    )}
+                    <Checkbox
+                      id={`language-${language.code}`}
+                      checked={language.current || tickedCodes.includes(language.code)}
+                      disabled={off}
+                      onCheckedChange={(on) => {
+                        touchedLanguages.current = true;
+                        setTickedCodes((codes) =>
+                          on === true
+                            ? [...codes, language.code]
+                            : codes.filter((c) => c !== language.code)
+                        );
+                      }}
+                    />
+                  </label>
+                );
+              })}
             </div>
             {languagesLocked && (
-              <Type size="xsmall" className="text-muted-foreground">
+              <Type size="xsmall" className="px-1 text-muted-foreground">
                 {LANGUAGES_WITH_PAGES}
               </Type>
             )}
           </fieldset>
         )}
-        {outcome}
-        {images?.offerAccess && (
-          <div className="flex flex-col gap-2">
-            <Button variant="secondary" onClick={allowImages}>
-              Allow image access
-            </Button>
-            <Type size="xsmall" className="text-muted-foreground">
-              The sizes will be captured again, and a new file saved. This lets Tracer download
-              images from any site, only to put them in the file while you capture. The access stays
-              until you remove it in Chrome's extension settings. Nothing is sent anywhere.
-            </Type>
-          </div>
-        )}
-        {offerCollapse && (
-          <Button
-            variant="secondary"
-            onClick={() =>
-              status.state === "viewport-done" && captureWidths(rerunRequest(status, true))
-            }
-          >
-            Capture again without wrappers
-          </Button>
-        )}
+        <Type size="xsmall" className="px-1 text-muted-foreground">
+          The file contains the page's content, including anything visible in a logged-in session.
+        </Type>
       </div>
-      <div className="sticky bottom-0 border-t border-border bg-background p-4">
+      <div className="sticky bottom-0 flex flex-col gap-2 border-t border-border bg-background px-4 py-3">
         <Button
+          size="lg"
           className="w-full"
           onClick={() => captureWidths()}
           aria-describedby={noThemeHint ? "theme-none-hint" : undefined}
@@ -772,7 +815,7 @@ function Popup() {
           {captureLabel(captureTotal)}
         </Button>
         {countLine && (
-          <Type size="xsmall" className="mt-2 text-muted-foreground">
+          <Type size="xsmall" className="text-center text-muted-foreground">
             {countLine}
           </Type>
         )}

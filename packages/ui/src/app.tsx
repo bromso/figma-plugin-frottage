@@ -58,6 +58,55 @@ function themeLines({ report, theme }: Pick<VersionResult, "report" | "theme">, 
   return lines;
 }
 
+/** Whether a version's report has a line in red, so a closed report can say so. */
+function hasProblems(state: VersionResult): boolean {
+  return (
+    state.failedOps +
+      state.missingImages +
+      state.overrideFailures +
+      state.layoutFailures +
+      state.hoverFailures +
+      state.paintFailures +
+      state.resizedFallbacks +
+      state.tokenFailures >
+    0
+  );
+}
+
+/** A closed-by-default part of a long report: its title, then a short note on the right. */
+function Disclosure({
+  title,
+  note,
+  warn = false,
+  children,
+}: {
+  title: string;
+  note?: string;
+  warn?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group rounded-md border border-figma-border">
+      <summary className="flex h-8 cursor-pointer list-none items-center gap-2 px-2 outline-none select-none focus-visible:ring-1 focus-visible:ring-figma-border-selected [&::-webkit-details-marker]:hidden">
+        <span
+          aria-hidden="true"
+          className="text-figma-text-secondary transition-transform group-open:rotate-90"
+        >
+          ›
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+        {warn && (
+          <span className="shrink-0 text-figma-text-danger">
+            <span aria-hidden="true">● </span>Issues
+          </span>
+        )}
+        {note && <span className="shrink-0 text-figma-text-secondary">{note}</span>}
+      </summary>
+      <div className="border-t border-figma-border p-2">{children}</div>
+    </details>
+  );
+}
+
 /** The counts of one version. */
 function Report({
   state,
@@ -66,7 +115,8 @@ function Report({
 }: {
   state: VersionResult;
   headingRef?: React.Ref<HTMLParagraphElement>;
-  heading?: string;
+  /** Null leaves the heading out, for a report inside a titled part. */
+  heading?: string | null;
 }) {
   const { report, failedOps, missingImages, rewrappedTexts, textDriftCount } = state;
   const rows: [string, number][] = [
@@ -94,9 +144,11 @@ function Report({
   if (textDriftCount > 0) rows.push(["Text blocks that changed size", textDriftCount]);
   return (
     <div className="flex flex-col gap-2">
-      <SectionTitle ref={headingRef} tabIndex={-1} className="outline-none">
-        {heading}
-      </SectionTitle>
+      {heading !== null && (
+        <SectionTitle ref={headingRef} tabIndex={-1} className="outline-none">
+          {heading}
+        </SectionTitle>
+      )}
       <dl className="flex flex-col">
         {rows.map(([label, count]) => (
           <div key={label} className="flex h-6 items-center justify-between">
@@ -221,11 +273,13 @@ function SetSummary({ set }: { set: SetReport }) {
         </p>
       )}
       {set.notes.length > 0 && (
-        <ul className="text-figma-text-secondary">
-          {set.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
+        <Disclosure title="Notes" note={String(set.notes.length)}>
+          <ul className="flex flex-col gap-1 text-figma-text-secondary">
+            {set.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </Disclosure>
       )}
     </div>
   );
@@ -239,11 +293,24 @@ function VersionsReport({
   state: DoneState;
   headingRef: React.Ref<HTMLParagraphElement>;
 }) {
+  // Frames of one page are told apart by their label alone; the page is the set's heading.
+  const names = new Set(state.versions.map((v) => v.name));
+  const oneName = names.size === 1 && state.sets.some((set) => names.has(set.name));
   return (
     <div className="flex flex-col gap-4">
-      <SectionTitle ref={headingRef} tabIndex={-1} className="outline-none">
-        Import complete
-      </SectionTitle>
+      <div className="flex flex-col gap-0.5">
+        <SectionTitle ref={headingRef} tabIndex={-1} className="outline-none">
+          Import complete
+        </SectionTitle>
+        <p className="text-figma-text-secondary">
+          {plural(state.versions.length, "frame")} ·{" "}
+          {plural(
+            state.versions.reduce((sum, v) => sum + v.report.nodes, 0),
+            "layer"
+          )}
+          {state.failures.length > 0 ? ` · ${plural(state.failures.length, "file")} failed` : ""}
+        </p>
+      </div>
       {state.failures.length > 0 && (
         <div role="alert">
           <p className="font-medium text-figma-text-danger">{failuresHeading(state.failures)}</p>
@@ -261,10 +328,22 @@ function VersionsReport({
         // biome-ignore lint/suspicious/noArrayIndexKey: two sets can share a page name
         <SetSummary key={`${i}:${set.name}`} set={set} />
       ))}
-      {state.versions.map((v, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: two versions can share a name and label
-        <Report key={`${i}:${v.name}:${v.label}`} state={v} heading={`${v.label} · ${v.name}`} />
-      ))}
+      {state.versions.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <p className="flex h-6 items-center font-semibold text-figma-text-secondary">Frames</p>
+          {state.versions.map((v, i) => (
+            <Disclosure
+              // biome-ignore lint/suspicious/noArrayIndexKey: two versions can share a name and label
+              key={`${i}:${v.name}:${v.label}`}
+              title={oneName ? v.label : `${v.label} · ${v.name}`}
+              note={plural(v.report.nodes, "layer")}
+              warn={hasProblems(v)}
+            >
+              <Report state={v} heading={null} />
+            </Disclosure>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -351,7 +430,7 @@ function Review({
       </SectionTitle>
       <div
         data-testid="review-scroll"
-        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col divide-y divide-figma-border overflow-y-auto [&>*]:py-2 [&>*:first-child]:pt-0"
       >
         {contents && picked && summary && (
           <ContentsSection
@@ -361,16 +440,23 @@ function Review({
             onChange={setPicked}
           />
         )}
-        {state.hostname && showOptions && (
-          <p className="text-figma-text-secondary">Settings for {state.hostname}</p>
-        )}
-        {showOptions ? (
-          <OptionsSheet options={options} onChange={setOptions} />
-        ) : (
-          <Button variant="secondary" className="self-start" onClick={() => setShowOptions(true)}>
-            Options
-          </Button>
-        )}
+        <div className="flex flex-col gap-1">
+          {state.hostname && showOptions && (
+            <p className="text-figma-text-secondary">Settings for {state.hostname}</p>
+          )}
+          {showOptions ? (
+            <OptionsSheet options={options} onChange={setOptions} />
+          ) : (
+            <Button
+              variant="secondary"
+              className="self-start"
+              aria-expanded={false}
+              onClick={() => setShowOptions(true)}
+            >
+              Options
+            </Button>
+          )}
+        </div>
         {state.missing.length > 0 && (
           <FontTable
             fonts={state.missing}
@@ -380,7 +466,7 @@ function Review({
           />
         )}
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="-mx-2 -mb-2 flex justify-end gap-2 border-t border-figma-border p-2">
         <Button variant="secondary" onClick={() => onDecide(null)}>
           Cancel
         </Button>
@@ -488,7 +574,9 @@ function App({ port }: { port?: ImportPort }) {
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto bg-background p-2 text-foreground">
-      <SectionTitle>Import a Tracer capture</SectionTitle>
+      {(state.step === "idle" || state.step === "error") && (
+        <SectionTitle>Import a Tracer capture</SectionTitle>
+      )}
 
       <input
         ref={input}
@@ -556,6 +644,7 @@ function App({ port }: { port?: ImportPort }) {
 
       {working && (
         <div className="flex flex-col gap-2">
+          <SectionTitle>Importing</SectionTitle>
           <p aria-hidden="true">
             {state.file.total > 1
               ? `${state.file.unit === "size" ? "Size" : "File"} ${state.file.index} of ${state.file.total}: `
