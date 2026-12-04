@@ -32,6 +32,7 @@ import {
 } from "@repo/figma-mapper";
 import {
   type A11yCounts,
+  frameFailureLines,
   frameLines,
   hasA11yFacts,
   noteFrame,
@@ -133,6 +134,8 @@ export type SetReport = {
   layoutFailures: number;
   /** The tokens that stayed plain values in one version, in words. */
   notes: string[];
+  /** The lines of `notes` that say something failed: the report shows them in red, not folded away. */
+  problems: string[];
   /** A device set's theme, reported once for its frames, which share it. */
   theme?: Pick<VersionResult, "report" | "theme">;
 };
@@ -723,8 +726,8 @@ type SetSpec = {
   members: SetMember[];
   /** Opens the set in the sandbox. Gives the members that got no mode, or null when cancelled. */
   open(): Promise<Set<number> | null>;
-  /** The set's report lines, from what `endSet` gave. */
-  notes(result: SetResult, kept: VersionReport[]): string[];
+  /** The set's report lines, from what `endSet` gave, and those of them that say something failed. */
+  notes(result: SetResult, kept: VersionReport[]): { notes: string[]; problems: string[] };
   /** Whether a member left without its mode counts as a plain frame of `modesDropped`. */
   modesOwnFrames: boolean;
   /** The frames share one theme, which the set reports once rather than each frame. */
@@ -792,7 +795,7 @@ function modesSpec(set: VersionSet, ctx: SetContext): SetSpec {
       if (signal?.aborted) return null;
       return new Set((await port.importModes(merged.tokens, options)).droppedVersions);
     },
-    notes: () => merged.report,
+    notes: () => ({ notes: merged.report, problems: [] }),
     modesOwnFrames: true,
     sharedTheme: false,
   };
@@ -860,16 +863,20 @@ async function assetsFor(
 function sharedLines(made: SetResult["components"]): string[] {
   if (!made) return [];
   const lines = [...made.notes];
-  const { hoverVariants: n, hoverFailures: failed } = made;
+  const { hoverVariants: n } = made;
   if (n > 0) lines.push(`State variants: ${n}.`);
-  if (failed > 0) {
-    lines.push(
-      failed === 1
-        ? "1 component could not get a state variant and stays as imported."
-        : `${failed} components could not get a state variant and stay as imported.`
-    );
-  }
+  const failure = hoverFailureLine(made);
+  if (failure) lines.push(failure);
   return lines;
+}
+
+/** The line about components that got no state variant, or none when every one did. */
+function hoverFailureLine(made: SetResult["components"]): string | undefined {
+  const failed = made?.hoverFailures ?? 0;
+  if (failed === 0) return undefined;
+  return failed === 1
+    ? "1 component could not get a state variant and stays as imported."
+    : `${failed} components could not get a state variant and stay as imported.`;
 }
 
 /** The most failed links the report names; the rest are counted. */
@@ -893,6 +900,20 @@ export function linkLines(made: LinkResult | undefined, elsewhere: number): stri
         : `Links: ${made.made} became prototype interactions.`
     );
   }
+  lines.push(...linkFailureLines(made));
+  if (elsewhere > 0) {
+    lines.push(
+      elsewhere === 1
+        ? "1 link points to a page that was not imported."
+        : `${elsewhere} links point to pages that were not imported.`
+    );
+  }
+  return lines;
+}
+
+/** The links that couldn't be added: a count, then each one named with why, up to a limit. */
+export function linkFailureLines(made: LinkResult | undefined): string[] {
+  const lines: string[] = [];
   if (made && made.failed > 0) {
     const named = made.failures ?? [];
     const count =
@@ -906,13 +927,6 @@ export function linkLines(made: LinkResult | undefined, elsewhere: number): stri
     if (named.length > NAMED_LINK_FAILURES) {
       lines.push(`And ${named.length - NAMED_LINK_FAILURES} more.`);
     }
-  }
-  if (elsewhere > 0) {
-    lines.push(
-      elsewhere === 1
-        ? "1 link points to a page that was not imported."
-        : `${elsewhere} links point to pages that were not imported.`
-    );
   }
   return lines;
 }
@@ -993,15 +1007,18 @@ export function responsiveLines(result: ResponsiveResult | undefined): string[] 
   const more = lines.length - shown.length;
   if (more > 0) shown.push(`Responsive frame: ${more} more differences from the page.`);
   for (const mode of result.unchecked) shown.push(`Responsive frame: not checked in ${mode}.`);
-  const n = result.bindFailures;
-  if (n > 0) {
-    shown.push(
-      n === 1
-        ? "Responsive frame: 1 layer couldn't be switched by breakpoint and shows in every one."
-        : `Responsive frame: ${n} layers couldn't be switched by breakpoint and show in every one.`
-    );
-  }
+  const failure = bindFailureLine(result);
+  if (failure) shown.push(failure);
   return shown;
+}
+
+/** The responsive frame's layers that couldn't be switched by breakpoint, or none. */
+function bindFailureLine(result: ResponsiveResult | undefined): string | undefined {
+  const n = result?.bindFailures ?? 0;
+  if (n === 0) return undefined;
+  return n === 1
+    ? "Responsive frame: 1 layer couldn't be switched by breakpoint and shows in every one."
+    : `Responsive frame: ${n} layers couldn't be switched by breakpoint and show in every one.`;
 }
 
 /** A page captured on devices, and extra captures for its breakpoints: a frame per device. */
@@ -1256,7 +1273,9 @@ function devicesSpec(
     },
     notes(result, kept) {
       const lines: string[] = site ? [`Pages: ${site.names.join(", ")}`] : [];
+      const problems: string[] = [];
       lines.push(...linkLines(result.links, elsewhere));
+      problems.push(...linkFailureLines(result.links));
       // The modes Figma made, not the ones planned: a mode limit can leave some out.
       const settled = result.layers?.modes ?? [];
       for (const kind of ["device", "breakpoint", "language"] as const) {
@@ -1267,19 +1286,34 @@ function devicesSpec(
         if (added.length > 0) lines.push(`Modes added: ${collection} ${added.join(", ")}.`);
       }
       const dropped = [...new Set(result.layers?.modesDropped ?? [])];
-      if (dropped.length > 0) lines.push(`Not created: ${dropped.join(", ")}.`);
+      if (dropped.length > 0) {
+        const line = `Not created: ${dropped.join(", ")}.`;
+        lines.push(line);
+        problems.push(line);
+      }
       lines.push(...merge.report);
       for (const made of kept.filter((v) => v.responsive)) {
         // A later page's lines say which page they are about, as the merge's do.
         const path = made.page && made.page.index > 0 ? `${made.page.path}: ` : "";
         lines.push(...responsiveLines(made.responsive).map((line) => `${path}${line}`));
+        const failure = bindFailureLine(made.responsive);
+        if (failure) problems.push(`${path}${failure}`);
       }
       lines.push(...sharedLines(result.components));
+      // Every line the sandbox gives about components says what Figma wouldn't do.
+      problems.push(...(result.components?.notes ?? []));
+      const hover = hoverFailureLine(result.components);
+      if (hover) problems.push(hover);
       const plain = result.plainVersions?.length ?? 0;
-      if (plain > 0) lines.push(plainFramesLine(plain));
+      if (plain > 0) {
+        lines.push(plainFramesLine(plain));
+        problems.push(plainFramesLine(plain));
+      }
       if (options.a11yAnnotations) {
         const frames = kept.filter((v) => v.label !== RESPONSIVE_LABEL);
-        lines.push(...frameLines(frames.map((v) => ({ label: v.label, counts: v.a11y }))));
+        const counts = frames.map((v) => ({ label: v.label, counts: v.a11y }));
+        lines.push(...frameLines(counts));
+        problems.push(...frameFailureLines(counts));
         // Only the frames that are in Figma: a failed frame's issues are nowhere to be seen.
         const pages = new Map<number, PageA11y>();
         for (const { member, index, frame } of a11yFrames) {
@@ -1298,7 +1332,7 @@ function devicesSpec(
         for (const index of [...pages.keys()].sort((a, b) => a - b))
           lines.push(...pageLines(pages.get(index) as PageA11y));
       }
-      return lines;
+      return { notes: lines, problems };
     },
     modesOwnFrames: false,
     sharedTheme: true,
@@ -1426,6 +1460,8 @@ async function importSet(
     if (kept.length === 0) return { versions: [], report: null, cancelled: false };
     const theme = spec.sharedTheme ? sharedTheme(kept) : undefined;
     if (spec.sharedTheme) for (const version of kept) delete version.theme;
+    const lines = spec.notes(result, kept);
+    const pagesFailed = elementFailed.map((page) => `The ${page} page couldn't be made.`);
     return {
       versions: kept,
       cancelled: false,
@@ -1440,10 +1476,8 @@ async function importSet(
         variablesReused: result.variablesReused,
         tokenFailures: result.tokenFailures,
         layoutFailures: result.layoutFailures,
-        notes: [
-          ...spec.notes(result, kept),
-          ...elementFailed.map((page) => `The ${page} page couldn't be made.`),
-        ],
+        notes: [...lines.notes, ...pagesFailed],
+        problems: [...lines.problems, ...pagesFailed],
         ...(theme ? { theme } : {}),
       },
     };

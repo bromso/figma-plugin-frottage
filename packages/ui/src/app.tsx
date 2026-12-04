@@ -229,6 +229,9 @@ function Report({
 
 /** What the versions of a set share: its modes, and its tokens, which no one version owns. */
 function SetSummary({ set }: { set: SetReport }) {
+  // A line that says something failed is shown in red, so the folded notes leave it out.
+  const shown = new Set(set.problems);
+  const notes = set.notes.filter((note) => !shown.has(note));
   const rows: [string, number][] = [];
   if (set.modes > 0) rows.push(["Modes", set.modes]);
   if (set.stylesCreated > 0) rows.push(["Styles created", set.stylesCreated]);
@@ -272,10 +275,17 @@ function SetSummary({ set }: { set: SetReport }) {
           The component sections could not be placed, so some may overlap.
         </p>
       )}
-      {set.notes.length > 0 && (
-        <Disclosure title="Notes" note={String(set.notes.length)}>
+      {set.problems.length > 0 && (
+        <ul className="flex flex-col gap-1 text-figma-text-danger">
+          {set.problems.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {notes.length > 0 && (
+        <Disclosure title="Notes" note={String(notes.length)}>
           <ul className="flex flex-col gap-1 text-figma-text-secondary">
-            {set.notes.map((note) => (
+            {notes.map((note) => (
               <li key={note}>{note}</li>
             ))}
           </ul>

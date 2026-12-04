@@ -81,31 +81,43 @@ const ISSUE_WORDS: [A11yIssue, (n: number) => string][] = [
  * The annotations per frame kind, summed over a site's pages: `label` is the frame's, or empty for
  * a page imported on its own. Frames where the file refused them are said once.
  */
-export function frameLines(frames: { label: string; counts?: A11yCounts }[]): string[] {
+export function frameLines(frames: FrameCounts[]): string[] {
   const made = new Map<string, number>();
-  let failed = 0;
   for (const { label, counts } of frames) {
     if (!counts) continue;
     made.set(label, (made.get(label) ?? 0) + counts.annotations);
-    failed += counts.failed;
   }
-  const lines: string[] = [];
-  if (frames.some((f) => f.counts?.refused)) {
-    lines.push("Accessibility annotations couldn't be added in this file.");
-  }
+  const [refused, failed] = failureParts(frames);
+  const lines: string[] = refused ? [refused] : [];
   for (const [label, n] of made) {
     if (n === 0) continue;
     const count = plural(n, "annotation", "annotations");
     lines.push(label ? `Accessibility: ${count} on ${label}.` : `Accessibility: ${count}.`);
   }
-  if (failed > 0) {
-    lines.push(
-      failed === 1
-        ? "1 annotation couldn't be added in Figma."
-        : `${failed} annotations couldn't be added in Figma.`
-    );
-  }
+  if (failed) lines.push(failed);
   return lines;
+}
+
+/** The lines of `frameLines` that say annotations couldn't be added. */
+export function frameFailureLines(frames: FrameCounts[]): string[] {
+  return failureParts(frames).filter((line): line is string => line !== undefined);
+}
+
+type FrameCounts = { label: string; counts?: A11yCounts };
+
+/** The file refused annotations, and how many Figma couldn't add: a line each, or none. */
+function failureParts(frames: FrameCounts[]): [string | undefined, string | undefined] {
+  const failed = frames.reduce((sum, { counts }) => sum + (counts?.failed ?? 0), 0);
+  return [
+    frames.some((f) => f.counts?.refused)
+      ? "Accessibility annotations couldn't be added in this file."
+      : undefined,
+    failed === 0
+      ? undefined
+      : failed === 1
+        ? "1 annotation couldn't be added in Figma."
+        : `${failed} annotations couldn't be added in Figma.`,
+  ];
 }
 
 /**

@@ -2115,6 +2115,11 @@ describe("a device set", () => {
         "1 component could not get a state variant and stays as imported.",
       ])
     );
+    // The failures are also the set's problems, which the report shows in red; "State variants" isn't.
+    expect(last.sets[0]?.problems).toEqual([
+      "Button's variants couldn't be combined, so they stay separate components.",
+      "1 component could not get a state variant and stays as imported.",
+    ]);
     for (const v of last.versions) {
       expect(v.report.warnings).not.toContain(
         "Button's variants couldn't be combined, so they stay separate components."

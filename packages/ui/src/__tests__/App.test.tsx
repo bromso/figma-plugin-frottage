@@ -602,6 +602,20 @@ describe("App (a device set)", () => {
     return { user, port };
   }
 
+  it("shows a set's failures in red, outside the folded notes", async () => {
+    const port = fakePort();
+    port.setResult = { components: { notes: [], hoverVariants: 2, hoverFailures: 2 } };
+    const { user } = await chosen(port);
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    await screen.findByText("Import complete");
+    const line = screen.getByText(/2 components could not get a state variant/);
+    expect(line.closest("details")).toBeNull();
+    expect(line.closest("ul")).toHaveClass("text-figma-text-danger");
+    expect(screen.getAllByText(/could not get a state variant/)).toHaveLength(1);
+    // The rest of the notes stay folded away.
+    expect(screen.getByText("State variants: 2.").closest("details")).not.toBeNull();
+  });
+
   it("shows what the file holds, all ticked, before anything is created", async () => {
     const { port } = await chosen();
     for (const name of ["Laptop 1512", "Tablet portrait 834", "Phone portrait 390"]) {
