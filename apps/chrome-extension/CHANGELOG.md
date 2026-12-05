@@ -1,5 +1,16 @@
 # @repo/chrome-extension
 
+## 0.21.4
+
+### Patch Changes
+
+- [#94](https://github.com/bromso/figma-plugin-frottage/pull/94) [`d77f828`](https://github.com/bromso/figma-plugin-frottage/commit/d77f82876e85cc3f060729385c25bd64516f3039) Thanks [@bromso](https://github.com/bromso)! - Polish the popup and the plugin. The popup gives every list a heading, shows the width fields as fields, puts the Light, Dark and language ticks on the right like the other lists, shows the last run's result at the top, and gives the run a progress bar. The plugin shows one heading per screen, labels where the frames go, and folds a set's notes and each frame's report into rows that say which frames have issues.
+- Updated dependencies [[`d77f828`](https://github.com/bromso/figma-plugin-frottage/commit/d77f82876e85cc3f060729385c25bd64516f3039)]:
+  - @repo/ui@2.15.4
+  - @repo/capture-dom@0.21.4
+  - @repo/capture-schema@0.21.4
+  - @repo/component-probe@0.21.4
+
 ## 0.21.3
 
 ### Patch Changes
