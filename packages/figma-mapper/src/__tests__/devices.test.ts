@@ -2069,6 +2069,7 @@ describe("components across devices", () => {
       const lines = componentLines({
         sets: [],
         fromMarkers: 0,
+        fromLibrary: new Map(),
         renamed: [],
         notJoined: new Map([["Section - Trusted by product builders", 2]]),
       });

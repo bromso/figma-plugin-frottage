@@ -296,3 +296,58 @@ describe("a UI library's theme names page colours", () => {
     expect(fillKey(p, "a")).toBe("theme:color/primary/main");
   });
 });
+
+describe("the report and the dark capture", () => {
+  test("a dark capture's own value beats the theme's Dark value", () => {
+    const keyed = (css: string) => filled("a", css, { key: "a" });
+    const light = capture([keyed("#1976d2")], [{ ...main, dark: "#90caf9" }]);
+    const dark = capture([keyed("#a0d0ff")], [{ ...main, dark: "#90caf9" }]);
+    for (const c of [light, dark]) c.root.key = "root";
+    const p = plan(light, { darkPair: dark });
+    const layers = p.tokens.layers;
+    expect(layers?.modes).toContain("Dark");
+    const key = fillKey(p, "a") as string;
+    const token = layers?.variables.find((v) => v.key === key);
+    const first = token?.values[0] as { alias: string };
+    let mode = layers?.variables.find((v) => v.key === first.alias);
+    expect(mode).toBeDefined();
+    const at = layers?.modes.indexOf("Dark") as number;
+    let value = mode?.values[at];
+    while (value && typeof value === "object" && "alias" in value) {
+      const next: string = value.alias;
+      mode = layers?.variables.find((v) => v.key === next);
+      value = mode?.values[0];
+    }
+    expectColour(value, "#a0d0ff");
+  });
+
+  test("the colours the theme named are counted on the variables kept", () => {
+    const p = plan(
+      capture(
+        [
+          filled("a", "#1976d2"),
+          filled("b", "#9c27b0"),
+          filled("c", "#ff0000"),
+          filled("u", "#abcdef"),
+        ],
+        [
+          main,
+          { name: "secondary/main", kind: "semantic", light: "#9c27b0" },
+          { name: "error/main", kind: "semantic", light: "#ff0000" },
+          { name: "info/main", kind: "semantic", light: "#0288d1" },
+        ]
+      )
+    );
+    expect(p.report.warnings).toContain("3 colours named from MUI's theme.");
+  });
+
+  test("one colour is a colour", () => {
+    const p = plan(capture([filled("a", "#1976d2")], [main]));
+    expect(p.report.warnings).toContain("1 colour named from MUI's theme.");
+  });
+
+  test("a page without library colours says nothing of them", () => {
+    const p = plan(capture([filled("a", "#1976d2")], null));
+    expect(p.report.warnings.some((w) => w.includes("named from"))).toBe(false);
+  });
+});
