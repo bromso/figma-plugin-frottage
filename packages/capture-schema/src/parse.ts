@@ -322,11 +322,22 @@ function checkTokens(input: unknown): Tokens {
     out.base = checkStringRecord(input.base, "tokens.base", parts.maxThemeProperties);
   }
   if (input.library !== undefined) {
-    out.library = check<NonNullable<Tokens["library"]>>(
+    if (!isRecord(input.library)) {
+      throw new Reject("invalid", "tokens.library: expected an object");
+    }
+    // Bound the list before any Zod work: Zod parses every element before a `.max` applies.
+    const shell = check<{ library: string; label: string }>(
       parts.library,
-      input.library,
+      rest(input.library, "colors"),
       "tokens.library"
     );
+    const colors = checkList<NonNullable<Tokens["library"]>["colors"][number]>(
+      parts.libraryColor,
+      input.library.colors,
+      "tokens.library.colors",
+      parts.maxLibraryColors
+    );
+    out.library = { ...shell, colors };
   }
   return out;
 }

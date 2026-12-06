@@ -596,3 +596,26 @@ describe("library tokens and components", () => {
     expect(parseCapture(plain).ok).toBe(true);
   });
 });
+
+test("an oversized list of invalid library colours is refused by its length, not element by element", () => {
+  const input = {
+    ...minimalCapture(),
+    tokens: {
+      cssCustomProperties: {},
+      library: {
+        library: "lib",
+        label: "Lib",
+        colors: Array.from({ length: 100_000 }, () => ({})),
+      },
+    },
+  };
+  const result = parseCapture(input);
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(JSON.stringify(result)).toContain("more than 300");
+  expect(
+    parseCapture({
+      ...input,
+      tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib" } },
+    }).ok
+  ).toBe(false);
+});
