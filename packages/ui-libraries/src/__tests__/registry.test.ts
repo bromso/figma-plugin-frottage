@@ -12,11 +12,15 @@ const stub = (id: string, detect: () => boolean): LibraryAdapter => ({
   component: () => null,
 });
 
+const original = [...ADAPTERS];
+
 afterEach(() => {
   ADAPTERS.length = 0;
+  ADAPTERS.push(...original);
 });
 
 test("detectLibrary returns null when no adapter detects the page", () => {
+  document.body.innerHTML = '<div class="MuiButton-root"></div>';
   expect(detectLibrary(document)).toBeNull();
 });
 
@@ -26,6 +30,7 @@ test("the first adapter whose detect returns true wins, and a throwing detect is
   });
   const second = stub("second", () => true);
   const third = stub("third", () => true);
+  ADAPTERS.length = 0;
   ADAPTERS.push(first, second, third);
   expect(detectLibrary(document)).toBe(second);
   expect(adapterById("third")).toBe(third);

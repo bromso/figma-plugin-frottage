@@ -1,0 +1,69 @@
+import type { LibraryComponent } from "../types";
+
+const ROOT = /^Mui([A-Z][A-Za-z0-9]*)-root$/;
+const VARIANTS = new Set([
+  "text",
+  "contained",
+  "outlined",
+  "filled",
+  "standard",
+  "elevation",
+  "rounded",
+  "square",
+  "circular",
+]);
+const STATES: Record<string, string> = {
+  "Mui-disabled": "disabled",
+  "Mui-checked": "checked",
+  "Mui-selected": "selected",
+};
+const NOT_COMPONENTS = new Set([
+  "Box",
+  "Stack",
+  "Grid",
+  "Grid2",
+  "Container",
+  "Typography",
+  "SvgIcon",
+  "TouchRipple",
+  "Collapse",
+  "Fade",
+  "Grow",
+  "Backdrop",
+]);
+
+const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+
+export function isMuiComponentName(name: string): boolean {
+  return !NOT_COMPONENTS.has(name) && !name.startsWith("Charts") && !name.startsWith("DataGrid");
+}
+
+export function muiComponent(el: Element): LibraryComponent | null {
+  const classes = (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+  let name: string | null = null;
+  for (const c of classes) {
+    const m = ROOT.exec(c);
+    if (m) name = m[1];
+  }
+  if (!name || !isMuiComponentName(name)) return null;
+
+  const prefix = `Mui${name}-`;
+  const props: Record<string, string | boolean> = {};
+  for (const c of classes) {
+    const state = STATES[c];
+    if (state) {
+      props[state] = true;
+      continue;
+    }
+    if (!c.startsWith(prefix)) continue;
+    const mod = c.slice(prefix.length);
+    if (VARIANTS.has(mod)) {
+      if (!("variant" in props)) props.variant = mod;
+    } else if (/^size[A-Z][A-Za-z0-9]*$/.test(mod)) {
+      props.size = lowerFirst(mod.slice(4));
+    } else if (/^color[A-Z][A-Za-z0-9]*$/.test(mod)) {
+      props.color = lowerFirst(mod.slice(5));
+    }
+  }
+  return { name, props };
+}
