@@ -290,6 +290,49 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "library": {
+          "type": "object",
+          "properties": {
+            "library": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,20}$"
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 ]{1,20}$"
+            },
+            "colors": {
+              "maxItems": 300,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^[A-Za-z0-9]+(\\/[A-Za-z0-9]+)*$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["semantic", "scale"]
+                  },
+                  "light": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "dark": {
+                    "type": "string",
+                    "maxLength": 60
+                  }
+                },
+                "required": ["name", "kind", "light"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["library", "label", "colors"],
+          "additionalProperties": false
         }
       },
       "required": ["cssCustomProperties"],
@@ -2140,7 +2183,7 @@
               "properties": {
                 "source": {
                   "type": "string",
-                  "enum": ["react", "vue", "marker"]
+                  "enum": ["react", "vue", "marker", "library"]
                 },
                 "name": {
                   "type": "string",
@@ -2174,6 +2217,22 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 40
+                },
+                "library": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9 ]{1,20}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "required": ["label", "name"],
+                  "additionalProperties": false
                 }
               },
               "required": ["source", "name", "props"],

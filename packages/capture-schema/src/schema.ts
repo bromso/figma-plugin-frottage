@@ -141,7 +141,7 @@ const MAX_COMPONENT_PROPS = MAX_PROPS;
  * hold what a person typed: a boolean, a finite number or a short plain word.
  */
 const component = z.object({
-  source: z.enum(["react", "vue", "marker"]),
+  source: z.enum(["react", "vue", "marker", "library"]),
   name: z.string().min(1).max(40),
   props: z
     .record(
@@ -158,6 +158,35 @@ const component = z.object({
     .meta({ maxProperties: MAX_COMPONENT_PROPS }),
   /** The minified code name a `data-slot` name replaced, only then. */
   codeName: z.string().min(1).max(40).optional(),
+  /** The UI library a `library` component belongs to: its display label and the library's own name for it. */
+  library: z
+    .object({
+      label: z.string().regex(/^[A-Za-z0-9 ]{1,20}$/),
+      name: z.string().min(1).max(40),
+    })
+    .optional(),
+});
+
+/** The most colours a library's theme can carry. */
+export const MAX_LIBRARY_COLORS = 300;
+
+/** A UI library's theme colours: one entry per colour, with a light value and, when it has one, a dark value. */
+const libraryTheme = z.object({
+  library: z.string().regex(/^[a-z0-9-]{1,20}$/),
+  label: z.string().regex(/^[A-Za-z0-9 ]{1,20}$/),
+  colors: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .max(60)
+          .regex(/^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/),
+        kind: z.enum(["semantic", "scale"]),
+        light: z.string().max(60),
+        dark: z.string().max(60).optional(),
+      })
+    )
+    .max(MAX_LIBRARY_COLORS),
 });
 
 const marginAuto = z.tuple([z.boolean(), z.boolean(), z.boolean(), z.boolean()]);
@@ -470,6 +499,8 @@ export const captureSchema = z.object({
       .record(z.string(), z.string())
       .refine((p) => Object.keys(p).length <= MAX_THEME_PROPERTIES, "too many properties")
       .optional(),
+    /** The captured page's UI library theme, when one was recognised. */
+    library: libraryTheme.optional(),
   }),
   fonts: z.array(
     z.object({
@@ -522,6 +553,7 @@ export const parts = {
   maxThemeProperties: MAX_THEME_PROPERTIES,
   theme: captureSchema.shape.tokens.shape.themes.unwrap().unwrap(),
   activeTheme: captureSchema.shape.tokens.shape.activeTheme.unwrap(),
+  library: libraryTheme,
   backgroundImage: backgroundImage.omit({ stops: true }),
   stop,
   string: z.string(),

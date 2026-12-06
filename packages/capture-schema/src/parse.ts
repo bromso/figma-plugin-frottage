@@ -321,6 +321,13 @@ function checkTokens(input: unknown): Tokens {
   if (input.base !== undefined) {
     out.base = checkStringRecord(input.base, "tokens.base", parts.maxThemeProperties);
   }
+  if (input.library !== undefined) {
+    out.library = check<NonNullable<Tokens["library"]>>(
+      parts.library,
+      input.library,
+      "tokens.library"
+    );
+  }
   return out;
 }
 
