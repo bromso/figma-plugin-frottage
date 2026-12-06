@@ -222,6 +222,34 @@ function fieldsOf(op: PlanOp, out: Field[], catalogue: Catalogue, followed: Foll
   }
 }
 
+/**
+ * Drops the Dark mode a UI library's theme added when nothing kept switches in it, so a page
+ * whose colours the theme didn't name keeps one mode, and its note.
+ */
+function dropUnusedDark(
+  catalogue: Catalogue,
+  kept: StagedVariable[],
+  followed: (value: PlanVarValue | undefined) => PlanVarValue | null
+) {
+  const added = catalogue.libraryDark;
+  if (!added) return;
+  const dark = catalogue.modes.indexOf("Dark");
+  const light = Math.max(0, catalogue.modes.indexOf("Light"));
+  if (dark < 0) return;
+  const switches = kept.some(
+    (v) =>
+      v.collection === "theme" &&
+      JSON.stringify(followed(v.values[light])) !== JSON.stringify(followed(v.values[dark]))
+  );
+  if (switches) return;
+  catalogue.modes = catalogue.modes.filter((_, i) => i !== dark);
+  for (const v of catalogue.variables) {
+    if (v.collection === "theme") v.values = v.values.filter((_, i) => i !== dark);
+  }
+  if (added.note) catalogue.notes.push(added.note);
+  catalogue.libraryDark = undefined;
+}
+
 export function bindLayers(
   catalogue: Catalogue,
   ops: PlanOp[],
@@ -312,11 +340,28 @@ export function bindLayers(
     }
     return found;
   };
-  /** The only equal theme variable, or, among several, the first a UI library's theme named. */
+  const modeCount = catalogue.modes.length;
+  const everyMode = (v: StagedVariable) =>
+    Array.from({ length: modeCount }, (_, m) => followed(v.values[m] ?? v.values[0]) ?? null);
+  /** Whether variables hold the same value in every mode. */
+  const alike = (vs: StagedVariable[]) =>
+    vs.every(
+      (v) => JSON.stringify(everyMode(v)) === JSON.stringify(everyMode(vs[0] as StagedVariable))
+    );
+  /**
+   * The only equal theme variable. Among several a UI library's theme named, the first when they
+   * are alike in every mode; when they differ in some mode, which one is meant is unknown, and the
+   * only equal primitive of that theme's scales stands in.
+   */
   const themeMatch = (field: Field) => {
     const equals = theme.filter((v) => equal(field, v));
     if (equals.length === 1) return equals[0] as StagedVariable;
-    return equals.find((v) => v.library) ?? null;
+    if (equals.length === 0 || !equals.every((v) => v.library)) return null;
+    if (alike(equals)) return equals[0] as StagedVariable;
+    return only(
+      field,
+      primitives.filter((v) => v.library)
+    );
   };
   const match = (field: Field) => themeMatch(field) ?? only(field, primitives);
 
@@ -367,13 +412,6 @@ export function bindLayers(
   // A gradient's stops name no variable: one that equals several theme colors binds to the first
   // only when they hold the same color in every mode, and one that is a theme color at partial
   // strength (`from-primary/50`) binds to that color made translucent in every mode.
-  const modeCount = catalogue.modes.length;
-  const everyMode = (v: StagedVariable) =>
-    Array.from({ length: modeCount }, (_, m) => followed(v.values[m] ?? v.values[0]) ?? null);
-  const alike = (vs: StagedVariable[]) =>
-    vs.every(
-      (v) => JSON.stringify(everyMode(v)) === JSON.stringify(everyMode(vs[0] as StagedVariable))
-    );
   const themeOfStop = (value: Rgba): StagedVariable | null => {
     const translucent = value.a < 1 - EPSILON;
     // An opaque stop equals the color; a translucent one is an opaque theme color at its strength.
@@ -481,6 +519,7 @@ export function bindLayers(
   const kept = catalogue.variables.filter(
     (v) => (v.collection === "theme" && stays(v)) || bound.has(v.key)
   );
+  dropUnusedDark(catalogue, kept, followed);
   // A spacing step made on demand and then not used was never one of the page's properties.
   const unused = primitives.filter((v) => !bound.has(v.key) && v.cssVar !== undefined).length;
   return {

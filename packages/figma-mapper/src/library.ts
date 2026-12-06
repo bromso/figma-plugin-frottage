@@ -53,7 +53,9 @@ export function applyLibraryTheme(
   // already there repeat their Light value in it.
   let addedDark = false;
   const both = !choice || (choice.light && choice.dark);
-  if (colours.some((c) => c.dark) && !catalogue.modes.includes(DARK) && both) {
+  const hasDark = colours.some((c) => c.dark);
+  const hadNote = catalogue.notes.includes(NO_DARK_NOTE);
+  if (hasDark && !catalogue.modes.includes(DARK) && both) {
     const light = Math.max(0, catalogue.modes.indexOf(LIGHT));
     catalogue.modes = [...catalogue.modes, DARK];
     for (const v of catalogue.variables) {
@@ -61,7 +63,16 @@ export function applyLibraryTheme(
       v.values = [...v.values, v.values[light] ?? (v.values[0] as PlanVarValue)];
     }
     catalogue.notes = catalogue.notes.filter((note) => note !== NO_DARK_NOTE);
+    // Binding drops it again when nothing kept switches in it.
+    catalogue.libraryDark = hadNote ? { note: NO_DARK_NOTE } : {};
     addedDark = true;
+  }
+  // Dark alone, on a page with no dark theme of its own: the one mode holds the theme's dark
+  // values, so it is Dark.
+  if (darkOnly && hasDark && catalogue.modes.length === 1 && catalogue.modes[0] === LIGHT) {
+    catalogue.modes = [DARK];
+    if (catalogue.activeMode === LIGHT) catalogue.activeMode = DARK;
+    catalogue.notes = catalogue.notes.filter((note) => note !== NO_DARK_NOTE);
   }
   const modes = catalogue.modes;
   const lightAt = modes.indexOf(LIGHT);

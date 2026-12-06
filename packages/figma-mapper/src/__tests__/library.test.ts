@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { parseCssColor } from "@repo/capture-schema/css-values";
-import { buildCatalogue } from "../catalogue";
+import { buildCatalogue, NO_DARK_NOTE } from "../catalogue";
 import { mapCapture } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp, PlanVarValue } from "../plan";
@@ -130,7 +130,7 @@ describe("a UI library's theme names page colours", () => {
       expect(aliasing.map((v) => v.name)).toEqual(["color/background/default"]);
     });
 
-    test("of two semantics equal in Light only, the first listed binds", () => {
+    test("semantics equal in Light only are ambiguous: the page's white binds to common/white", () => {
       const p = plan(
         capture(
           [],
@@ -142,12 +142,27 @@ describe("a UI library's theme names page colours", () => {
               dark: "rgba(0, 0, 0, 0.87)",
             },
             { name: "background/default", kind: "semantic", light: "#fff", dark: "#121212" },
+            { name: "common/white", kind: "scale", light: "#fff" },
           ]
         )
       );
-      expect(fillKey(p, "root")).toBe("theme:color/primary/contrastText");
-      const names = vars(p, "colorMode").map((v) => v.name);
-      expect(names).toEqual(["color/primary/contrastText"]);
+      expect(fillKey(p, "root")).toBe("theme:color/common/white");
+      expect(vars(p, "colorMode").map((v) => v.name)).toEqual([]);
+    });
+
+    test("semantics equal in every mode: the first listed binds", () => {
+      const p = plan(
+        capture(
+          [],
+          [
+            { name: "background/default", kind: "semantic", light: "#fff", dark: "#121212" },
+            { name: "background/paper", kind: "semantic", light: "#fff", dark: "#121212" },
+            { name: "common/white", kind: "scale", light: "#fff" },
+          ]
+        )
+      );
+      expect(fillKey(p, "root")).toBe("theme:color/background/default");
+      expect(vars(p, "colorMode").map((v) => v.name)).toEqual(["color/background/default"]);
     });
   });
 
@@ -180,6 +195,23 @@ describe("a UI library's theme names page colours", () => {
       expectColour(pm?.values[2], "#90caf9");
     });
 
+    test("a Dark mode no kept colour switches in is dropped, and the note restored", () => {
+      const both = { themes: { light: true, dark: true } };
+      const p = plan(capture([], [{ ...main, dark: "#90caf9" }]), both);
+      expect(p.tokens.layers?.modes).toEqual(["Light"]);
+      expect(p.report.warnings).toContain(NO_DARK_NOTE);
+      const unchosen = plan(capture([], [{ ...main, dark: "#90caf9" }]));
+      expect(unchosen.tokens.layers?.modes).toEqual(["Light"]);
+      expect(unchosen.report.warnings).not.toContain(NO_DARK_NOTE);
+    });
+
+    test("a bound semantic whose Dark value differs keeps Dark, without the note", () => {
+      const both = { themes: { light: true, dark: true } };
+      const p = plan(capture([filled("a", "#1976d2")], [{ ...main, dark: "#90caf9" }]), both);
+      expect(p.tokens.layers?.modes).toEqual(["Light", "Dark"]);
+      expect(p.report.warnings).not.toContain(NO_DARK_NOTE);
+    });
+
     test("Light-only colours add no mode", () => {
       const p = plan(capture([filled("a", "#1976d2")], [main]));
       expect(p.tokens.layers?.modes).toEqual(["Light"]);
@@ -207,7 +239,9 @@ describe("a UI library's theme names page colours", () => {
         ),
         { light: false, dark: true }
       );
-      expect(cat.modes).toHaveLength(1);
+      expect(cat.modes).toEqual(["Dark"]);
+      expect(cat.activeMode).toBe("Dark");
+      expect(cat.notes).not.toContain(NO_DARK_NOTE);
       const pm = cat.variables.find((v) => v.name === "primary/main");
       expect(pm?.values).toHaveLength(1);
       expectColour(pm?.values[0], "#90caf9");

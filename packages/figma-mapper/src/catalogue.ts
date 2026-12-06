@@ -35,6 +35,8 @@ export type Catalogue = {
    * later by `resolveRef`. It grows as those are asked for, so read it after binding.
    */
   dropped: number;
+  /** Set when a UI library's theme added the Dark mode, with the note that addition removed. */
+  libraryDark?: { note?: string };
 };
 
 const LIGHT = "Light";
