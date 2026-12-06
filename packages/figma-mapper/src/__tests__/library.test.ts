@@ -131,10 +131,12 @@ describe("a UI library's theme names page colours", () => {
     });
 
     test("semantics equal in Light only are ambiguous: the page's white binds to common/white", () => {
+      // primary/main binds, so the theme is the site's and the white is a tie between its roles.
       const p = plan(
         capture(
-          [],
+          [filled("m", "#1976d2")],
           [
+            main,
             {
               name: "primary/contrastText",
               kind: "semantic",
@@ -147,7 +149,7 @@ describe("a UI library's theme names page colours", () => {
         )
       );
       expect(fillKey(p, "root")).toBe("theme:color/common/white");
-      expect(vars(p, "colorMode").map((v) => v.name)).toEqual([]);
+      expect(vars(p, "colorMode").map((v) => v.name)).toEqual(["color/primary/main"]);
     });
 
     test("semantics equal in every mode: the first listed binds", () => {
@@ -191,7 +193,10 @@ describe("a UI library's theme names page colours", () => {
     const both = { themes: { light: true, dark: true } };
 
     test("a theme with dark values, Light chosen alone: white binds common/white", () => {
-      const p = plan(capture([filled("a", "#ffffff")], withDark), lightOnly);
+      const p = plan(
+        capture([filled("a", "#ffffff"), filled("m", "#1976d2")], withDark),
+        lightOnly
+      );
       expect(fillKey(p, "root")).toBe("theme:color/common/white");
       expect(fillKey(p, "a")).toBe("theme:color/common/white");
       const names = vars(p, "colorMode").map((v) => v.name);
@@ -200,7 +205,7 @@ describe("a UI library's theme names page colours", () => {
 
     test("a theme with no dark values (v5): a tie across groups binds common/white", () => {
       for (const options of [{}, lightOnly, both]) {
-        const p = plan(capture([filled("a", "#ffffff")], v5), options);
+        const p = plan(capture([filled("a", "#ffffff"), filled("m", "#1976d2")], v5), options);
         expect(fillKey(p, "root")).toBe("theme:color/common/white");
         const names = vars(p, "colorMode").map((v) => v.name);
         expect(names).not.toContain("color/primary/contrastText");
@@ -389,6 +394,37 @@ describe("a UI library's theme names page colours", () => {
     expect(withLib.tokens).toEqual(without.tokens);
     expect(withLib.ops).toEqual(without.ops);
     expect(withLib.report.warnings).toEqual(without.report.warnings);
+  });
+
+  test("an embedded widget's plain white doesn't take a page's inferred theme", () => {
+    const button = (id: string) => filled(id, "#2563eb", { semantic: { tag: "button" } });
+    const page = () => [
+      filled("bg", "#ffffff"),
+      text("t1", "#111111", 90),
+      text("t2", "#737373", 5),
+      text("t3", "#a3a3a3", 5),
+      button("b1"),
+      button("b2"),
+      button("b3"),
+    ];
+    const without = plan(capture(page(), null));
+    expect(without.tokens.layers?.themeSource).toBe("inferred");
+    const widget: Colour[] = [
+      { name: "common/white", kind: "scale", light: "#ffffff" },
+      { name: "secondary/main", kind: "semantic", light: "#9c27b0", dark: "#ce93d8" },
+      {
+        name: "primary/contrastText",
+        kind: "semantic",
+        light: "#fff",
+        dark: "rgba(0, 0, 0, 0.87)",
+      },
+      { name: "background/default", kind: "semantic", light: "#fff", dark: "#121212" },
+    ];
+    const withLib = plan(capture(page(), widget));
+    expect(withLib.tokens.layers?.themeSource).toBe("inferred");
+    expect(withLib.tokens.layers?.notes.inferred).toEqual(without.tokens.layers?.notes.inferred);
+    expect(fillKey(withLib, "bg")).toBe(fillKey(without, "bg") as string);
+    expect(fillKey(without, "bg")).toBe("theme:color/background");
   });
 
   test("colours the theme doesn't cover are still named by family and step", () => {

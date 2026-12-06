@@ -338,7 +338,10 @@ export function bindLayers(
    * that theme's scales stands in.
    */
   const themeMatch = (field: Field) => {
-    const equals = theme.filter((v) => equal(field, v));
+    let equals = theme.filter((v) => equal(field, v));
+    // On a page whose roles were inferred, a UI library is only embedded: its own role wins.
+    if (catalogue.themeSource === "inferred" && equals.some((v) => !v.library))
+      equals = equals.filter((v) => !v.library);
     if (equals.length === 1) return equals[0] as StagedVariable;
     if (equals.length === 0 || !equals.every((v) => v.library)) return null;
     if (alike(equals)) return equals[0] as StagedVariable;
@@ -349,12 +352,15 @@ export function bindLayers(
   };
   const match = (field: Field) => themeMatch(field) ?? only(field, primitives);
 
-  // A UI library's theme is the site's theme only where one of its colours binds, by ref or by
-  // value; a page that merely embeds a few of its components keeps the theme it would have had.
+  // A UI library's theme is the site's theme only where one of its named roles binds, by ref or
+  // by value; a plain step of its scales (its white, say) doesn't count, so a page that merely
+  // embeds a few of its components keeps the theme it would have had.
+  const libraryRole = (v: StagedVariable | null | undefined) =>
+    !!v?.library && v.collection === "theme";
   const libraryBinds =
-    catalogue.variables.some((v) => v.library) &&
-    ([...bound].some((key) => byKey.get(key)?.library) ||
-      unbound.some((field) => field.kind === "colors" && match(field)?.library));
+    catalogue.variables.some(libraryRole) &&
+    ([...bound].some((key) => libraryRole(byKey.get(key))) ||
+      unbound.some((field) => field.kind === "colors" && libraryRole(match(field))));
   if (libraryBinds) catalogue.themeSource = "site";
 
   // Roles inferred for a page with no theme join the catalogue here, before values are matched,
