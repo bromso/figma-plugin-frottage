@@ -1,0 +1,18 @@
+import type { LibraryAdapter } from "./types";
+
+export const ADAPTERS: LibraryAdapter[] = [];
+
+export function detectLibrary(doc: Document): LibraryAdapter | null {
+  for (const adapter of ADAPTERS) {
+    try {
+      if (adapter.detect(doc)) return adapter;
+    } catch {
+      // A broken detector must not hide the others.
+    }
+  }
+  return null;
+}
+
+export function adapterById(id: string): LibraryAdapter | null {
+  return ADAPTERS.find((a) => a.id === id) ?? null;
+}

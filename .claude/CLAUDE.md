@@ -67,6 +67,7 @@ packages/
   capture-schema/   — Capture schema, Zod validation and the .tracer container (@repo/capture-schema)
   capture-dom/      — DOM walker that produces a capture in the page (@repo/capture-dom)
   figma-mapper/     — Maps a capture to Figma layer plans (@repo/figma-mapper)
+  ui-libraries/     — UI library adapters (MUI…): component names and theme colours (@repo/ui-libraries)
 ```
 
 ### Workspace Imports
