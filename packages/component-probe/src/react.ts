@@ -127,3 +127,27 @@ export function findReact(
   }
   return found;
 }
+
+// Bounds the theme search on a large page.
+const MAX_THEME_ELEMENTS = 2000;
+
+// A UI library's theme object: the first `theme` prop, on a fiber above one of the page's first
+// elements, that `has` accepts. Each element is read apart, since the page's objects can throw.
+export function findTheme(doc: Document, has: (value: object) => boolean): unknown {
+  const seen = new Set<Fiber>();
+  let checked = 0;
+  for (const el of doc.body?.querySelectorAll("*") ?? []) {
+    if (++checked > MAX_THEME_ELEMENTS) break;
+    try {
+      let fiber = fiberOf(el)?.return;
+      for (let depth = 0; fiber && depth < MAX_DEPTH && !seen.has(fiber); depth++) {
+        seen.add(fiber);
+        const props = fiber.memoizedProps as { theme?: unknown } | null | undefined;
+        const theme = props && typeof props === "object" ? props.theme : undefined;
+        if (theme && typeof theme === "object" && has(theme)) return theme;
+        fiber = fiber.return;
+      }
+    } catch {}
+  }
+  return undefined;
+}

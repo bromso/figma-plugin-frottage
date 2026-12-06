@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { ATTRIBUTE, clearComponents, probeComponents } from "../index";
+import { ATTRIBUTE, clearComponents, LIBRARY_ATTRIBUTE, probeComponents } from "../index";
 import { keepProps } from "../props";
 
 function page(html: string) {
@@ -561,6 +561,65 @@ describe("probeComponents", () => {
       const doc = page(`${ROOTS}<i class="MuiChip-root">x</i><a data-slot="chip">y</a>`);
       expect(probeComponents(doc)).toBe(3);
       expect(found(doc.querySelector("a")).source).toBe("marker");
+    });
+  });
+
+  describe("a UI library's theme", () => {
+    const ROOTS =
+      '<div class="MuiPaper-root"></div><div class="MuiTypography-root"></div><div class="MuiBox-root"></div>';
+    const theme = (doc: Document) =>
+      JSON.parse(doc.documentElement.getAttribute(LIBRARY_ATTRIBUTE) ?? "null");
+    const withTheme = (value: object) => {
+      const doc = page(`${ROOTS}<p>x</p>`);
+      fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: { theme: value } });
+      return doc;
+    };
+
+    test("the theme in an ancestor fiber's props is written on <html>", () => {
+      const doc = withTheme({ palette: { primary: { main: "#1976d2" }, Alert: { x: "#f00" } } });
+      probeComponents(doc);
+      expect(theme(doc)).toEqual({
+        library: "mui",
+        label: "MUI",
+        colors: [{ name: "primary/main", kind: "semantic", light: "#1976d2" }],
+      });
+    });
+
+    test("a throwing getter and a cycle still leave the readable colours", () => {
+      const primary: Record<string, unknown> = { main: "#1976d2" };
+      primary.self = primary;
+      const palette = {
+        primary,
+        get secondary() {
+          throw new Error("no");
+        },
+      };
+      const doc = withTheme({ palette });
+      expect(() => probeComponents(doc)).not.toThrow();
+      expect(theme(doc).colors.map((c: { name: string }) => c.name)).toEqual(["primary/main"]);
+    });
+
+    test("clearComponents removes it", () => {
+      const doc = withTheme({ palette: { primary: { main: "#1976d2" } } });
+      probeComponents(doc);
+      clearComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
+
+    test("a page with no library writes none", () => {
+      const doc = page("<p>x</p>");
+      fiber(doc.querySelector("p"), {
+        type: named("App"),
+        memoizedProps: { theme: { palette: { primary: { main: "#1976d2" } } } },
+      });
+      probeComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
+
+    test("no theme in the fibers writes none", () => {
+      const doc = page(`${ROOTS}<p>x</p>`);
+      probeComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
     });
   });
 

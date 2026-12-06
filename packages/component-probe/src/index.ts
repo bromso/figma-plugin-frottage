@@ -1,14 +1,14 @@
 // Finds a page's components and their props, in the page's own JavaScript world, and tags each
 // one's root element with them for the capture to read.
 import { detectLibrary, type LibraryAdapter } from "@repo/ui-libraries";
-import { ATTRIBUTE, clearComponents, type FoundComponent } from "./attribute";
+import { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
 import { keepProps } from "./props";
-import { findReact } from "./react";
+import { findReact, findTheme } from "./react";
 import { findVue } from "./vue";
 
-export { ATTRIBUTE, clearComponents, type FoundComponent } from "./attribute";
+export { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
 export { keepProps } from "./props";
 
 type Marked = (el: Element) => boolean;
@@ -77,6 +77,27 @@ function inside(el: Element, roots: Set<Element>): boolean {
   return false;
 }
 
+const COLOR_WORD =
+  /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(.*\)|transparent|white|black|red|green|blue|gray|grey|orange|yellow|purple)$/i;
+
+// The browser's own colour parser when there is one, else a pattern for the common forms.
+function isColor(value: string): boolean {
+  return typeof globalThis.CSS?.supports === "function"
+    ? CSS.supports("color", value)
+    : COLOR_WORD.test(value);
+}
+
+// Writes the library's theme colours on <html>; a page that throws on reading leaves no theme, never
+// the components.
+function writeTheme(doc: Document, lib: LibraryAdapter | null): void {
+  try {
+    if (!lib?.themeFromCode || !doc.documentElement) return;
+    const raw = findTheme(doc, (theme) => "palette" in theme);
+    const theme = raw ? lib.themeFromCode(raw, isColor) : null;
+    if (theme) doc.documentElement.setAttribute(LIBRARY_ATTRIBUTE, JSON.stringify(theme));
+  } catch {}
+}
+
 export function probeComponents(doc: Document): number {
   clearComponents(doc);
   const lib = libraryOf(doc);
@@ -127,5 +148,6 @@ export function probeComponents(doc: Document): number {
     }
   }
   for (const [el, component] of found) el.setAttribute(ATTRIBUTE, JSON.stringify(component));
+  writeTheme(doc, lib);
   return found.size;
 }

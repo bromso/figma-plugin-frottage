@@ -13,10 +13,13 @@ export type FoundComponent = {
 };
 
 export const ATTRIBUTE = "data-tracer-component";
+// On <html>: the page's UI library's theme colours, as JSON, for the capture to read.
+export const LIBRARY_ATTRIBUTE = "data-tracer-library";
 
 // The privacy rule, kept with the schema so a file is held to the same rule; zod-free there.
 export { keepKey, keepValue, MAX_PROPS } from "@repo/capture-schema/component-rules";
 
 export function clearComponents(doc: Document): void {
   for (const el of doc.querySelectorAll(`[${ATTRIBUTE}]`)) el.removeAttribute(ATTRIBUTE);
+  doc.documentElement?.removeAttribute(LIBRARY_ATTRIBUTE);
 }
