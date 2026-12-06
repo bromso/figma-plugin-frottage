@@ -230,8 +230,9 @@ export function bindLayers(
   // Aliases point at variables the catalogue made up front, never at a step made on demand.
   const byKey = new Map(catalogue.variables.map((v) => [v.key, v]));
   const followed = (value: PlanVarValue | undefined) => followAlias(byKey, value);
-  // Read before inference adds any: a site that names colors gets no unnamed primitives.
-  const siteColours = catalogue.variables.some((v) => v.type === "COLOR");
+  // Read before inference adds any: a site that names colors gets no unnamed primitives. A UI
+  // library's theme colours are not the site's own, so colours it doesn't cover still get names.
+  const siteColours = catalogue.variables.some((v) => v.type === "COLOR" && !v.library);
 
   const fields: Field[] = [];
   for (const op of ops) fieldsOf(op, fields, catalogue, followed);
@@ -311,7 +312,13 @@ export function bindLayers(
     }
     return found;
   };
-  const match = (field: Field) => only(field, theme) ?? only(field, primitives);
+  /** The only equal theme variable, or, among several, the first a UI library's theme named. */
+  const themeMatch = (field: Field) => {
+    const equals = theme.filter((v) => equal(field, v));
+    if (equals.length === 1) return equals[0] as StagedVariable;
+    return equals.find((v) => v.library) ?? null;
+  };
+  const match = (field: Field) => themeMatch(field) ?? only(field, primitives);
 
   // On a site that names no colors, an opaque color used `MIN_USES` times that no variable takes
   // becomes a primitive named by family and step, and its uses bind to it.
@@ -456,13 +463,24 @@ export function bindLayers(
   const effects = effectStyles(ops, context.props ?? {}, matchColour);
   const gradients = gradientStyles(ops, matchColour);
 
-  // (4) The rest stayed raw. Every theme variable stays, and the primitives bound or aliased.
-  for (const v of theme) {
-    for (const value of v.values) {
-      if (typeof value === "object" && "alias" in value) bound.add(value.alias);
+  // (4) The rest stayed raw. Every theme variable stays, but a UI library's only where bound, and
+  // the primitives bound or aliased by a theme variable that stays.
+  const stays = (v: StagedVariable) => !v.library || bound.has(v.key);
+  const marked = new Set<StagedVariable>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const v of theme) {
+      if (marked.has(v) || !stays(v)) continue;
+      marked.add(v);
+      grew = true;
+      for (const value of v.values) {
+        if (typeof value === "object" && "alias" in value) bound.add(value.alias);
+      }
     }
   }
-  const kept = catalogue.variables.filter((v) => v.collection === "theme" || bound.has(v.key));
+  const kept = catalogue.variables.filter(
+    (v) => (v.collection === "theme" && stays(v)) || bound.has(v.key)
+  );
   // A spacing step made on demand and then not used was never one of the page's properties.
   const unused = primitives.filter((v) => !bound.has(v.key) && v.cssVar !== undefined).length;
   return {

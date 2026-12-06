@@ -1,0 +1,264 @@
+import { describe, expect, test } from "bun:test";
+import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
+import { parseCssColor } from "@repo/capture-schema/css-values";
+import { buildCatalogue } from "../catalogue";
+import { mapCapture } from "../map";
+import { DEFAULT_IMPORT_OPTIONS } from "../options";
+import type { LayerPlan, PlanOp, PlanVarValue } from "../plan";
+import { cap, el, inter, run, textNode } from "./fixtures";
+
+type FrameOp = Extract<PlanOp, { op: "frame" }>;
+type Theme = NonNullable<Capture["tokens"]["library"]>;
+type Colour = Theme["colors"][number];
+
+const rgba = (css: string) => parseCssColor(css) as NonNullable<ReturnType<typeof parseCssColor>>;
+
+const LAYERED = { ...DEFAULT_IMPORT_OPTIONS, components: false, layers: true };
+
+function filled(id: string, css: string, over: Partial<ElementNode> = {}): ElementNode {
+  const base = el(id, [0, 0], [], over);
+  return { ...base, style: { ...base.style, backgroundColor: rgba(css) } };
+}
+
+function text(id: string, css: string, n: number): TextNode {
+  return textNode(id, { text: "x".repeat(n), runs: [run({ end: n, color: rgba(css) })] });
+}
+
+const theme = (colors: Colour[]): Theme => ({ library: "mui", label: "MUI", colors });
+
+function capture(
+  children: CaptureNode[],
+  colors: Colour[] | null,
+  tokens: Partial<Capture["tokens"]> = {}
+): Capture {
+  const c = cap(filled("root", "#ffffff", { children }));
+  c.tokens = {
+    cssCustomProperties: {},
+    ...tokens,
+    ...(colors ? { library: theme(colors) } : {}),
+  };
+  return c;
+}
+
+const plan = (c: Capture, options = {}) => mapCapture(c, inter, { ...LAYERED, ...options });
+
+const vars = (p: LayerPlan, collection: string) =>
+  p.tokens.layers?.variables.filter((v) => v.collection === collection) ?? [];
+
+const frame = (p: LayerPlan, id: string) =>
+  p.ops.find((o): o is FrameOp => o.op === "frame" && o.id === id) as FrameOp;
+
+const fillKey = (p: LayerPlan, id: string) =>
+  (frame(p, id).fills[0] as { colorKey?: string }).colorKey;
+
+function expectColour(value: PlanVarValue | undefined, css: string) {
+  const want = rgba(css);
+  const got = value as { r: number; g: number; b: number; a: number };
+  expect(typeof got).toBe("object");
+  for (const c of ["r", "g", "b", "a"] as const) expect(got[c]).toBeCloseTo(want[c], 4);
+}
+
+const main: Colour = { name: "primary/main", kind: "semantic", light: "#1976d2" };
+
+describe("a UI library's theme names page colours", () => {
+  test("a page colour equal to primary/main binds to Color Mode color/primary/main, aliased by Theme color/primary/main", () => {
+    const p = plan(capture([filled("a", "#1976d2")], [main]));
+    expect(fillKey(p, "a")).toBe("theme:color/primary/main");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/primary/main");
+    expect(mode).toBeDefined();
+    const token = vars(p, "theme").find((v) => v.name === "color/primary/main");
+    expect(token?.values).toEqual([{ alias: "colorMode:color/primary/main" }]);
+    expect(mode?.description).toBe("From MUI: primary/main");
+  });
+
+  test("primary/main equal to primary/400 aliases the Palette primitive primary/400", () => {
+    const p = plan(
+      capture(
+        [filled("a", "#1976d2")],
+        [main, { name: "primary/400", kind: "scale", light: "#1976d2" }]
+      )
+    );
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/primary/main");
+    expect(mode?.values).toEqual([{ alias: "palette:primary/400" }]);
+    const step = vars(p, "palette").find((v) => v.name === "primary/400");
+    expect(step?.description).toBe("From MUI: primary/400");
+    expectColour(step?.values[0], "#1976d2");
+  });
+
+  test("a theme colour the page doesn't use makes no variable", () => {
+    const p = plan(
+      capture(
+        [filled("a", "#1976d2")],
+        [
+          main,
+          { name: "secondary/main", kind: "semantic", light: "#9c27b0" },
+          { name: "grey/500", kind: "scale", light: "#9e9e9e" },
+        ]
+      )
+    );
+    const names = p.tokens.layers?.variables.map((v) => v.name) ?? [];
+    expect(names.some((n) => n.includes("secondary"))).toBe(false);
+    expect(names.some((n) => n.includes("grey"))).toBe(false);
+  });
+
+  test("an unparsable theme colour is skipped", () => {
+    const cat = buildCatalogue(
+      capture([], [{ name: "primary/main", kind: "semantic", light: "var(--x)" }])
+    );
+    expect(cat.variables).toEqual([]);
+    expect(cat.themeSource).toBe("none");
+  });
+
+  describe("first in order wins on equal values", () => {
+    test("background/default, background/paper and common/white are all #fff", () => {
+      const p = plan(
+        capture(
+          [],
+          [
+            { name: "background/default", kind: "semantic", light: "#fff" },
+            { name: "background/paper", kind: "semantic", light: "#fff" },
+            { name: "common/white", kind: "scale", light: "#fff" },
+          ]
+        )
+      );
+      expect(fillKey(p, "root")).toBe("theme:color/background/default");
+      const aliasing = vars(p, "colorMode").filter((v) =>
+        v.values.some(
+          (x) => JSON.stringify(x) === JSON.stringify({ alias: "palette:common/white" })
+        )
+      );
+      expect(aliasing.map((v) => v.name)).toEqual(["color/background/default"]);
+    });
+
+    test("of two semantics equal in Light only, the first listed binds", () => {
+      const p = plan(
+        capture(
+          [],
+          [
+            {
+              name: "primary/contrastText",
+              kind: "semantic",
+              light: "#fff",
+              dark: "rgba(0, 0, 0, 0.87)",
+            },
+            { name: "background/default", kind: "semantic", light: "#fff", dark: "#121212" },
+          ]
+        )
+      );
+      expect(fillKey(p, "root")).toBe("theme:color/primary/contrastText");
+      const names = vars(p, "colorMode").map((v) => v.name);
+      expect(names).toEqual(["color/primary/contrastText"]);
+    });
+  });
+
+  describe("modes", () => {
+    test("a dark value adds a Dark mode", () => {
+      const p = plan(capture([filled("a", "#1976d2")], [{ ...main, dark: "#90caf9" }]));
+      expect(p.tokens.layers?.modes).toEqual(["Light", "Dark"]);
+      const mode = vars(p, "colorMode").find((v) => v.name === "color/primary/main");
+      expect(mode?.values).toHaveLength(2);
+      const darkKey = (mode?.values[1] as { alias: string } | undefined)?.alias;
+      const dark = vars(p, "palette").find((v) => v.key === darkKey);
+      expectColour(dark?.values[0], "#90caf9");
+    });
+
+    test("with a dark value, a site theme variable repeats its Light value in Dark", () => {
+      const cat = buildCatalogue(
+        capture([], [{ ...main, dark: "#90caf9" }], {
+          cssCustomProperties: { "--card": "#eeeeee" },
+          themes: [{ context: ".high", mode: "Contrast", properties: { "--card": "#000000" } }],
+        })
+      );
+      expect(cat.modes).toEqual(["Light", "Contrast", "Dark"]);
+      const card = cat.variables.find((v) => v.name === "card");
+      expect(card?.values).toHaveLength(3);
+      expectColour(card?.values[2], "#eeeeee");
+      const pm = cat.variables.find((v) => v.name === "primary/main");
+      expect(pm?.values).toHaveLength(3);
+      expectColour(pm?.values[0], "#1976d2");
+      expectColour(pm?.values[1], "#1976d2");
+      expectColour(pm?.values[2], "#90caf9");
+    });
+
+    test("Light-only colours add no mode", () => {
+      const p = plan(capture([filled("a", "#1976d2")], [main]));
+      expect(p.tokens.layers?.modes).toEqual(["Light"]);
+    });
+
+    test("Light chosen alone adds no Dark mode", () => {
+      const cat = buildCatalogue(capture([], [{ ...main, dark: "#90caf9" }]), {
+        light: true,
+        dark: false,
+      });
+      expect(cat.modes).toEqual(["Light"]);
+      const pm = cat.variables.find((v) => v.name === "primary/main");
+      expect(pm?.values).toHaveLength(1);
+      expectColour(pm?.values[0], "#1976d2");
+    });
+
+    test("Dark-only uses dark values as its one mode", () => {
+      const cat = buildCatalogue(
+        capture(
+          [],
+          [
+            { ...main, dark: "#90caf9" },
+            { name: "text/primary", kind: "semantic", light: "#000" },
+          ]
+        ),
+        { light: false, dark: true }
+      );
+      expect(cat.modes).toHaveLength(1);
+      const pm = cat.variables.find((v) => v.name === "primary/main");
+      expect(pm?.values).toHaveLength(1);
+      expectColour(pm?.values[0], "#90caf9");
+      expectColour(cat.variables.find((v) => v.name === "text/primary")?.values[0], "#000");
+    });
+  });
+
+  test("a site CSS variable --mui-palette-primary-main is renamed primary/main, keeping its site Dark value", () => {
+    const c = capture([filled("a", "#1976d2")], [{ ...main, dark: "#42a5f5" }], {
+      cssCustomProperties: { "--mui-palette-primary-main": "#1976d2" },
+      themes: [
+        {
+          context: "[data-mui-color-scheme=dark]",
+          mode: "Dark",
+          properties: { "--mui-palette-primary-main": "#90caf9" },
+        },
+      ],
+    });
+    const cat = buildCatalogue(c);
+    const pm = cat.variables.filter((v) => v.name === "primary/main");
+    expect(pm).toHaveLength(1);
+    expect(pm[0]?.library).toBe("MUI");
+    expect(pm[0]?.cssVar).toBe("--mui-palette-primary-main");
+    expect(pm[0]?.key).toBe("theme:primary/main");
+    expectColour(pm[0]?.values[1], "#90caf9");
+
+    const p = plan(c);
+    expect(fillKey(p, "a")).toBe("theme:color/primary/main");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/primary/main");
+    expect(mode?.values).toHaveLength(2);
+  });
+
+  test("with a library theme, inferTheme adds nothing", () => {
+    const button = (id: string) => filled(id, "#2563eb", { semantic: { tag: "button" } });
+    const p = plan(
+      capture(
+        [text("t1", "#111111", 90), button("b1"), button("b2"), button("b3")],
+        [{ name: "text/primary", kind: "semantic", light: "#111111" }]
+      )
+    );
+    expect(p.tokens.layers?.themeSource).toBe("site");
+    expect(p.tokens.layers?.notes.inferred).toEqual([]);
+    const names = vars(p, "colorMode").map((v) => v.name);
+    expect(names).toEqual(["color/text/primary"]);
+  });
+
+  test("colours the theme doesn't cover are still named by family and step", () => {
+    const green = ["g1", "g2", "g3"].map((id) => text(id, "#16a34a", 1));
+    const p = plan(capture([filled("a", "#1976d2"), ...green], [main]));
+    const t = p.ops.find((o) => o.op === "text" && o.id === "g1");
+    expect(t?.op === "text" && t.runs[0]?.colorKey).toBe("theme:color/green/350");
+    expect(fillKey(p, "a")).toBe("theme:color/primary/main");
+  });
+});

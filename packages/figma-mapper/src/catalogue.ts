@@ -1,5 +1,6 @@
 import type { Capture } from "@repo/capture-schema";
 import { evalLength, parseCssColor } from "@repo/capture-schema/css-values";
+import { applyLibraryTheme } from "./library";
 import type { PlanLayers, PlanVarValue, StagedVariable } from "./plan";
 import { collectionName, MAX_VALUE_LENGTH, resolveVars, SAFE_PROPERTY } from "./tokens";
 
@@ -55,7 +56,7 @@ export const radiusDiffers = (name: string) => `${name}${RADIUS_DIFFERS}`;
 /** Whether a report line is one `radiusDiffers` made. */
 export const isRadiusDiffers = (line: string) =>
   line.startsWith("radius/") && line.endsWith(RADIUS_DIFFERS);
-const NO_DARK_NOTE = "This page has no dark theme, so only Light was made.";
+export const NO_DARK_NOTE = "This page has no dark theme, so only Light was made.";
 const NOT_MADE_NOTE = "Not made: ";
 /** Whether a report line is one of the theme notes `buildCatalogue` makes. */
 export const isThemeNote = (line: string) =>
@@ -458,5 +459,11 @@ export function buildCatalogue(
       return { variable: made(vname, value, RADIUS_SCOPES, from), differs: false, name: vname };
     },
   };
+  // The UI library's theme names colours last, over what the page's own properties made.
+  applyLibraryTheme(
+    catalogue,
+    capture.tokens.library,
+    choice && (choice.light || choice.dark) ? choice : undefined
+  );
   return catalogue;
 }
