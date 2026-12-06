@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { mui } from "../mui";
-import { muiComponent } from "../mui/classes";
+import { isMuiComponentName, muiComponent } from "../mui/classes";
 
 const window = new Window();
 const el = (className: string): Element => {
@@ -59,6 +59,33 @@ test("parts and layout pieces are not components", () => {
     "plain",
   ])
     expect(muiComponent(el(c))).toBeNull();
+});
+
+test("MUI X trees, charts, gauges and date-picker parts are not components", () => {
+  for (const name of [
+    "RichTreeView",
+    "SimpleTreeView",
+    "TreeItem",
+    "TreeItem2",
+    "LineChart",
+    "BarChart",
+    "PieChart",
+    "ScatterChart",
+    "SparkLineChart",
+    "Gauge",
+    "DateCalendar",
+    "DayCalendar",
+    "PickersDay",
+    "PickersLayout",
+    "ChartsAxis",
+    "DataGridPro",
+  ]) {
+    expect(isMuiComponentName(name)).toBe(false);
+    expect(muiComponent(el(`Mui${name}-root`))).toBeNull();
+  }
+  for (const name of ["Button", "Card", "Chip", "Paper", "Tab"]) {
+    expect(isMuiComponentName(name)).toBe(true);
+  }
 });
 
 test("mui is registered with its id and label", () => {

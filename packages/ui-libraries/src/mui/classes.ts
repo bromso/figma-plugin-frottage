@@ -30,12 +30,28 @@ const NOT_COMPONENTS = new Set([
   "Fade",
   "Grow",
   "Backdrop",
+  // MUI X: trees, gauges and date-picker parts are drawn pieces, not components to reuse.
+  "RichTreeView",
+  "SimpleTreeView",
+  "TreeItem",
+  "TreeItem2",
+  "Gauge",
+  "SparkLineChart",
+  "DateCalendar",
+  "DayCalendar",
 ]);
+// MUI X prefixes and suffixes: charts (`ChartsAxis`, `LineChart`), the data grid, picker parts.
+const NOT_PREFIXES = ["Charts", "DataGrid", "Pickers"];
+const NOT_SUFFIXES = ["Chart"];
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 export function isMuiComponentName(name: string): boolean {
-  return !NOT_COMPONENTS.has(name) && !name.startsWith("Charts") && !name.startsWith("DataGrid");
+  return (
+    !NOT_COMPONENTS.has(name) &&
+    !NOT_PREFIXES.some((p) => name.startsWith(p)) &&
+    !NOT_SUFFIXES.some((s) => name.endsWith(s))
+  );
 }
 
 export function muiComponent(el: Element): LibraryComponent | null {
