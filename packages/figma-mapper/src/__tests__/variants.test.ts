@@ -257,6 +257,53 @@ describe("names from markers", () => {
   });
 });
 
+describe("names from a UI library", () => {
+  const lib = (name: string) => ({
+    source: "library" as const,
+    name,
+    codeName: "q",
+    library: { label: "MUI", name },
+  });
+
+  test("sets named by the library's classes are counted once per library, apart from shadcn", () => {
+    const p = plan([
+      button("a", { variant: "outline" }, { found: lib("Button") }),
+      button("b", { variant: "outline" }, { found: lib("Button") }),
+      button("c", { variant: "outline" }, { found: lib("Chip") }),
+      button("d", { variant: "outline" }, { found: lib("Chip") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by MUI's classes.");
+    expect(p.report.warnings.some((w) => w.includes("shadcn"))).toBe(false);
+    expect(p.report.warnings.some((w) => w.includes("data-slot"))).toBe(false);
+  });
+
+  test("one set is a component, not components", () => {
+    const p = plan([
+      button("a", { variant: "outline" }, { found: lib("Button") }),
+      button("b", { variant: "outline" }, { found: lib("Button") }),
+    ]);
+    expect(p.report.warnings).toContain("1 component named by MUI's classes.");
+  });
+
+  test("a readable code name the library names differently is said once", () => {
+    const found = {
+      source: "library" as const,
+      name: "PrimaryButton",
+      library: { label: "MUI", name: "Button" },
+    };
+    const p = plan([
+      button("a", { variant: "outline" }, { found }),
+      button("b", { variant: "outline" }, { found }),
+    ]);
+    expect(
+      p.report.warnings.filter(
+        (w) => w === 'A component named "PrimaryButton" in the code is MUI\'s Button.'
+      )
+    ).toHaveLength(1);
+    expect(p.report.warnings.some((w) => w.includes("named by MUI's classes"))).toBe(false);
+  });
+});
+
 const arrow = '<svg data-icon="arrow-right"><path d="M0 0L1 1"/></svg>';
 const plus = '<svg class="lucide lucide-plus size-4"><path d="M0 1L1 0"/></svg>';
 

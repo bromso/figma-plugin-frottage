@@ -5,6 +5,14 @@
 
 /** Past this many props a component is refused; the probe keeps no more. */
 export const MAX_PROPS = 16;
+/** The most colours a UI library's theme can carry. */
+export const MAX_LIBRARY_COLORS = 300;
+/** A library id, its display label and a colour's name, as the schema bounds them. */
+export const LIBRARY_ID = /^[a-z0-9-]{1,20}$/;
+export const LIBRARY_LABEL = /^[A-Za-z0-9 ]{1,20}$/;
+export const LIBRARY_COLOR_NAME = /^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/;
+/** The longest colour name or colour value. */
+export const MAX_LIBRARY_TEXT = 60;
 const MAX_KEY = 40;
 /** A number past this either way could be a date, a phone number or a count of someone's. */
 export const MAX_NUMBER = 10_000;

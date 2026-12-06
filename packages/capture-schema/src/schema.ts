@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { keepKey, keepValue, MAX_PROPS } from "./component-rules";
+import {
+  keepKey,
+  keepValue,
+  LIBRARY_COLOR_NAME,
+  LIBRARY_ID,
+  LIBRARY_LABEL,
+  MAX_LIBRARY_COLORS,
+  MAX_LIBRARY_TEXT,
+  MAX_PROPS,
+} from "./component-rules";
 
 export const SCHEMA_VERSION = 1;
 
@@ -141,7 +150,7 @@ const MAX_COMPONENT_PROPS = MAX_PROPS;
  * hold what a person typed: a boolean, a finite number or a short plain word.
  */
 const component = z.object({
-  source: z.enum(["react", "vue", "marker"]),
+  source: z.enum(["react", "vue", "marker", "library"]),
   name: z.string().min(1).max(40),
   props: z
     .record(
@@ -158,6 +167,31 @@ const component = z.object({
     .meta({ maxProperties: MAX_COMPONENT_PROPS }),
   /** The minified code name a `data-slot` name replaced, only then. */
   codeName: z.string().min(1).max(40).optional(),
+  /** The UI library a `library` component belongs to: its display label and the library's own name for it. */
+  library: z
+    .object({
+      label: z.string().regex(/^[A-Za-z0-9 ]{1,20}$/),
+      name: z.string().min(1).max(40),
+    })
+    .optional(),
+});
+
+export { MAX_LIBRARY_COLORS };
+
+/** A UI library's theme colours: one entry per colour, with a light value and, when it has one, a dark value. */
+const libraryTheme = z.object({
+  library: z.string().regex(LIBRARY_ID),
+  label: z.string().regex(LIBRARY_LABEL),
+  colors: z
+    .array(
+      z.object({
+        name: z.string().max(MAX_LIBRARY_TEXT).regex(LIBRARY_COLOR_NAME),
+        kind: z.enum(["semantic", "scale"]),
+        light: z.string().max(MAX_LIBRARY_TEXT),
+        dark: z.string().max(MAX_LIBRARY_TEXT).optional(),
+      })
+    )
+    .max(MAX_LIBRARY_COLORS),
 });
 
 const marginAuto = z.tuple([z.boolean(), z.boolean(), z.boolean(), z.boolean()]);
@@ -470,6 +504,8 @@ export const captureSchema = z.object({
       .record(z.string(), z.string())
       .refine((p) => Object.keys(p).length <= MAX_THEME_PROPERTIES, "too many properties")
       .optional(),
+    /** The captured page's UI library theme, when one was recognised. */
+    library: libraryTheme.optional(),
   }),
   fonts: z.array(
     z.object({
@@ -522,6 +558,9 @@ export const parts = {
   maxThemeProperties: MAX_THEME_PROPERTIES,
   theme: captureSchema.shape.tokens.shape.themes.unwrap().unwrap(),
   activeTheme: captureSchema.shape.tokens.shape.activeTheme.unwrap(),
+  library: libraryTheme.omit({ colors: true }),
+  libraryColor: libraryTheme.shape.colors.element,
+  maxLibraryColors: MAX_LIBRARY_COLORS,
   backgroundImage: backgroundImage.omit({ stops: true }),
   stop,
   string: z.string(),

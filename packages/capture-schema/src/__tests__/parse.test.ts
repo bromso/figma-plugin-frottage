@@ -537,3 +537,85 @@ describe("accessibility facts", () => {
     expect(parseCapture(minimalCapture()).ok).toBe(true);
   });
 });
+
+describe("library tokens and components", () => {
+  const colour = (name: string, kind: "semantic" | "scale" = "semantic") => ({
+    name,
+    kind,
+    light: "#ffffff",
+    dark: "#000000",
+  });
+  const withLibrary = (colors: unknown) => ({
+    ...minimalCapture(),
+    tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib", colors } },
+  });
+
+  test("a library's colours parse like the schema does", async () => {
+    const { captureSchema } = await import("../index");
+    const input = withLibrary([
+      colour("primary/main"),
+      { ...colour("grey/500", "scale"), dark: undefined },
+    ]);
+    const result = parseCapture(input);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.capture).toEqual(captureSchema.parse(input));
+  });
+
+  test("at most 300 colours, and a name with a space is refused, by both paths", async () => {
+    const { captureSchema } = await import("../index");
+    const many = (n: number) => Array.from({ length: n }, (_, i) => colour(`c${i}`));
+    for (const [colors, ok] of [
+      [many(300), true],
+      [many(301), false],
+      [[colour("a b")], false],
+      [[colour("a//b")], false],
+      [[{ ...colour("a"), kind: "other" }], false],
+    ] as const) {
+      const input = withLibrary(colors);
+      expect(parseCapture(input).ok).toBe(ok);
+      expect(captureSchema.safeParse(input).success).toBe(ok);
+    }
+  });
+
+  test("a library component parses, and an older capture without these fields is unchanged", async () => {
+    const { captureSchema } = await import("../index");
+    const c = minimalCapture() as any;
+    c.root.component = {
+      source: "library",
+      name: "Button",
+      props: {},
+      library: { label: "Lib", name: "Button" },
+    };
+    const result = parseCapture(c);
+    expect(result.ok).toBe(true);
+    expect(captureSchema.safeParse(c).success).toBe(true);
+    c.root.component.library = { label: "bad!", name: "Button" };
+    expect(parseCapture(c).ok).toBe(false);
+    expect(captureSchema.safeParse(c).success).toBe(false);
+    const plain = minimalCapture();
+    expect(parseCapture(plain).ok).toBe(true);
+  });
+});
+
+test("an oversized list of invalid library colours is refused by its length, not element by element", () => {
+  const input = {
+    ...minimalCapture(),
+    tokens: {
+      cssCustomProperties: {},
+      library: {
+        library: "lib",
+        label: "Lib",
+        colors: Array.from({ length: 100_000 }, () => ({})),
+      },
+    },
+  };
+  const result = parseCapture(input);
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(JSON.stringify(result)).toContain("more than 300");
+  expect(
+    parseCapture({
+      ...input,
+      tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib" } },
+    }).ok
+  ).toBe(false);
+});

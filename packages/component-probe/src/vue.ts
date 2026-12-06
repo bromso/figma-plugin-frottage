@@ -38,14 +38,18 @@ function takes(current: CodeComponent | undefined, next: CodeComponent): boolean
 }
 
 // Records one vnode's component, if it names its root element, and gives the vnodes below it.
-function visit(vnode: VNode, found: Map<Element, CodeComponent>): unknown[] {
+function visit(
+  vnode: VNode,
+  found: Map<Element, CodeComponent>,
+  marked: (el: Element) => boolean
+): unknown[] {
   const next: unknown[] = [];
   const component = vnode.component;
   if (component) {
     const type = component.type;
     const name = usableName(type?.name) ?? usableName(type?.__name);
     const el = vnode.el;
-    if (name && !BUILT_IN.has(name) && isElement(el) && namesElement(name, el)) {
+    if (name && !BUILT_IN.has(name) && isElement(el) && namesElement(name, el, marked)) {
       const props = component.props;
       const candidate: CodeComponent = {
         source: "vue",
@@ -61,7 +65,10 @@ function visit(vnode: VNode, found: Map<Element, CodeComponent>): unknown[] {
   return next;
 }
 
-export function findVue(doc: Document): Map<Element, CodeComponent> {
+export function findVue(
+  doc: Document,
+  marked: (el: Element) => boolean
+): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   for (const host of doc.querySelectorAll("*")) {
     let start: VNode | undefined;
@@ -79,7 +86,7 @@ export function findVue(doc: Document): Map<Element, CodeComponent> {
       // still counts.
       try {
         // Pushed in reverse so the walk goes in document order.
-        stack.push(...visit(vnode as VNode, found).reverse());
+        stack.push(...visit(vnode as VNode, found, marked).reverse());
       } catch {}
     }
   }

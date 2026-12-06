@@ -21,6 +21,7 @@ const watched = [
   path.resolve(root, "../../packages/capture-dom/src"),
   path.resolve(root, "../../packages/capture-schema/src"),
   path.resolve(root, "../../packages/component-probe/src"),
+  path.resolve(root, "../../packages/ui-libraries/src"),
   path.resolve(root, "icons"),
 ];
 const manifestFile = path.resolve(root, "chrome.manifest.ts");

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { ATTRIBUTE, clearComponents, probeComponents } from "../index";
+import { ATTRIBUTE, clearComponents, LIBRARY_ATTRIBUTE, probeComponents } from "../index";
 import { keepProps } from "../props";
 
 function page(html: string) {
@@ -90,11 +90,20 @@ describe("probeComponents", () => {
       "AccordionImplSingle",
       "motion.div",
       "DefineReusableTemplate",
+      "Styled(button)",
+      "Styled(Component)",
+      "styled.div",
     ];
     const doc = page(names.map(() => "<div></div>").join(""));
     doc.querySelectorAll("div").forEach((div, i) => {
       fiber(div, { type: forwardRef(names[i] as string), memoizedProps: {} });
     });
+    expect(probeComponents(doc)).toBe(0);
+  });
+
+  test("a lone styled wrapper on a page with no library is not a component", () => {
+    const doc = page("<div>x</div>");
+    fiber(doc.querySelector("div"), { type: forwardRef("Styled(div)"), memoizedProps: {} });
     expect(probeComponents(doc)).toBe(0);
   });
 
@@ -403,6 +412,315 @@ describe("probeComponents", () => {
     fiber(doc.querySelector("button"), { type: Button, memoizedProps: { variant: "outline" } });
     probeComponents(doc);
     expect(found(doc.querySelector("button")).props).toEqual({ variant: "outline", size: "sm" });
+  });
+
+  describe("a UI library", () => {
+    // Three roots so the library is detected; each test adds its own elements after them.
+    const ROOTS =
+      '<div class="MuiPaper-root"></div><div class="MuiTypography-root"></div><div class="MuiBox-root"></div>';
+    const BUTTON = "MuiButtonBase-root MuiButton-root MuiButton-contained";
+    const MUI = { label: "MUI", name: "Button" };
+
+    test("a minified React MUI button is named Button from its classes and drops the code's props", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      const props = { startIcon: "x", onClick: () => {}, className: BUTTON };
+      fiber(doc.querySelector("button"), { type: named("o"), memoizedProps: props });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "Button",
+        props: { variant: "contained" },
+        codeName: "o",
+        library: MUI,
+      });
+    });
+
+    test("a minified component's props lose to the classes'", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      fiber(doc.querySelector("button"), {
+        type: named("o"),
+        memoizedProps: { variant: "outlined" },
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "contained" });
+    });
+
+    // As captured on MUI's dashboard template: a data grid's minified cell component on an
+    // IconButton, and a minified transition wrapper on a Paper.
+    test("a minified data grid cell's props leave an IconButton only its classes' props", () => {
+      const classes = "MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall";
+      const doc = page(`${ROOTS}<button class="${classes}">x</button>`);
+      const props = { disabled: false, field: "pageTitle", size: "small", tabIndex: -1 };
+      fiber(doc.querySelector("button"), { type: named("t"), memoizedProps: props });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "IconButton",
+        props: { size: "small" },
+        codeName: "t",
+        library: { label: "MUI", name: "IconButton" },
+      });
+    });
+
+    test("a minified transition wrapper's props leave a Paper only its classes' props", () => {
+      const doc = page(`${ROOTS}<i class="MuiPaper-root MuiPaper-outlined MuiPaper-rounded">x</i>`);
+      const props = { appear: true, in: true, reduceMotion: false, unmountOnExit: true };
+      fiber(doc.querySelector("i"), { type: named("d"), memoizedProps: props });
+      probeComponents(doc);
+      expect(found(doc.querySelector("i"))).toMatchObject({
+        name: "Paper",
+        props: { variant: "outlined" },
+        codeName: "d",
+      });
+      expect(Object.keys(found(doc.querySelector("i")).props)).toEqual(["variant"]);
+    });
+
+    test("a readable code name on an MUI element keeps its code props", () => {
+      const doc = page(`${ROOTS}<i class="MuiPaper-root MuiCard-root">x</i>`);
+      fiber(doc.querySelector("i"), { type: named("StatCard"), memoizedProps: { trend: "up" } });
+      probeComponents(doc);
+      expect(found(doc.querySelector("i"))).toEqual({
+        source: "react",
+        name: "StatCard",
+        props: { trend: "up" },
+        library: { label: "MUI", name: "Card" },
+      });
+    });
+
+    test("a readable name above a minified one on the same MUI element names it", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      const primary = { type: named("PrimaryButton"), memoizedProps: {} };
+      fiber(doc.querySelector("button"), {
+        type: named("o"),
+        memoizedProps: { startIcon: "x" },
+        return: primary,
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "PrimaryButton",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
+    test("styled wrappers above an MUI element leave it a library component", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      // As measured on a real MUI page: Styled(button) ← anonymous ← Styled(Component).
+      const outer = { type: forwardRef("Styled(Component)"), memoizedProps: { variant: "x" } };
+      const anonymous = { type: named(""), memoizedProps: {}, return: outer };
+      fiber(doc.querySelector("button"), {
+        type: forwardRef("Styled(button)"),
+        memoizedProps: { ownerState: {} },
+        return: anonymous,
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "library",
+        name: "Button",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
+    test("a trigger above a minified MUI element leaves it the library's name", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      const trigger = { type: named("TooltipTrigger"), memoizedProps: { asChild: true } };
+      fiber(doc.querySelector("button"), { type: named("o"), memoizedProps: {}, return: trigger });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toMatchObject({ name: "Button", codeName: "o" });
+    });
+
+    test("a readable code name wins over MUI's and keeps it as library", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      fiber(doc.querySelector("button"), { type: named("PrimaryButton"), memoizedProps: {} });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "PrimaryButton",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
+    test("an MUI element with no code becomes a library component", () => {
+      const doc = page(`${ROOTS}<div class="MuiChip-root MuiChip-filled">x</div>`);
+      // The Paper root counts too; Typography and Box are never components.
+      expect(probeComponents(doc)).toBe(2);
+      expect(found(doc.querySelector(".MuiChip-root"))).toEqual({
+        source: "library",
+        name: "Chip",
+        props: { variant: "filled" },
+        library: { label: "MUI", name: "Chip" },
+      });
+    });
+
+    test("a Button inside a Card is its own component; a startIcon span inside a Button is not", () => {
+      const doc = page(
+        '<div class="MuiTypography-root"></div><div class="MuiCard-root">' +
+          `<button class="${BUTTON}"><span class="MuiButton-startIcon">+</span>Go</button></div>`
+      );
+      expect(probeComponents(doc)).toBe(2);
+      expect(found(doc.querySelector("button")).name).toBe("Button");
+      expect(found(doc.querySelector("span"))).toBeNull();
+    });
+
+    test("a page with one stray MUI class names nothing from it", () => {
+      const doc = page(`<button class="${BUTTON}">Go</button>`);
+      expect(probeComponents(doc)).toBe(0);
+    });
+
+    test("a minified Vue name on an MUI element takes the library's name too", () => {
+      const doc = page(`<div id="app">${ROOTS}<button class="${BUTTON}">x</button></div>`);
+      const button = doc.querySelector("button");
+      const vnode = { el: button, component: { type: { name: "o" }, props: { size: "sm" } } };
+      const app = { _container: { _vnode: { children: [vnode] } } };
+      Object.assign(doc.querySelector("#app") as object, { __vue_app__: app });
+      probeComponents(doc);
+      expect(found(button)).toEqual({
+        source: "vue",
+        name: "Button",
+        props: { variant: "contained" },
+        codeName: "o",
+        library: MUI,
+      });
+    });
+
+    test("an overlong library name names nothing", () => {
+      const long = `Mui${"A".repeat(41)}-root`;
+      const doc = page(`<i class="${long}">x</i><b class="MuiChip-root">y</b>${ROOTS}`);
+      expect(probeComponents(doc)).toBe(2);
+      expect(found(doc.querySelector("i"))).toBeNull();
+    });
+
+    test("a library's props go through the privacy rule", () => {
+      const doc = page(`${ROOTS}<b class="MuiChip-root MuiChip-color${"A".repeat(30)}">y</b>`);
+      probeComponents(doc);
+      expect(found(doc.querySelector("b")).props).toEqual({});
+    });
+
+    test("a shadcn marker joins a library component of the same name", () => {
+      const doc = page(`${ROOTS}<i class="MuiChip-root">x</i><a data-slot="chip">y</a>`);
+      expect(probeComponents(doc)).toBe(3);
+      expect(found(doc.querySelector("a")).source).toBe("marker");
+    });
+  });
+
+  describe("a UI library's theme", () => {
+    const ROOTS =
+      '<div class="MuiPaper-root"></div><div class="MuiTypography-root"></div><div class="MuiBox-root"></div>';
+    const theme = (doc: Document) =>
+      JSON.parse(doc.documentElement.getAttribute(LIBRARY_ATTRIBUTE) ?? "null");
+    const withTheme = (value: object) => {
+      const doc = page(`${ROOTS}<p>x</p>`);
+      fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: { theme: value } });
+      return doc;
+    };
+
+    test("the theme in an ancestor fiber's props is written on <html>", () => {
+      const doc = withTheme({ palette: { primary: { main: "#1976d2" }, Alert: { x: "#f00" } } });
+      probeComponents(doc);
+      expect(theme(doc)).toEqual({
+        library: "mui",
+        label: "MUI",
+        colors: [{ name: "primary/main", kind: "semantic", light: "#1976d2" }],
+      });
+    });
+
+    test("a throwing getter and a cycle still leave the readable colours", () => {
+      const primary: Record<string, unknown> = { main: "#1976d2" };
+      primary.self = primary;
+      const palette = {
+        primary,
+        get secondary() {
+          throw new Error("no");
+        },
+      };
+      const doc = withTheme({ palette });
+      expect(() => probeComponents(doc)).not.toThrow();
+      expect(theme(doc).colors.map((c: { name: string }) => c.name)).toEqual(["primary/main"]);
+    });
+
+    test("clearComponents removes it", () => {
+      const doc = withTheme({ palette: { primary: { main: "#1976d2" } } });
+      probeComponents(doc);
+      clearComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
+
+    test("a page with no library writes none", () => {
+      const doc = page("<p>x</p>");
+      fiber(doc.querySelector("p"), {
+        type: named("App"),
+        memoizedProps: { theme: { palette: { primary: { main: "#1976d2" } } } },
+      });
+      probeComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
+
+    // An app's outer provider wraps the page; the library's elements sit under an inner one, as on
+    // MUI's docs pages, whose templates bring their own theme.
+    const nested = (underInner: number, underOuter: number) => {
+      const chips = '<b class="MuiChip-root">x</b>';
+      const doc = page(`<p>x</p>${chips.repeat(underOuter)}${chips.repeat(underInner)}`);
+      const outerTheme = { palette: { primary: { main: "#1976d2" } } };
+      const innerTheme = { palette: { primary: { main: "#0b6bcb" } } };
+      const outer = { type: named("ThemeProvider"), memoizedProps: { theme: outerTheme } };
+      const inner = {
+        type: named("ThemeProvider"),
+        memoizedProps: { theme: innerTheme },
+        return: outer,
+      };
+      const app = { type: named("App"), memoizedProps: {}, return: outer };
+      fiber(doc.querySelector("p"), app);
+      doc.querySelectorAll("b").forEach((b, i) => {
+        const parent =
+          i < underOuter ? app : { type: named("Dashboard"), memoizedProps: {}, return: inner };
+        fiber(b, parent);
+      });
+      return doc;
+    };
+    const primary = (doc: Document) => theme(doc).colors[0].light;
+
+    test("the theme nearest the library's elements wins over an outer one", () => {
+      const doc = nested(3, 0);
+      probeComponents(doc);
+      expect(primary(doc)).toBe("#0b6bcb");
+    });
+
+    test("the theme governing most of the library's elements wins", () => {
+      const doc = nested(1, 3);
+      probeComponents(doc);
+      expect(primary(doc)).toBe("#1976d2");
+    });
+
+    test("a tie goes to the theme found first", () => {
+      const doc = nested(2, 2);
+      probeComponents(doc);
+      expect(primary(doc)).toBe("#1976d2");
+    });
+
+    test("a tie goes to the theme found first, though the other reached the count first", () => {
+      // Library elements in the order A, B, B, A: both govern two.
+      const doc = page(`<p>x</p>${'<b class="MuiChip-root">x</b>'.repeat(4)}`);
+      const themeA = { palette: { primary: { main: "#1976d2" } } };
+      const themeB = { palette: { primary: { main: "#0b6bcb" } } };
+      const a = { type: named("ThemeProvider"), memoizedProps: { theme: themeA } };
+      const b = { type: named("ThemeProvider"), memoizedProps: { theme: themeB }, return: a };
+      fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: {}, return: a });
+      const order = [a, b, b, a];
+      doc.querySelectorAll("b").forEach((el, i) => {
+        fiber(el, { type: named("Card"), memoizedProps: {}, return: order[i] });
+      });
+      probeComponents(doc);
+      expect(primary(doc)).toBe("#1976d2");
+    });
+
+    test("no theme in the fibers writes none", () => {
+      const doc = page(`${ROOTS}<p>x</p>`);
+      probeComponents(doc);
+      expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
   });
 
   test("clearComponents leaves no attribute, and a new probe starts clean", () => {

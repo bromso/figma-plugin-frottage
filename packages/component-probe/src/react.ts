@@ -2,7 +2,14 @@
 // `return` from an element's host fiber reaches the components that rendered it; the nearest one
 // that isn't a pass-through wrapper is the element's component, tagged on its first element.
 // Every read of the page's objects can throw (a getter, a Proxy), so each element is read apart.
-import { type CodeComponent, isPassThrough, namesElement, usableName, yields } from "./names";
+import {
+  type CodeComponent,
+  isMinified,
+  isPassThrough,
+  namesElement,
+  usableName,
+  yields,
+} from "./names";
 
 type Fiber = {
   type?: unknown;
@@ -62,44 +69,116 @@ function firstHost(fiber: Fiber): unknown {
 // The element's component, when it is that component's first element. Of several components
 // sharing the element, the nearest named one wins (a Button inside a TooltipTrigger `asChild`
 // stays Button), except that a trigger or an `asChild` one yields to any other; a minified name
-// the element's `data-slot` can't replace is passed over for the next one up.
-function componentOf(el: Element, claimed: Set<Fiber>): CodeComponent | null {
+// nothing on the element can replace is passed over for the next one up. On an element only a UI
+// library's classes name (no `data-slot`), a minified name is kept only if no readable one shares
+// the element further up: a readable name beats the library's, which beats a minified one.
+function componentOf(
+  el: Element,
+  claimed: Set<Fiber>,
+  marked: (el: Element) => boolean
+): CodeComponent | null {
   // A yielding component found first is kept only if no other named one shares the element.
   let yielding: CodeComponent | null = null;
+  // A minified component on a library-named element, kept unless a readable one is found above.
+  let minified: CodeComponent | null = null;
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH; depth++, fiber = fiber.return) {
     const name = componentName(fiber.type);
     if (name === null || isPassThrough(name)) continue;
-    if (claimed.has(fiber)) return yielding;
+    if (claimed.has(fiber)) break;
     // Real fibers know their first element; without a `child` the element is taken to be it,
     // and document order makes it the first one to reach the component.
     const root = fiber.child ? firstHost(fiber) : el;
-    if (root !== el) return yielding;
+    if (root !== el) break;
     claimed.add(fiber);
     if (fiber.alternate) claimed.add(fiber.alternate);
-    if (!namesElement(name, el)) continue;
+    if (!namesElement(name, el, marked)) continue;
     const props = fiber.memoizedProps;
     const component: CodeComponent = {
       source: "react",
       name,
       props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
     };
-    if (!yields(component)) return component;
-    yielding ??= component;
+    if (yields(component)) {
+      if (!minified) yielding ??= component;
+      continue;
+    }
+    if (!isMinified(name)) return component;
+    if (minified) continue;
+    if (el.hasAttribute("data-slot")) return component;
+    minified = component;
   }
-  return yielding;
+  return minified ?? yielding;
 }
 
-export function findReact(doc: Document): Map<Element, CodeComponent> {
+export function findReact(
+  doc: Document,
+  marked: (el: Element) => boolean
+): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   // A component and its alternate (React's other copy of the same fiber) are one component.
   const claimed = new Set<Fiber>();
   for (const el of doc.querySelectorAll("*")) {
     // A page object that throws on reading skips its element only.
     try {
-      const component = componentOf(el, claimed);
+      const component = componentOf(el, claimed, marked);
       if (component) found.set(el, component);
     } catch {}
   }
   return found;
+}
+
+// Bounds the theme search on a large page.
+const MAX_THEME_ELEMENTS = 2000;
+const MAX_THEME_ROOTS = 200;
+
+type Has = (value: object) => boolean;
+
+// The `theme` prop `has` accepts on the nearest fiber above the element, or undefined.
+function nearestTheme(el: Element, has: Has, seen?: Set<Fiber>): object | undefined {
+  let fiber = fiberOf(el)?.return;
+  for (let depth = 0; fiber && depth < MAX_DEPTH && !seen?.has(fiber); depth++) {
+    seen?.add(fiber);
+    const props = fiber.memoizedProps as { theme?: unknown } | null | undefined;
+    const theme = props && typeof props === "object" ? props.theme : undefined;
+    if (theme && typeof theme === "object" && has(theme)) return theme;
+    fiber = fiber.return;
+  }
+  return undefined;
+}
+
+// A UI library's theme object: the one governing most of the library's own elements (`roots`,
+// sampled evenly), each read up to its nearest theme, so a theme nested inside an app's outer one
+// wins where it wraps the library's components; ties go to the first found. Without one there, the
+// first theme above the page's first elements. Each element is read apart, since the page's
+// objects can throw.
+export function findTheme(doc: Document, has: Has, roots: readonly Element[] = []): unknown {
+  // Counted in full first, so a tie goes to the first found, not the first to reach the count.
+  const counts = new Map<object, number>();
+  const step = Math.max(1, Math.ceil(roots.length / MAX_THEME_ROOTS));
+  for (let i = 0; i < roots.length; i += step) {
+    try {
+      const theme = nearestTheme(roots[i], has);
+      if (theme) counts.set(theme, (counts.get(theme) ?? 0) + 1);
+    } catch {}
+  }
+  let best: object | undefined;
+  let most = 0;
+  for (const [theme, count] of counts) {
+    if (count > most) {
+      best = theme;
+      most = count;
+    }
+  }
+  if (best) return best;
+  const seen = new Set<Fiber>();
+  let checked = 0;
+  for (const el of doc.body?.querySelectorAll("*") ?? []) {
+    if (++checked > MAX_THEME_ELEMENTS) break;
+    try {
+      const theme = nearestTheme(el, has, seen);
+      if (theme) return theme;
+    } catch {}
+  }
+  return undefined;
 }

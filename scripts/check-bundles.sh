@@ -51,6 +51,6 @@ refuse "$breakpoints" "$zod" zod
 refuse "$breakpoints" "$fflate" fflate
 refuse "$components" "$zod" zod
 refuse "$components" "$fflate" fflate
-limit "$components" 8192
+limit "$components" 12288
 
 echo "Bundle boundaries hold"

@@ -22,6 +22,7 @@ import {
   stateCandidates,
 } from "./hover";
 import { keysOf } from "./keys";
+import { readLibrary } from "./library";
 import {
   collapse,
   type Inherited,
@@ -1631,6 +1632,12 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
   } catch {
     // breakpoints are best effort
   }
+  let library: ReturnType<typeof readLibrary>;
+  try {
+    library = readLibrary(doc, cssCustomProperties, isColor);
+  } catch {
+    // the library theme is best effort
+  }
   const dark = win.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   return {
     schemaVersion: 1,
@@ -1650,6 +1657,7 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
       ...(themes.themes ? { themes: themes.themes } : {}),
       ...(themes.activeTheme ? { activeTheme: themes.activeTheme } : {}),
       ...(themes.base ? { base: byName(themes.base) } : {}),
+      ...(library ? { library } : {}),
     },
     ...(breakpoints.widths.length > 0 || breakpoints.unreadable > 0 ? { breakpoints } : {}),
     keys: { document: keys.document },

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MUI page with a nested theme</title>
+<style>
+  body { font: 14px sans-serif; margin: 24px; }
+</style>
+</head>
+<body>
+  <p id="app">App</p>
+  <section id="dashboard">
+    <button class="MuiButtonBase-root MuiButton-root MuiButton-contained">One</button>
+    <button class="MuiButtonBase-root MuiButton-root MuiButton-outlined">Two</button>
+    <div class="MuiPaper-root MuiCard-root"><p>Card</p></div>
+  </section>
+  <script>
+    // What React leaves on the elements when an app's outer ThemeProvider wraps the page and an
+    // inner one wraps the dashboard's components, as on a docs site showing a template.
+    const named = (name) => Object.defineProperty(() => null, "name", { value: name });
+    const outer = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#1976d2" } } } },
+    };
+    const inner = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#0b6bcb" } } } },
+      return: outer,
+    };
+    document.getElementById("app").__reactFiber$x = { type: "p", return: outer };
+    for (const el of document.querySelectorAll("#dashboard > *")) {
+      el.__reactFiber$x = { type: el.tagName.toLowerCase(), return: inner };
+    }
+  </script>
+</body>
+</html>

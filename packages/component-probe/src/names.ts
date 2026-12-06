@@ -1,7 +1,7 @@
 // Which code names count. Pass-through wrappers (Radix's `Primitive.*`, slots, providers,
 // presences, portals, collections, Reka's `PrimitiveSlot` and `*Impl` parts, Next's `__next_*` boundaries, Motion's
-// `motion.*`, VueUse's reusable templates) are never components: the walk goes on to the
-// component they wrap.
+// `motion.*`, VueUse's reusable templates, CSS-in-JS styled wrappers named `Styled(tag)` or
+// `styled.tag`) are never components: the walk goes on to the component they wrap.
 
 const MINIFIED = /^[A-Za-z_$][\w$]?$/;
 
@@ -10,7 +10,7 @@ export function isMinified(name: string): boolean {
 }
 
 const PASS_EXACT = new Set(["Primitive", "Slot", "SlotClone", "Slottable", "Presence", "Portal"]);
-const PASS_PREFIX = ["Primitive.", "__next_", "motion."];
+const PASS_PREFIX = ["Primitive.", "__next_", "motion.", "Styled(", "styled."];
 const PASS_SUFFIX = ["Slot", ".SlotClone", ".Slottable", "Provider", "Context", "Consumer"];
 
 const PASS_CONTAINS = ["Collection", "ReusableTemplate"];
@@ -36,10 +36,10 @@ export function yields(component: CodeComponent): boolean {
   return component.name.endsWith("Trigger") || component.props.asChild === true;
 }
 
-// Whether a code name may name the element: a minified one only when the element's `data-slot`
-// can rename it.
-export function namesElement(name: string, el: Element): boolean {
-  return !isPassThrough(name) && (!isMinified(name) || el.hasAttribute("data-slot"));
+// Whether a code name may name the element: a minified one only when the element is `marked`, that
+// is when its `data-slot` or a UI library's classes can rename it.
+export function namesElement(name: string, el: Element, marked: (el: Element) => boolean): boolean {
+  return !isPassThrough(name) && (!isMinified(name) || marked(el));
 }
 
 // A name the file can hold, or null for an anonymous or overlong one.
