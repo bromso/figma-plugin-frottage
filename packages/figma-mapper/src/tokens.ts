@@ -448,18 +448,9 @@ export function collectionName(url: string): string {
   }
 }
 
-/**
- * The report line for the colours a UI library's theme named, counted on the variables that stayed:
- * a Palette step a kept theme colour aliases is that colour's own, not another.
- */
+/** The report line for the colours a UI library's theme named: every kept variable that carries it. */
 function libraryColourLine(kept: StagedVariable[]): string | null {
-  const own = kept.filter((v) => v.library && v.type === "COLOR");
-  const aliased = new Set(
-    own.flatMap((v) =>
-      v.values.flatMap((x) => (typeof x === "object" && "alias" in x ? [x.alias] : []))
-    )
-  );
-  const named = own.filter((v) => !aliased.has(v.key));
+  const named = kept.filter((v) => v.library && v.type === "COLOR");
   const label = named[0]?.library;
   if (!label) return null;
   const n = named.length;

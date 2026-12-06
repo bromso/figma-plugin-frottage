@@ -341,6 +341,20 @@ describe("the report and the dark capture", () => {
     expect(p.report.warnings).toContain("3 colours named from MUI's theme.");
   });
 
+  test("a scale step a kept semantic aliases counts beside it", () => {
+    const p = plan(
+      capture(
+        [filled("a", "#1976d2"), filled("b", "#9c27b0")],
+        [
+          main,
+          { name: "primary/400", kind: "scale", light: "#1976d2" },
+          { name: "secondary/main", kind: "semantic", light: "#9c27b0" },
+        ]
+      )
+    );
+    expect(p.report.warnings).toContain("3 colours named from MUI's theme.");
+  });
+
   test("one colour is a colour", () => {
     const p = plan(capture([filled("a", "#1976d2")], [main]));
     expect(p.report.warnings).toContain("1 colour named from MUI's theme.");
