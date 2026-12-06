@@ -1,0 +1,75 @@
+// The page's UI-library theme for `tokens.library`. The component probe, running in the page's own
+// world, writes it on <html>; without it, a detected library's adapter reads the CSS variables the
+// walk already collected. A page script can write the attribute too, so the value is held by hand
+// (Zod stays out of the page script) to the schema's bounds, and a value that fails anywhere is
+// ignored whole.
+import type { Capture } from "@repo/capture-schema";
+import { MAX_LIBRARY_COLORS } from "@repo/capture-schema/component-rules";
+import { LIBRARY_ATTRIBUTE } from "@repo/component-probe/attribute";
+import { adapterById, detectLibrary, type LibraryTheme } from "@repo/ui-libraries";
+
+type Library = NonNullable<Capture["tokens"]["library"]>;
+
+const ID = /^[a-z0-9-]{1,20}$/;
+const LABEL = /^[A-Za-z0-9 ]{1,20}$/;
+const NAME = /^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/;
+const MAX_TEXT = 60;
+// CSS.supports("color", …) also takes these, but none of them is a colour on its own.
+const NOT_A_COLOR = /^(?:inherit|initial|unset|revert|revert-layer|currentcolor)$|\bvar\(/i;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function colorOf(v: unknown, isColor: (v: string) => boolean): v is string {
+  return (
+    typeof v === "string" &&
+    v.length > 0 &&
+    v.length <= MAX_TEXT &&
+    !NOT_A_COLOR.test(v.trim()) &&
+    isColor(v)
+  );
+}
+
+function validTheme(raw: unknown, isColor: (v: string) => boolean): Library | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { library, label, colors } = raw;
+  if (typeof library !== "string" || !ID.test(library)) return undefined;
+  if (typeof label !== "string" || !LABEL.test(label)) return undefined;
+  // The count first: a forged value must not make the loop long.
+  if (!Array.isArray(colors) || colors.length > MAX_LIBRARY_COLORS) return undefined;
+  const out: Library["colors"] = [];
+  for (const entry of colors) {
+    if (!isRecord(entry)) return undefined;
+    const { name, kind, light, dark } = entry;
+    if (typeof name !== "string" || name.length > MAX_TEXT || !NAME.test(name)) return undefined;
+    if (kind !== "semantic" && kind !== "scale") return undefined;
+    if (!colorOf(light, isColor)) return undefined;
+    if (dark !== undefined && !colorOf(dark, isColor)) return undefined;
+    out.push({ name, kind, light, ...(dark === undefined ? {} : { dark }) });
+  }
+  return { library, label, colors: out };
+}
+
+function fromAttribute(doc: Document, isColor: (v: string) => boolean): Library | undefined {
+  const value = doc.documentElement?.getAttribute(LIBRARY_ATTRIBUTE);
+  if (value === null || value === undefined) return undefined;
+  try {
+    return validTheme(JSON.parse(value), isColor);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readLibrary(
+  doc: Document,
+  cssCustomProperties: Record<string, string>,
+  isColor: (v: string) => boolean
+): Library | undefined {
+  const fromProbe = fromAttribute(doc, isColor);
+  if (fromProbe) return fromProbe;
+  const adapter = detectLibrary(doc);
+  const theme: LibraryTheme | null | undefined = adapter
+    ? adapterById(adapter.id)?.themeFromCss?.(cssCustomProperties, isColor)
+    : undefined;
+  return theme ? validTheme(theme, isColor) : undefined;
+}

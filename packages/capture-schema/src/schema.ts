@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { keepKey, keepValue, MAX_PROPS } from "./component-rules";
+import { keepKey, keepValue, MAX_LIBRARY_COLORS, MAX_PROPS } from "./component-rules";
 
 export const SCHEMA_VERSION = 1;
 
@@ -167,8 +167,7 @@ const component = z.object({
     .optional(),
 });
 
-/** The most colours a library's theme can carry. */
-export const MAX_LIBRARY_COLORS = 300;
+export { MAX_LIBRARY_COLORS };
 
 /** A UI library's theme colours: one entry per colour, with a light value and, when it has one, a dark value. */
 const libraryTheme = z.object({

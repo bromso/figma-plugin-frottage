@@ -43,10 +43,10 @@ type Hooks = {
   __tracerProbe: (doc: Document) => number;
 };
 
-type Options = { collapseWrappers?: boolean; probe?: boolean };
+type Options = { collapseWrappers?: boolean; probe?: boolean; path?: string };
 
 async function capture(page: Page, options: Options = {}): Promise<Capture> {
-  await page.goto("/components.html");
+  await page.goto(options.path ?? "/components.html");
   await page.addScriptTag({ content: probe });
   await page.addScriptTag({ content: walk });
   const json = await page.evaluate(
@@ -133,4 +133,18 @@ test("a page without the attributes collapses as before", async ({ page }) => {
   const c = await capture(page, { collapseWrappers: true, probe: false });
   expect(components(c)).toEqual([]);
   expect(divs(c)).toBe(0);
+});
+
+test("a page with a UI library carries its theme on tokens.library", async ({ page }) => {
+  const { tokens } = await capture(page, { path: "/mui.html" });
+  expect(tokens.library?.library).toBe("mui");
+  expect(tokens.library?.colors).toContainEqual({
+    name: "primary/main",
+    kind: "semantic",
+    light: "#1976d2",
+  });
+});
+
+test("a page without a UI library has no tokens.library", async ({ page }) => {
+  expect((await capture(page)).tokens.library).toBeUndefined();
 });

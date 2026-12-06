@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@repo/capture-schema": "workspace:*",
-    "@repo/component-probe": "workspace:*"
+    "@repo/component-probe": "workspace:*",
+    "@repo/ui-libraries": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

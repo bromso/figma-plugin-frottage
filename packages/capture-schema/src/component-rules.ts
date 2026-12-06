@@ -5,6 +5,8 @@
 
 /** Past this many props a component is refused; the probe keeps no more. */
 export const MAX_PROPS = 16;
+/** The most colours a UI library's theme can carry. */
+export const MAX_LIBRARY_COLORS = 300;
 const MAX_KEY = 40;
 /** A number past this either way could be a date, a phone number or a count of someone's. */
 export const MAX_NUMBER = 10_000;
