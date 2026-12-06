@@ -436,6 +436,31 @@ describe("probeComponents", () => {
       expect(found(doc.querySelector("button")).props).toEqual({ variant: "outlined" });
     });
 
+    test("a readable name above a minified one on the same MUI element names it", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      const primary = { type: named("PrimaryButton"), memoizedProps: {} };
+      fiber(doc.querySelector("button"), {
+        type: named("o"),
+        memoizedProps: { startIcon: "x" },
+        return: primary,
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "PrimaryButton",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
+    test("a trigger above a minified MUI element leaves it the library's name", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      const trigger = { type: named("TooltipTrigger"), memoizedProps: { asChild: true } };
+      fiber(doc.querySelector("button"), { type: named("o"), memoizedProps: {}, return: trigger });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toMatchObject({ name: "Button", codeName: "o" });
+    });
+
     test("a readable code name wins over MUI's and keeps it as library", () => {
       const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
       fiber(doc.querySelector("button"), { type: named("PrimaryButton"), memoizedProps: {} });
