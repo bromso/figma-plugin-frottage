@@ -1,4 +1,4 @@
-import { boundTheme, flattenPalette } from "../palette";
+import { boundTheme, flattenPalette, MAX_PALETTE_KEYS } from "../palette";
 import type { IsColor, LibraryColor, LibraryTheme } from "../types";
 
 // The palette groups in the order a designer expects; any other lowercase group follows.
@@ -51,7 +51,7 @@ function build(light: Map<string, string>, dark: Map<string, string> | null): Li
 function themePalette(palette: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (typeof palette !== "object" || palette === null) return out;
-  for (const key of Object.keys(palette)) {
+  for (const key of Object.keys(palette).slice(0, MAX_PALETTE_KEYS)) {
     if (componentGroup(key)) continue;
     try {
       out[key] = (palette as Record<string, unknown>)[key];
