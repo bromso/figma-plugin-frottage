@@ -700,6 +700,22 @@ describe("probeComponents", () => {
       expect(primary(doc)).toBe("#1976d2");
     });
 
+    test("a tie goes to the theme found first, though the other reached the count first", () => {
+      // Library elements in the order A, B, B, A: both govern two.
+      const doc = page(`<p>x</p>${'<b class="MuiChip-root">x</b>'.repeat(4)}`);
+      const themeA = { palette: { primary: { main: "#1976d2" } } };
+      const themeB = { palette: { primary: { main: "#0b6bcb" } } };
+      const a = { type: named("ThemeProvider"), memoizedProps: { theme: themeA } };
+      const b = { type: named("ThemeProvider"), memoizedProps: { theme: themeB }, return: a };
+      fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: {}, return: a });
+      const order = [a, b, b, a];
+      doc.querySelectorAll("b").forEach((el, i) => {
+        fiber(el, { type: named("Card"), memoizedProps: {}, return: order[i] });
+      });
+      probeComponents(doc);
+      expect(primary(doc)).toBe("#1976d2");
+    });
+
     test("no theme in the fibers writes none", () => {
       const doc = page(`${ROOTS}<p>x</p>`);
       probeComponents(doc);

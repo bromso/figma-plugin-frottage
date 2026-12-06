@@ -153,17 +153,22 @@ function nearestTheme(el: Element, has: Has, seen?: Set<Fiber>): object | undefi
 // first theme above the page's first elements. Each element is read apart, since the page's
 // objects can throw.
 export function findTheme(doc: Document, has: Has, roots: readonly Element[] = []): unknown {
+  // Counted in full first, so a tie goes to the first found, not the first to reach the count.
   const counts = new Map<object, number>();
-  let best: object | undefined;
   const step = Math.max(1, Math.ceil(roots.length / MAX_THEME_ROOTS));
   for (let i = 0; i < roots.length; i += step) {
     try {
       const theme = nearestTheme(roots[i], has);
-      if (!theme) continue;
-      const count = (counts.get(theme) ?? 0) + 1;
-      counts.set(theme, count);
-      if (!best || count > (counts.get(best) ?? 0)) best = theme;
+      if (theme) counts.set(theme, (counts.get(theme) ?? 0) + 1);
     } catch {}
+  }
+  let best: object | undefined;
+  let most = 0;
+  for (const [theme, count] of counts) {
+    if (count > most) {
+      best = theme;
+      most = count;
+    }
   }
   if (best) return best;
   const seen = new Set<Fiber>();
