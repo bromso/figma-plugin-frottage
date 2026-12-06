@@ -62,8 +62,12 @@ function firstHost(fiber: Fiber): unknown {
 // The element's component, when it is that component's first element. Of several components
 // sharing the element, the nearest named one wins (a Button inside a TooltipTrigger `asChild`
 // stays Button), except that a trigger or an `asChild` one yields to any other; a minified name
-// the element's `data-slot` can't replace is passed over for the next one up.
-function componentOf(el: Element, claimed: Set<Fiber>): CodeComponent | null {
+// nothing on the element can replace is passed over for the next one up.
+function componentOf(
+  el: Element,
+  claimed: Set<Fiber>,
+  marked: (el: Element) => boolean
+): CodeComponent | null {
   // A yielding component found first is kept only if no other named one shares the element.
   let yielding: CodeComponent | null = null;
   let fiber = fiberOf(el)?.return;
@@ -77,7 +81,7 @@ function componentOf(el: Element, claimed: Set<Fiber>): CodeComponent | null {
     if (root !== el) return yielding;
     claimed.add(fiber);
     if (fiber.alternate) claimed.add(fiber.alternate);
-    if (!namesElement(name, el)) continue;
+    if (!namesElement(name, el, marked)) continue;
     const props = fiber.memoizedProps;
     const component: CodeComponent = {
       source: "react",
@@ -90,14 +94,17 @@ function componentOf(el: Element, claimed: Set<Fiber>): CodeComponent | null {
   return yielding;
 }
 
-export function findReact(doc: Document): Map<Element, CodeComponent> {
+export function findReact(
+  doc: Document,
+  marked: (el: Element) => boolean
+): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   // A component and its alternate (React's other copy of the same fiber) are one component.
   const claimed = new Set<Fiber>();
   for (const el of doc.querySelectorAll("*")) {
     // A page object that throws on reading skips its element only.
     try {
-      const component = componentOf(el, claimed);
+      const component = componentOf(el, claimed, marked);
       if (component) found.set(el, component);
     } catch {}
   }

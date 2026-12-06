@@ -1,5 +1,6 @@
 // Finds a page's components and their props, in the page's own JavaScript world, and tags each
 // one's root element with them for the capture to read.
+import { detectLibrary, type LibraryAdapter } from "@repo/ui-libraries";
 import { ATTRIBUTE, clearComponents, type FoundComponent } from "./attribute";
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
@@ -10,25 +11,65 @@ import { findVue } from "./vue";
 export { ATTRIBUTE, clearComponents, type FoundComponent } from "./attribute";
 export { keepProps } from "./props";
 
+type Marked = (el: Element) => boolean;
+
+// What a UI library's classes say about one element, held to the file's bounds.
+type LibraryFind = {
+  label: string;
+  name: string;
+  props: Record<string, string | number | boolean>;
+};
+
+const LABEL = /^[A-Za-z0-9 ]{1,20}$/;
+
 // One adapter failing on an odd page leaves the others' finds.
-function safely(find: (doc: Document) => Map<Element, CodeComponent>, doc: Document) {
+function safely(
+  find: (doc: Document, marked: Marked) => Map<Element, CodeComponent>,
+  doc: Document,
+  marked: Marked
+) {
   try {
-    return find(doc);
+    return find(doc, marked);
   } catch {
     return new Map<Element, CodeComponent>();
   }
 }
 
-// A readable code name wins over a `data-slot`, a minified one loses to it (the adapters keep a
-// minified one only on an element with a `data-slot`). The code's props are filtered first; the
-// markers' fill only the keys they lack.
-function fromCode(code: CodeComponent, el: Element): FoundComponent {
-  const slot = markerName(el);
-  const props = keepProps(code.props, markerProps(el));
-  if (slot && isMinified(code.name)) {
-    return { source: code.source, name: slot, props, codeName: code.name };
+// A detector that throws counts as no library.
+function libraryOf(doc: Document): LibraryAdapter | null {
+  try {
+    return detectLibrary(doc);
+  } catch {
+    return null;
   }
-  return { source: code.source, name: code.name, props };
+}
+
+// The library's name for the element, or null when it has none the file can hold: the same
+// bounds a `data-slot` name meets, and a label the schema accepts. Its props pass the privacy rule
+// here, since `keepProps` trusts what fills the code's.
+function libraryFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
+  try {
+    const component = lib.component(el);
+    const name = component?.name;
+    if (!component || typeof name !== "string" || !LABEL.test(lib.label)) return null;
+    if (name.length === 0 || name.length > 40 || /[=,|]/.test(name)) return null;
+    return { label: lib.label, name, props: keepProps(component.props ?? {}) };
+  } catch {
+    return null;
+  }
+}
+
+// A readable code name wins over a `data-slot` or library name, a minified one loses to them (the
+// adapters keep a minified one only on an element one of them names). The code's props are
+// filtered first; the markers' and the library's fill only the keys they lack.
+function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): FoundComponent {
+  const props = keepProps(code.props, { ...markerProps(el), ...lib?.props });
+  const library = lib ? { library: { label: lib.label, name: lib.name } } : {};
+  const rename = lib?.name ?? markerName(el);
+  if (rename && isMinified(code.name)) {
+    return { source: code.source, name: rename, props, codeName: code.name, ...library };
+  }
+  return { source: code.source, name: code.name, props, ...library };
 }
 
 function inside(el: Element, roots: Set<Element>): boolean {
@@ -38,28 +79,46 @@ function inside(el: Element, roots: Set<Element>): boolean {
 
 export function probeComponents(doc: Document): number {
   clearComponents(doc);
-  const react = safely(findReact, doc);
-  const vue = safely(findVue, doc);
+  const lib = libraryOf(doc);
+  const libraryFinds = new Map<Element, LibraryFind | null>();
+  const libraryAt = (el: Element): LibraryFind | null => {
+    if (!lib) return null;
+    let hit = libraryFinds.get(el);
+    if (hit === undefined) {
+      hit = libraryFind(lib, el);
+      libraryFinds.set(el, hit);
+    }
+    return hit;
+  };
+  const named: Marked = (el) => el.hasAttribute("data-slot") || libraryAt(el) !== null;
+  const react = safely(findReact, doc, named);
+  const vue = safely(findVue, doc, named);
   const found = new Map<Element, FoundComponent>();
   const codeNames = new Set<string>();
   const marked: Element[] = [];
   for (const el of doc.querySelectorAll("*")) {
     const code = react.get(el) ?? vue.get(el);
-    if (!code) {
-      if (el.hasAttribute("data-slot")) marked.push(el);
-      continue;
-    }
+    const fromLibrary = libraryAt(el);
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
-      const component = fromCode(code, el);
+      let component: FoundComponent;
+      if (code) component = fromCode(code, el, fromLibrary);
+      else if (fromLibrary) {
+        const { label, name, props } = fromLibrary;
+        component = { source: "library", name, props, library: { label, name } };
+      } else {
+        if (el.hasAttribute("data-slot")) marked.push(el);
+        continue;
+      }
       found.set(el, component);
       codeNames.add(component.name);
+      if (fromLibrary) codeNames.add(fromLibrary.name);
     } catch {}
   }
   // A `data-slot` alone names a component only on a page whose code names none, or where the code
-  // names one the same: Astro's static Button joins the islands' Button, while Nuxt UI's parts
-  // (`Wrapper`, `Label`, `Title`) stay layers. Inside a code-found component's root element a
-  // `data-slot` marks a part of it (UButton's label span), never a component of its own.
+  // or the library names one the same: Astro's static Button joins the islands' Button, while Nuxt
+  // UI's parts (`Wrapper`, `Label`, `Title`) stay layers. Inside a found component's root element
+  // a `data-slot` marks a part of it (UButton's label span), never a component of its own.
   const codeRoots = new Set(found.keys());
   for (const el of marked) {
     const name = markerName(el);

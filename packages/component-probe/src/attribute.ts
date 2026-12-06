@@ -3,11 +3,13 @@
 // without bundling them.
 
 export type FoundComponent = {
-  source: "react" | "vue" | "marker";
+  source: "react" | "vue" | "marker" | "library";
   name: string;
   props: Record<string, string | number | boolean>;
-  // The minified code name a `data-slot` name replaced (`o` for a Button), only then.
+  // The minified code name a `data-slot` or UI library name replaced (`o` for a Button), only then.
   codeName?: string;
+  // The page's UI library's display label and its own name for the element, when it names one.
+  library?: { label: string; name: string };
 };
 
 export const ATTRIBUTE = "data-tracer-component";

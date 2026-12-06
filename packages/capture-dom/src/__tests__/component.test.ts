@@ -18,6 +18,24 @@ describe("componentOf", () => {
     const renamed = { ...BUTTON, codeName: "o", props: { disabled: true, level: 2 } };
     expect(componentOf(tagged(JSON.stringify(renamed)))).toEqual(renamed as never);
   });
+  test("reads a library component and a code component's library", () => {
+    const chip = {
+      source: "library",
+      name: "Chip",
+      props: { variant: "filled" },
+      library: { label: "MUI", name: "Chip" },
+    };
+    expect(componentOf(tagged(JSON.stringify(chip)))).toEqual(chip as never);
+    const coded = { ...BUTTON, codeName: "o", library: { label: "MUI", name: "Button" } };
+    expect(componentOf(tagged(JSON.stringify(coded)))).toEqual(coded as never);
+  });
+  test("keeps only the library's known fields", () => {
+    const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
+    expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({
+      label: "MUI",
+      name: "Chip",
+    });
+  });
   test("an element without it has none", () => {
     expect(componentOf(tagged(null))).toBeUndefined();
   });
@@ -34,6 +52,17 @@ describe("componentOf", () => {
     ["an empty name", JSON.stringify({ ...BUTTON, name: "" })],
     ["a 41-character name", JSON.stringify({ ...BUTTON, name: "B".repeat(41) })],
     ["a 41-character code name", JSON.stringify({ ...BUTTON, codeName: "o".repeat(41) })],
+    ["a library label with <", JSON.stringify({ ...BUTTON, library: { label: "<b>", name: "B" } })],
+    [
+      "a 21-character library label",
+      JSON.stringify({ ...BUTTON, library: { label: "A".repeat(21), name: "B" } }),
+    ],
+    ["an empty library name", JSON.stringify({ ...BUTTON, library: { label: "MUI", name: "" } })],
+    [
+      "a 41-character library name",
+      JSON.stringify({ ...BUTTON, library: { label: "MUI", name: "B".repeat(41) } }),
+    ],
+    ["a library as a string", JSON.stringify({ ...BUTTON, library: "MUI" })],
     ["17 props", JSON.stringify({ ...BUTTON, props: props(17) })],
     ["props as an array", JSON.stringify({ ...BUTTON, props: [] })],
     ["no props", JSON.stringify({ source: "react", name: "Button" })],

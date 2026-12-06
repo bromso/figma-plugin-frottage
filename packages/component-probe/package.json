@@ -14,7 +14,8 @@
     "types": "tsc --noEmit"
   },
   "dependencies": {
-    "@repo/capture-schema": "workspace:*"
+    "@repo/capture-schema": "workspace:*",
+    "@repo/ui-libraries": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
