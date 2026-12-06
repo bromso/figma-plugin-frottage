@@ -130,23 +130,49 @@ export function findReact(
 
 // Bounds the theme search on a large page.
 const MAX_THEME_ELEMENTS = 2000;
+const MAX_THEME_ROOTS = 200;
 
-// A UI library's theme object: the first `theme` prop, on a fiber above one of the page's first
-// elements, that `has` accepts. Each element is read apart, since the page's objects can throw.
-export function findTheme(doc: Document, has: (value: object) => boolean): unknown {
+type Has = (value: object) => boolean;
+
+// The `theme` prop `has` accepts on the nearest fiber above the element, or undefined.
+function nearestTheme(el: Element, has: Has, seen?: Set<Fiber>): object | undefined {
+  let fiber = fiberOf(el)?.return;
+  for (let depth = 0; fiber && depth < MAX_DEPTH && !seen?.has(fiber); depth++) {
+    seen?.add(fiber);
+    const props = fiber.memoizedProps as { theme?: unknown } | null | undefined;
+    const theme = props && typeof props === "object" ? props.theme : undefined;
+    if (theme && typeof theme === "object" && has(theme)) return theme;
+    fiber = fiber.return;
+  }
+  return undefined;
+}
+
+// A UI library's theme object: the one governing most of the library's own elements (`roots`,
+// sampled evenly), each read up to its nearest theme, so a theme nested inside an app's outer one
+// wins where it wraps the library's components; ties go to the first found. Without one there, the
+// first theme above the page's first elements. Each element is read apart, since the page's
+// objects can throw.
+export function findTheme(doc: Document, has: Has, roots: readonly Element[] = []): unknown {
+  const counts = new Map<object, number>();
+  let best: object | undefined;
+  const step = Math.max(1, Math.ceil(roots.length / MAX_THEME_ROOTS));
+  for (let i = 0; i < roots.length; i += step) {
+    try {
+      const theme = nearestTheme(roots[i], has);
+      if (!theme) continue;
+      const count = (counts.get(theme) ?? 0) + 1;
+      counts.set(theme, count);
+      if (!best || count > (counts.get(best) ?? 0)) best = theme;
+    } catch {}
+  }
+  if (best) return best;
   const seen = new Set<Fiber>();
   let checked = 0;
   for (const el of doc.body?.querySelectorAll("*") ?? []) {
     if (++checked > MAX_THEME_ELEMENTS) break;
     try {
-      let fiber = fiberOf(el)?.return;
-      for (let depth = 0; fiber && depth < MAX_DEPTH && !seen.has(fiber); depth++) {
-        seen.add(fiber);
-        const props = fiber.memoizedProps as { theme?: unknown } | null | undefined;
-        const theme = props && typeof props === "object" ? props.theme : undefined;
-        if (theme && typeof theme === "object" && has(theme)) return theme;
-        fiber = fiber.return;
-      }
+      const theme = nearestTheme(el, has, seen);
+      if (theme) return theme;
     } catch {}
   }
   return undefined;

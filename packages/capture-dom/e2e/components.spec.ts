@@ -145,6 +145,17 @@ test("a page with a UI library carries its theme on tokens.library", async ({ pa
   });
 });
 
+test("the theme nearest the library's components wins over an app's outer one", async ({
+  page,
+}) => {
+  const { tokens } = await capture(page, { path: "/mui-nested.html" });
+  expect(tokens.library?.colors).toContainEqual({
+    name: "primary/main",
+    kind: "semantic",
+    light: "#0b6bcb",
+  });
+});
+
 test("a page without a UI library has no tokens.library", async ({ page }) => {
   expect((await capture(page)).tokens.library).toBeUndefined();
 });

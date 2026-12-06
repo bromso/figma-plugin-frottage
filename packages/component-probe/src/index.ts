@@ -61,9 +61,12 @@ function libraryFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
 
 // A readable code name wins over a `data-slot` or library name, a minified one loses to them (the
 // adapters keep a minified one only on an element one of them names). The code's props are
-// filtered first; the markers' and the library's fill only the keys they lack.
+// filtered first; the markers' and the library's fill only the keys they lack. A minified
+// component the library's name replaces is one of the page's internals (a data grid's cell, a
+// transition wrapper), so its props are dropped and only the markers' and the library's remain.
 function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): FoundComponent {
-  const props = keepProps(code.props, { ...markerProps(el), ...lib?.props });
+  const internal = lib !== null && isMinified(code.name);
+  const props = keepProps(internal ? {} : code.props, { ...markerProps(el), ...lib?.props });
   const library = lib ? { library: { label: lib.label, name: lib.name } } : {};
   const rename = lib?.name ?? markerName(el);
   if (rename && isMinified(code.name)) {
@@ -87,12 +90,12 @@ function isColor(value: string): boolean {
     : COLOR_WORD.test(value);
 }
 
-// Writes the library's theme colours on <html>; a page that throws on reading leaves no theme, never
-// the components.
-function writeTheme(doc: Document, lib: LibraryAdapter | null): void {
+// Writes the library's theme colours on <html>, read from the theme governing the elements the
+// library names (`roots`); a page that throws on reading leaves no theme, never the components.
+function writeTheme(doc: Document, lib: LibraryAdapter | null, roots: Element[]): void {
   try {
     if (!lib?.themeFromCode || !doc.documentElement) return;
-    const raw = findTheme(doc, (theme) => "palette" in theme);
+    const raw = findTheme(doc, (theme) => "palette" in theme, roots);
     const theme = raw ? lib.themeFromCode(raw, isColor) : null;
     if (theme) doc.documentElement.setAttribute(LIBRARY_ATTRIBUTE, JSON.stringify(theme));
   } catch {}
@@ -117,9 +120,12 @@ export function probeComponents(doc: Document): number {
   const found = new Map<Element, FoundComponent>();
   const codeNames = new Set<string>();
   const marked: Element[] = [];
+  // The elements the library names, in document order, for its theme.
+  const libraryRoots: Element[] = [];
   for (const el of doc.querySelectorAll("*")) {
     const code = react.get(el) ?? vue.get(el);
     const fromLibrary = libraryAt(el);
+    if (fromLibrary) libraryRoots.push(el);
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
       let component: FoundComponent;
@@ -148,6 +154,6 @@ export function probeComponents(doc: Document): number {
     }
   }
   for (const [el, component] of found) el.setAttribute(ATTRIBUTE, JSON.stringify(component));
-  writeTheme(doc, lib);
+  writeTheme(doc, lib, libraryRoots);
   return found.size;
 }
