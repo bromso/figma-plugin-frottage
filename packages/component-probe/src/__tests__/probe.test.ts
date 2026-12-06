@@ -90,11 +90,20 @@ describe("probeComponents", () => {
       "AccordionImplSingle",
       "motion.div",
       "DefineReusableTemplate",
+      "Styled(button)",
+      "Styled(Component)",
+      "styled.div",
     ];
     const doc = page(names.map(() => "<div></div>").join(""));
     doc.querySelectorAll("div").forEach((div, i) => {
       fiber(div, { type: forwardRef(names[i] as string), memoizedProps: {} });
     });
+    expect(probeComponents(doc)).toBe(0);
+  });
+
+  test("a lone styled wrapper on a page with no library is not a component", () => {
+    const doc = page("<div>x</div>");
+    fiber(doc.querySelector("div"), { type: forwardRef("Styled(div)"), memoizedProps: {} });
     expect(probeComponents(doc)).toBe(0);
   });
 
@@ -448,6 +457,25 @@ describe("probeComponents", () => {
       expect(found(doc.querySelector("button"))).toEqual({
         source: "react",
         name: "PrimaryButton",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
+    test("styled wrappers above an MUI element leave it a library component", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      // As measured on a real MUI page: Styled(button) ← anonymous ← Styled(Component).
+      const outer = { type: forwardRef("Styled(Component)"), memoizedProps: { variant: "x" } };
+      const anonymous = { type: named(""), memoizedProps: {}, return: outer };
+      fiber(doc.querySelector("button"), {
+        type: forwardRef("Styled(button)"),
+        memoizedProps: { ownerState: {} },
+        return: anonymous,
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "library",
+        name: "Button",
         props: { variant: "contained" },
         library: MUI,
       });
