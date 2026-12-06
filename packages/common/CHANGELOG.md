@@ -1,5 +1,9 @@
 # @repo/common
 
+## 2.15.5
+
+No changes in this release.
+
 ## 2.15.4
 
 No changes in this release.
