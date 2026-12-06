@@ -14,12 +14,18 @@ import type { PlanRgb, PlanVarValue, StagedVariable } from "./plan";
  * Names the page's colours from its UI library's theme. A custom property that is a theme colour
  * under the library's own path takes the theme's name; the other theme colours join the catalogue,
  * scales as primitives and semantic names as theme variables, and bind only where the page uses
- * them. Where two share a value, the first in the theme's order wins.
+ * them. Which of several equal ones a page colour takes, binding decides (`alikeInTheme`).
  */
 
 type Rgba = PlanRgb & { a: number };
 type Theme = Capture["tokens"]["library"];
-type Colour = { name: string; kind: "semantic" | "scale"; light: Rgba; dark: Rgba | null };
+export type LibraryColour = {
+  name: string;
+  kind: "semantic" | "scale";
+  light: Rgba;
+  dark: Rgba | null;
+};
+type Colour = LibraryColour;
 
 const LIGHT = "Light";
 const DARK = "Dark";
@@ -89,6 +95,8 @@ export function applyLibraryTheme(
     isColour(value) && sameColour(value, c);
   const named = new Set<string>();
   let changed = false;
+  /** Each semantic variable's theme colour, for `alikeInTheme`. */
+  const pairs = new Map<StagedVariable, Colour>();
 
   // (1) A custom property ending in the colour's path, as `--…-primary-main`, holding its Light
   // value, takes its name. The shortest such property wins.
@@ -122,6 +130,7 @@ export function applyLibraryTheme(
     // The theme's Dark value fills in only where Dark came from the theme, not the page.
     if (addedDark && darkAt >= 0 && v.collection === "theme" && c.dark) v.values[darkAt] = c.dark;
     named.add(c.name);
+    if (c.kind === "semantic") pairs.set(v, c);
     changed = true;
   }
 
@@ -161,26 +170,42 @@ export function applyLibraryTheme(
     if (v) primitives.push(v);
   }
 
-  // (3) Semantic names, each skipped where an earlier one holds the same value in every mode.
-  const semantics = catalogue.variables.filter(
-    (v) => v.library && v.collection === "theme" && v.type === "COLOR"
-  );
+  // (3) Semantic names, every one: binding picks among those equal to a page colour, by the
+  // theme's own pair (`alikeInTheme`), and keeps only what it binds.
   const aliasAt = Math.max(lightAt, 0);
   for (const c of colours) {
     if (c.kind !== "semantic" || named.has(c.name)) continue;
     const values: PlanVarValue[] = modes.map((mode) => valueIn(c, mode));
-    const twin = semantics.some((s) =>
-      values.every((value, i) => same(followed(s.values[i]), value as Rgba))
-    );
-    if (twin) continue;
     const step = primitives.find((p) => same(followed(p.values[0]), values[aliasAt] as Rgba));
     if (step) values[aliasAt] = { alias: step.key };
     const v = add(
       { collection: "theme", values, description: description(c), library: label },
       c.name
     );
-    if (v) semantics.push(v);
+    if (v) pairs.set(v, c);
   }
 
-  if (changed) catalogue.themeSource = "site";
+  // The theme source becomes the site's only where binding keeps one of these.
+  if (changed) catalogue.libraryPairs = { hasDark, pairs };
+}
+
+/**
+ * Whether library semantics are the same colour by their theme's own light/dark pair, not by the
+ * modes this import makes: with one mode, "equal in every mode" would be "equal in Light". A
+ * theme with no dark values says nothing of Dark, so only colours of one palette group, as
+ * `background/default` and `background/paper`, are alike. Null where any isn't the theme's.
+ */
+export function alikeInTheme(catalogue: Catalogue, vs: StagedVariable[]): boolean | null {
+  const info = catalogue.libraryPairs;
+  if (!info) return null;
+  const cs = vs.map((v) => info.pairs.get(v));
+  if (cs.some((c) => !c)) return null;
+  const [first, ...rest] = cs as Colour[];
+  if (!first) return null;
+  const group = (c: Colour) => c.name.slice(0, c.name.lastIndexOf("/"));
+  return rest.every((c) => {
+    if (!sameColour(c.light, first.light)) return false;
+    if (!info.hasDark) return group(c) === group(first);
+    return sameColour(c.dark ?? c.light, first.dark ?? first.light);
+  });
 }

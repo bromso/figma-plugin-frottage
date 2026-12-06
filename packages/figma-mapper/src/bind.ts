@@ -7,6 +7,7 @@ import {
   radiusDiffers,
 } from "./catalogue";
 import { inferTheme, nearTwins, primitiveName, sameColour } from "./infer";
+import { alikeInTheme } from "./library";
 import type {
   PlanLayout,
   PlanOp,
@@ -239,7 +240,8 @@ function dropUnusedDark(
   const switches = kept.some(
     (v) =>
       v.collection === "theme" &&
-      JSON.stringify(followed(v.values[light])) !== JSON.stringify(followed(v.values[dark]))
+      JSON.stringify(followed(v.values[light])) !==
+        JSON.stringify(followed(v.values[dark] ?? v.values[light]))
   );
   if (switches) return;
   catalogue.modes = catalogue.modes.filter((_, i) => i !== dark);
@@ -296,6 +298,65 @@ export function bindLayers(
     } else if (!(multiMode(field) && byRef(field))) named.push(field);
   }
 
+  // (2) The only theme variable whose value in the mode the page was captured in is equal, (3)
+  // else the only equal primitive. The page's values are that mode's, Light or not.
+  const active = Math.max(0, catalogue.modes.indexOf(catalogue.activeMode));
+  const equal = (field: Field, v: StagedVariable): boolean => {
+    if (!accepts(v, field.scope)) return false;
+    const held = followed(v.values[active] ?? v.values[0]);
+    if (held === null) return false;
+    if (field.kind === "colors") return isColour(held) && sameColour(held, field.value);
+    return typeof held === "number" && sameLength(held, field.value);
+  };
+  // Read again after inference adds its roles.
+  let theme = catalogue.variables.filter((v) => v.collection === "theme");
+  let primitives = catalogue.variables.filter((v) => v.collection === "primitives");
+  const only = (field: Field, among: StagedVariable[]) => {
+    let found: StagedVariable | null = null;
+    for (const v of among) {
+      if (!equal(field, v)) continue;
+      if (found) return null;
+      found = v;
+    }
+    return found;
+  };
+  const modeCount = catalogue.modes.length;
+  const everyMode = (v: StagedVariable) =>
+    Array.from({ length: modeCount }, (_, m) => followed(v.values[m] ?? v.values[0]) ?? null);
+  /**
+   * Whether variables hold the same value in every mode; a UI library's semantics by their
+   * theme's own light/dark pair, whatever modes this import makes.
+   */
+  const alike = (vs: StagedVariable[]) =>
+    alikeInTheme(catalogue, vs) ??
+    vs.every(
+      (v) => JSON.stringify(everyMode(v)) === JSON.stringify(everyMode(vs[0] as StagedVariable))
+    );
+  /**
+   * The only equal theme variable. Among several a UI library's theme named, the first when they
+   * are alike; when they are not, which one is meant is unknown, and the only equal primitive of
+   * that theme's scales stands in.
+   */
+  const themeMatch = (field: Field) => {
+    const equals = theme.filter((v) => equal(field, v));
+    if (equals.length === 1) return equals[0] as StagedVariable;
+    if (equals.length === 0 || !equals.every((v) => v.library)) return null;
+    if (alike(equals)) return equals[0] as StagedVariable;
+    return only(
+      field,
+      primitives.filter((v) => v.library)
+    );
+  };
+  const match = (field: Field) => themeMatch(field) ?? only(field, primitives);
+
+  // A UI library's theme is the site's theme only where one of its colours binds, by ref or by
+  // value; a page that merely embeds a few of its components keeps the theme it would have had.
+  const libraryBinds =
+    catalogue.variables.some((v) => v.library) &&
+    ([...bound].some((key) => byKey.get(key)?.library) ||
+      unbound.some((field) => field.kind === "colors" && match(field)?.library));
+  if (libraryBinds) catalogue.themeSource = "site";
+
   // Roles inferred for a page with no theme join the catalogue here, before values are matched,
   // unless some layer or text style bound to a site variable by its ref. Corners named by a
   // rounding class bind after this, so they never keep a page's colors from being inferred.
@@ -319,51 +380,8 @@ export function bindLayers(
     if (!byRef(field)) unbound.push(field);
   }
 
-  // (2) The only theme variable whose value in the mode the page was captured in is equal, (3)
-  // else the only equal primitive. The page's values are that mode's, Light or not.
-  const active = Math.max(0, catalogue.modes.indexOf(catalogue.activeMode));
-  const equal = (field: Field, v: StagedVariable): boolean => {
-    if (!accepts(v, field.scope)) return false;
-    const held = followed(v.values[active] ?? v.values[0]);
-    if (held === null) return false;
-    if (field.kind === "colors") return isColour(held) && sameColour(held, field.value);
-    return typeof held === "number" && sameLength(held, field.value);
-  };
-  const theme = catalogue.variables.filter((v) => v.collection === "theme");
-  const primitives = catalogue.variables.filter((v) => v.collection === "primitives");
-  const only = (field: Field, among: StagedVariable[]) => {
-    let found: StagedVariable | null = null;
-    for (const v of among) {
-      if (!equal(field, v)) continue;
-      if (found) return null;
-      found = v;
-    }
-    return found;
-  };
-  const modeCount = catalogue.modes.length;
-  const everyMode = (v: StagedVariable) =>
-    Array.from({ length: modeCount }, (_, m) => followed(v.values[m] ?? v.values[0]) ?? null);
-  /** Whether variables hold the same value in every mode. */
-  const alike = (vs: StagedVariable[]) =>
-    vs.every(
-      (v) => JSON.stringify(everyMode(v)) === JSON.stringify(everyMode(vs[0] as StagedVariable))
-    );
-  /**
-   * The only equal theme variable. Among several a UI library's theme named, the first when they
-   * are alike in every mode; when they differ in some mode, which one is meant is unknown, and the
-   * only equal primitive of that theme's scales stands in.
-   */
-  const themeMatch = (field: Field) => {
-    const equals = theme.filter((v) => equal(field, v));
-    if (equals.length === 1) return equals[0] as StagedVariable;
-    if (equals.length === 0 || !equals.every((v) => v.library)) return null;
-    if (alike(equals)) return equals[0] as StagedVariable;
-    return only(
-      field,
-      primitives.filter((v) => v.library)
-    );
-  };
-  const match = (field: Field) => themeMatch(field) ?? only(field, primitives);
+  theme = catalogue.variables.filter((v) => v.collection === "theme");
+  primitives = catalogue.variables.filter((v) => v.collection === "primitives");
 
   // On a site that names no colors, an opaque color used `MIN_USES` times that no variable takes
   // becomes a primitive named by family and step, and its uses bind to it.
@@ -520,6 +538,9 @@ export function bindLayers(
     (v) => (v.collection === "theme" && stays(v)) || bound.has(v.key)
   );
   dropUnusedDark(catalogue, kept, followed);
+  // A library colour only a shadow or gradient took still makes the theme the site's.
+  if (catalogue.themeSource === "none" && kept.some((v) => v.library))
+    catalogue.themeSource = "site";
   // A spacing step made on demand and then not used was never one of the page's properties.
   const unused = primitives.filter((v) => !bound.has(v.key) && v.cssVar !== undefined).length;
   return {

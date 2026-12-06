@@ -1,6 +1,6 @@
 import type { Capture } from "@repo/capture-schema";
 import { evalLength, parseCssColor } from "@repo/capture-schema/css-values";
-import { applyLibraryTheme } from "./library";
+import { applyLibraryTheme, type LibraryColour } from "./library";
 import type { PlanLayers, PlanVarValue, StagedVariable } from "./plan";
 import { collectionName, MAX_VALUE_LENGTH, resolveVars, SAFE_PROPERTY } from "./tokens";
 
@@ -37,6 +37,11 @@ export type Catalogue = {
   dropped: number;
   /** Set when a UI library's theme added the Dark mode, with the note that addition removed. */
   libraryDark?: { note?: string };
+  /**
+   * The theme colour behind each semantic a UI library's theme named, and whether that theme has
+   * dark values. Set only when the theme added or renamed a variable.
+   */
+  libraryPairs?: { hasDark: boolean; pairs: Map<StagedVariable, LibraryColour> };
 };
 
 const LIGHT = "Light";
