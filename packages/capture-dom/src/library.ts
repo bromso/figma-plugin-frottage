@@ -4,16 +4,18 @@
 // (Zod stays out of the page script) to the schema's bounds, and a value that fails anywhere is
 // ignored whole.
 import type { Capture } from "@repo/capture-schema";
-import { MAX_LIBRARY_COLORS } from "@repo/capture-schema/component-rules";
+import {
+  LIBRARY_COLOR_NAME,
+  LIBRARY_ID,
+  LIBRARY_LABEL,
+  MAX_LIBRARY_COLORS,
+  MAX_LIBRARY_TEXT,
+} from "@repo/capture-schema/component-rules";
 import { LIBRARY_ATTRIBUTE } from "@repo/component-probe/attribute";
 import { adapterById, detectLibrary, type LibraryTheme } from "@repo/ui-libraries";
 
 type Library = NonNullable<Capture["tokens"]["library"]>;
 
-const ID = /^[a-z0-9-]{1,20}$/;
-const LABEL = /^[A-Za-z0-9 ]{1,20}$/;
-const NAME = /^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/;
-const MAX_TEXT = 60;
 // CSS.supports("color", …) also takes these, but none of them is a colour on its own.
 const NOT_A_COLOR = /^(?:inherit|initial|unset|revert|revert-layer|currentcolor)$|\bvar\(/i;
 
@@ -24,7 +26,7 @@ function colorOf(v: unknown, isColor: (v: string) => boolean): v is string {
   return (
     typeof v === "string" &&
     v.length > 0 &&
-    v.length <= MAX_TEXT &&
+    v.length <= MAX_LIBRARY_TEXT &&
     !NOT_A_COLOR.test(v.trim()) &&
     isColor(v)
   );
@@ -33,15 +35,20 @@ function colorOf(v: unknown, isColor: (v: string) => boolean): v is string {
 function validTheme(raw: unknown, isColor: (v: string) => boolean): Library | undefined {
   if (!isRecord(raw)) return undefined;
   const { library, label, colors } = raw;
-  if (typeof library !== "string" || !ID.test(library)) return undefined;
-  if (typeof label !== "string" || !LABEL.test(label)) return undefined;
+  if (typeof library !== "string" || !LIBRARY_ID.test(library)) return undefined;
+  if (typeof label !== "string" || !LIBRARY_LABEL.test(label)) return undefined;
   // The count first: a forged value must not make the loop long.
   if (!Array.isArray(colors) || colors.length > MAX_LIBRARY_COLORS) return undefined;
   const out: Library["colors"] = [];
   for (const entry of colors) {
     if (!isRecord(entry)) return undefined;
     const { name, kind, light, dark } = entry;
-    if (typeof name !== "string" || name.length > MAX_TEXT || !NAME.test(name)) return undefined;
+    if (
+      typeof name !== "string" ||
+      name.length > MAX_LIBRARY_TEXT ||
+      !LIBRARY_COLOR_NAME.test(name)
+    )
+      return undefined;
     if (kind !== "semantic" && kind !== "scale") return undefined;
     if (!colorOf(light, isColor)) return undefined;
     if (dark !== undefined && !colorOf(dark, isColor)) return undefined;

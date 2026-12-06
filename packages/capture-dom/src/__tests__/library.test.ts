@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_LIBRARY_COLORS } from "@repo/capture-schema/component-rules";
+import { captureSchema } from "@repo/capture-schema";
+import { MAX_LIBRARY_COLORS, MAX_LIBRARY_TEXT } from "@repo/capture-schema/component-rules";
 import { LIBRARY_ATTRIBUTE } from "@repo/component-probe/attribute";
 import { Window } from "happy-dom";
 import { readLibrary } from "../library";
@@ -74,5 +75,25 @@ describe("readLibrary", () => {
     expect(
       readLibrary(page(undefined, "<p>hi</p>"), { "--mui-palette-primary-main": "#fff" }, isColor)
     ).toBeUndefined();
+  });
+  test("exactly 60 characters is accepted, 61 refused, in a name and in a value", () => {
+    const at = (n: number) => "a".repeat(n);
+    expect(read(withColors([{ name: at(60), kind: "scale", light: "#fff" }]))).toBeDefined();
+    expect(read(withColors([{ name: at(61), kind: "scale", light: "#fff" }]))).toBeUndefined();
+    const long = (n: number) => `rgb(${" ".repeat(n - 10)}0,0,0)`;
+    expect(long(MAX_LIBRARY_TEXT)).toHaveLength(60);
+    expect(read(withColors([{ name: "a", kind: "scale", light: long(60) }]))).toBeDefined();
+    expect(read(withColors([{ name: "a", kind: "scale", light: long(61) }]))).toBeUndefined();
+    expect(
+      read(withColors([{ name: "a", kind: "scale", light: "#fff", dark: long(61) }]))
+    ).toBeUndefined();
+  });
+  test("what readLibrary accepts, the schema accepts", () => {
+    const library = captureSchema.shape.tokens.shape.library;
+    const accepted = read(THEME);
+    expect(accepted).toBeDefined();
+    expect(library?.safeParse(accepted).success).toBe(true);
+    const edge = withColors([{ name: "a".repeat(60), kind: "scale", light: "#fff" }]);
+    expect(library?.safeParse(read(edge)).success).toBe(true);
   });
 });

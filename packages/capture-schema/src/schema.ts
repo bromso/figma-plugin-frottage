@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { keepKey, keepValue, MAX_LIBRARY_COLORS, MAX_PROPS } from "./component-rules";
+import {
+  keepKey,
+  keepValue,
+  LIBRARY_COLOR_NAME,
+  LIBRARY_ID,
+  LIBRARY_LABEL,
+  MAX_LIBRARY_COLORS,
+  MAX_LIBRARY_TEXT,
+  MAX_PROPS,
+} from "./component-rules";
 
 export const SCHEMA_VERSION = 1;
 
@@ -171,18 +180,15 @@ export { MAX_LIBRARY_COLORS };
 
 /** A UI library's theme colours: one entry per colour, with a light value and, when it has one, a dark value. */
 const libraryTheme = z.object({
-  library: z.string().regex(/^[a-z0-9-]{1,20}$/),
-  label: z.string().regex(/^[A-Za-z0-9 ]{1,20}$/),
+  library: z.string().regex(LIBRARY_ID),
+  label: z.string().regex(LIBRARY_LABEL),
   colors: z
     .array(
       z.object({
-        name: z
-          .string()
-          .max(60)
-          .regex(/^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/),
+        name: z.string().max(MAX_LIBRARY_TEXT).regex(LIBRARY_COLOR_NAME),
         kind: z.enum(["semantic", "scale"]),
-        light: z.string().max(60),
-        dark: z.string().max(60).optional(),
+        light: z.string().max(MAX_LIBRARY_TEXT),
+        dark: z.string().max(MAX_LIBRARY_TEXT).optional(),
       })
     )
     .max(MAX_LIBRARY_COLORS),
