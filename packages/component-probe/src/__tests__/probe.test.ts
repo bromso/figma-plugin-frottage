@@ -445,6 +445,21 @@ describe("probeComponents", () => {
       expect(found(doc.querySelector("button")).props).toEqual({ variant: "contained" });
     });
 
+    test("a readable code name equal to the library's takes only the classes' props", () => {
+      const doc = page(`${ROOTS}<button class="${BUTTON}">Go</button>`);
+      fiber(doc.querySelector("button"), {
+        type: named("Button"),
+        memoizedProps: { variant: "outline-primary", size: "sm", href: "/x" },
+      });
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "Button",
+        props: { variant: "contained" },
+        library: MUI,
+      });
+    });
+
     // As captured on MUI's dashboard template: a data grid's minified cell component on an
     // IconButton, and a minified transition wrapper on a Paper.
     test("a minified data grid cell's props leave an IconButton only its classes' props", () => {
