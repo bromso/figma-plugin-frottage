@@ -51,6 +51,7 @@ refuse "$breakpoints" "$zod" zod
 refuse "$breakpoints" "$fflate" fflate
 refuse "$components" "$zod" zod
 refuse "$components" "$fflate" fflate
-limit "$components" 12288
+# Bootstrap's class table, 2026-12-07
+limit "$components" 16384
 
 echo "Bundle boundaries hold"
