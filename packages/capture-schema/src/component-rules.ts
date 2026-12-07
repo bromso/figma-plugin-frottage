@@ -14,6 +14,10 @@ export const LIBRARY_COLOR_NAME =
   /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:\/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)*$/;
 /** The longest colour name or colour value. */
 export const MAX_LIBRARY_TEXT = 60;
+// CSS.supports("color", …) also takes these, but none of them is a colour on its own.
+const NOT_A_COLOR = /^(?:inherit|initial|unset|revert|revert-layer|currentcolor)$|\bvar\(/i;
+/** A value the browser takes as a colour that a library theme can't keep: a keyword or a var(). */
+export const notAColor = (value: string): boolean => NOT_A_COLOR.test(value.trim());
 const MAX_KEY = 40;
 /** A number past this either way could be a date, a phone number or a count of someone's. */
 export const MAX_NUMBER = 10_000;

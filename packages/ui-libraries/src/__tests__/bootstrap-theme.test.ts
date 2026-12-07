@@ -86,3 +86,28 @@ test("a property whose name is too long is skipped", () => {
 test("the adapter reads its theme from CSS", () => {
   expect(bootstrap.themeFromCss).toBe(bootstrapThemeFromCss);
 });
+
+test("values a capture can't keep as a colour are skipped, the rest kept", () => {
+  // A browser's CSS.supports("color", …) takes all of these.
+  const browserIsColor = (v: string) =>
+    /^(#[0-9a-f]{3,8}|rgba?\(.*\)|inherit|currentcolor|var\(.*\))$/i.test(v);
+  const theme = bootstrapThemeFromCss(
+    {
+      "--bs-primary": "#0d6efd",
+      "--bs-heading-color": "currentcolor",
+      "--bs-link-hover-color": "inherit",
+      "--bs-emphasis-color": "var(--x)",
+      "--bs-body-bg": "#fff",
+    },
+    browserIsColor
+  );
+  expect(theme?.colors.map((c) => c.name)).toEqual(["primary", "body-bg"]);
+});
+
+test("an -rgb channel list is skipped even when it reads as a colour", () => {
+  const theme = bootstrapThemeFromCss(
+    { "--bs-primary": "#0d6efd", "--bs-primary-rgb": "rgb(13,110,253)" },
+    isColor
+  );
+  expect(theme?.colors.map((c) => c.name)).toEqual(["primary"]);
+});

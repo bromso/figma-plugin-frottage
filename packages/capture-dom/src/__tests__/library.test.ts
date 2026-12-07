@@ -86,6 +86,19 @@ describe("readLibrary", () => {
     expect(found?.label).toBe("Bootstrap");
     expect(found?.colors.map((c) => c.name)).toEqual(["primary", "body-bg"]);
   });
+  test("a detected library's value that is no colour is skipped, not the whole theme", () => {
+    const doc = page();
+    const root = doc.documentElement as unknown as HTMLElement;
+    for (const role of ["primary", "secondary", "success"]) {
+      root.style.setProperty(`--bs-${role}`, "#0d6efd");
+    }
+    const found = readLibrary(
+      doc,
+      { "--bs-primary": "#0d6efd", "--bs-heading-color": "currentcolor", "--bs-body-bg": "#fff" },
+      isColor
+    );
+    expect(found?.colors.map((c) => c.name)).toEqual(["primary", "body-bg"]);
+  });
   test("a page no adapter detects has none", () => {
     expect(
       readLibrary(page(undefined, "<p>hi</p>"), { "--mui-palette-primary-main": "#fff" }, isColor)

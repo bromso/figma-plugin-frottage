@@ -1,4 +1,8 @@
-import { MAX_LIBRARY_COLORS, MAX_LIBRARY_TEXT } from "@repo/capture-schema/component-rules";
+import {
+  MAX_LIBRARY_COLORS,
+  MAX_LIBRARY_TEXT,
+  notAColor,
+} from "@repo/capture-schema/component-rules";
 import type { IsColor, LibraryColor, LibraryTheme } from "../types";
 
 const PROPERTY = /^--bs-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
@@ -28,7 +32,7 @@ export function bootstrapThemeFromCss(
     const name = match[1];
     if (name.length > MAX_LIBRARY_TEXT || name.endsWith("-rgb") || COPIES.has(name)) continue;
     const light = value.trim();
-    if (light.length > MAX_LIBRARY_TEXT || !isColor(light)) continue;
+    if (light.length > MAX_LIBRARY_TEXT || notAColor(light) || !isColor(light)) continue;
     colors.push({ name, kind: SCALE.test(name) ? "scale" : "semantic", light });
   }
   return { library: "bootstrap", label: "Bootstrap", colors };
