@@ -578,3 +578,99 @@ describe("Bootstrap", () => {
     );
   });
 });
+
+describe("a Light tie between theme roles, broken by the dark capture", () => {
+  const acme = (colors: Colour[]): Theme => ({ library: "acme", label: "Acme", colors });
+  /** A light capture and its dark twin, a fill and a text keyed alike in both. */
+  function pair(
+    colors: Colour[],
+    light: [string, string],
+    dark: [string, string],
+    tokens: Partial<Capture["tokens"]> = {}
+  ) {
+    const make = ([fill, ink]: [string, string]) => {
+      const t = text("t", ink, 4);
+      t.key = "t";
+      const c = cap(filled("root", "#ffffff", { children: [filled("f", fill, { key: "f" }), t] }));
+      c.root.key = "root";
+      c.tokens = { cssCustomProperties: {}, ...tokens, library: acme(colors) };
+      return c;
+    };
+    return plan(make(light), { darkPair: make(dark) });
+  }
+  const textKey = (p: LayerPlan) => {
+    const t = p.ops.find((o) => o.op === "text" && o.id === "t");
+    return t?.op === "text" ? t.runs[0]?.colorKey : undefined;
+  };
+  const scale: Colour = { name: "blue", kind: "scale", light: "#336699" };
+
+  test("the role whose Dark value is the dark capture's binds", () => {
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"]
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("a site variable equal in both modes doesn't keep the role from binding", () => {
+    // The site's own `--site-azure`, a theme variable that holds the same colour in Dark.
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"],
+      {
+        cssCustomProperties: { "--site-azure": "#336699" },
+        themes: [{ context: ".dark", mode: "Dark", properties: { "--site-azure": "#336699" } }],
+      }
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("a role whose Dark value is the site's own binds, when the theme lists no dark values", () => {
+    // The site sets every colour in its Light theme and only the link's in Dark.
+    const site = { "--x-azure": "#336699", "--x-brand": "#336699", "--x-link": "#336699" };
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"],
+      {
+        cssCustomProperties: { ...site },
+        themes: [
+          { context: ".light", mode: "Light", properties: { ...site } },
+          { context: ".dark", mode: "Dark", properties: { "--x-link": "#88aadd" } },
+        ],
+      }
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("roles alike in Dark too keep the first", () => {
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#88aadd" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#88aadd", "#88aadd"]
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/brand");
+  });
+});
