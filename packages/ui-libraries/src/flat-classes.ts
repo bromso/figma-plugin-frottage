@@ -7,13 +7,14 @@ export type FlatProp =
   | { key: string; when: string[]; value: string | true };
 export type FlatRow = { base: string[]; name: string; props: FlatProp[] };
 
-function captured(classes: string[], template: string): string | null {
+function captured(classes: string[], template: string, values: readonly string[]): string | null {
   const at = template.indexOf("{}");
   const prefix = template.slice(0, at);
   const suffix = template.slice(at + 2);
   for (const c of classes) {
     if (c.length > prefix.length + suffix.length && c.startsWith(prefix) && c.endsWith(suffix)) {
-      return c.slice(prefix.length, c.length - suffix.length);
+      const v = c.slice(prefix.length, c.length - suffix.length);
+      if (values.includes(v)) return v;
     }
   }
   return null;
@@ -35,8 +36,8 @@ export function flatComponent(el: Element, rows: readonly FlatRow[]): LibraryCom
     if (p.key in props) continue;
     if ("from" in p) {
       for (const t of p.from) {
-        const v = captured(classes, t);
-        if (v !== null && p.values.includes(v)) {
+        const v = captured(classes, t, p.values);
+        if (v !== null) {
           props[p.key] = v;
           break;
         }

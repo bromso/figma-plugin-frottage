@@ -33,6 +33,10 @@ test("a template captures a listed value and ignores an unlisted one", () => {
   expect(flatComponent(el("w w-blue"), rows)?.props).not.toHaveProperty("color");
 });
 
+test("a template scans every class for a listed value, whatever the order", () => {
+  expect(flatComponent(el("w w-blue w-red"), rows)?.props.color).toBe("red");
+});
+
 test("a wildcard class sets a fixed value, and the first entry to set a key keeps it", () => {
   expect(flatComponent(el("w w-outline-red w-red"), rows)?.props.variant).toBe("outline");
 });
