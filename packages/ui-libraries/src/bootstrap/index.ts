@@ -1,5 +1,6 @@
 import type { LibraryAdapter } from "../types";
 import { bootstrapComponent } from "./classes";
+import { bootstrapThemeFromCss } from "./theme";
 
 // Detection reads the root's computed style only: DaisyUI and others write `btn btn-primary` too.
 function reader(doc: Document): (name: string) => string {
@@ -22,6 +23,7 @@ export const bootstrap: LibraryAdapter = {
     );
   },
   component: bootstrapComponent,
+  themeFromCss: bootstrapThemeFromCss,
 };
 
 export { bootstrapComponent };

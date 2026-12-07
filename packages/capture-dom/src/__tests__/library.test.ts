@@ -71,6 +71,21 @@ describe("readLibrary", () => {
       light: "#1976d2",
     });
   });
+  test("readLibrary reads a Bootstrap 5 root's theme", () => {
+    const doc = page();
+    const root = doc.documentElement as unknown as HTMLElement;
+    for (const role of ["primary", "secondary", "success"]) {
+      root.style.setProperty(`--bs-${role}`, "#0d6efd");
+    }
+    const found = readLibrary(
+      doc,
+      { "--bs-primary": "#0d6efd", "--bs-body-bg": "#fff", "--bs-primary-rgb": "13, 110, 253" },
+      isColor
+    );
+    expect(found?.library).toBe("bootstrap");
+    expect(found?.label).toBe("Bootstrap");
+    expect(found?.colors.map((c) => c.name)).toEqual(["primary", "body-bg"]);
+  });
   test("a page no adapter detects has none", () => {
     expect(
       readLibrary(page(undefined, "<p>hi</p>"), { "--mui-palette-primary-main": "#fff" }, isColor)
