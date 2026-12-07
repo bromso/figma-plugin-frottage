@@ -504,8 +504,8 @@ export const captureSchema = z.object({
       .record(z.string(), z.string())
       .refine((p) => Object.keys(p).length <= MAX_THEME_PROPERTIES, "too many properties")
       .optional(),
-    /** The captured page's UI library theme, when one was recognised. */
-    library: libraryTheme.optional(),
+    /** The captured page's UI library theme, when one was recognised. An invalid theme is dropped, not fatal. */
+    library: libraryTheme.optional().catch(undefined),
   }),
   fonts: z.array(
     z.object({

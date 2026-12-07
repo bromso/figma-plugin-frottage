@@ -311,7 +311,7 @@
                   "name": {
                     "type": "string",
                     "maxLength": 60,
-                    "pattern": "^[A-Za-z0-9]+(\\/[A-Za-z0-9]+)*$"
+                    "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:\\/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)*$"
                   },
                   "kind": {
                     "type": "string",
