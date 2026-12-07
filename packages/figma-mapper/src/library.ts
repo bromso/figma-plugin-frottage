@@ -115,8 +115,8 @@ export function applyLibraryTheme(
     const v = candidates[0];
     if (!v) continue;
     const key = `${v.collection}:${c.name}`;
-    // A site name stripped of the library's prefix (`--bs-body-bg` is `theme:body-bg`) already
-    // carries the library's name: adopt it in place when its collection fits the colour's kind.
+    // A site name stripped of a framework prefix the catalogue strips already carries the
+    // library's name: adopt it in place when its collection fits the colour's kind.
     const inPlace =
       v.key === key && v.collection === (c.kind === "semantic" ? "theme" : "primitives");
     if (byKey.has(key) && !inPlace) continue;
