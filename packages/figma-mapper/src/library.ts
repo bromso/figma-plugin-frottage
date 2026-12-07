@@ -113,7 +113,11 @@ export function applyLibraryTheme(
     const v = candidates[0];
     if (!v) continue;
     const key = `${v.collection}:${c.name}`;
-    if (byKey.has(key)) continue;
+    // A site name stripped of the library's prefix (`--bs-body-bg` is `theme:body-bg`) already
+    // carries the library's name: adopt it in place when its collection fits the colour's kind.
+    const inPlace =
+      v.key === key && v.collection === (c.kind === "semantic" ? "theme" : "primitives");
+    if (byKey.has(key) && !inPlace) continue;
     const old = v.key;
     byKey.delete(old);
     v.key = key;
@@ -202,7 +206,10 @@ export function alikeInTheme(catalogue: Catalogue, vs: StagedVariable[]): boolea
   if (cs.some((c) => !c)) return null;
   const [first, ...rest] = cs as Colour[];
   if (!first) return null;
-  const group = (c: Colour) => c.name.slice(0, c.name.lastIndexOf("/"));
+  const group = (c: Colour) => {
+    const i = c.name.lastIndexOf("/");
+    return i < 0 ? c.name : c.name.slice(0, i);
+  };
   return rest.every((c) => {
     if (!sameColour(c.light, first.light)) return false;
     if (!info.hasDark) return group(c) === group(first);

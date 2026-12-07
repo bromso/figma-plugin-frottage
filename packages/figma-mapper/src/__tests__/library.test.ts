@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { parseCssColor } from "@repo/capture-schema/css-values";
 import { buildCatalogue, NO_DARK_NOTE } from "../catalogue";
+import { alikeInTheme } from "../library";
 import { mapCapture } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp, PlanVarValue } from "../plan";
@@ -25,6 +26,11 @@ function text(id: string, css: string, n: number): TextNode {
 }
 
 const theme = (colors: Colour[]): Theme => ({ library: "mui", label: "MUI", colors });
+const bootstrap = (colors: Colour[]): Theme => ({
+  library: "bootstrap",
+  label: "Bootstrap",
+  colors,
+});
 
 function capture(
   children: CaptureNode[],
@@ -502,5 +508,73 @@ describe("the report and the dark capture", () => {
   test("a page without library colours says nothing of them", () => {
     const p = plan(capture([filled("a", "#1976d2")], null));
     expect(p.report.warnings.some((w) => w.includes("named from"))).toBe(false);
+  });
+});
+
+describe("alikeInTheme: names without a slash are each their own group", () => {
+  test("two colours of one light value and no dark values are not alike", () => {
+    const colors: Colour[] = [
+      { name: "ab1", kind: "semantic", light: "#f8f9fa" },
+      { name: "ab2", kind: "semantic", light: "#f8f9fa" },
+    ];
+    const cat = buildCatalogue(capture([], colors));
+    const staged = cat.variables.filter((v) => v.library && v.collection === "theme");
+    expect(staged).toHaveLength(2);
+    expect(alikeInTheme(cat, staged)).toBe(false);
+  });
+});
+
+describe("Bootstrap", () => {
+  const withBootstrap = (children: CaptureNode[], colors: Colour[], tokens: object) => {
+    const c = capture(children, null, tokens);
+    c.tokens.library = bootstrap(colors);
+    return c;
+  };
+
+  test("5.0, Light only: a primary fill binds primary", () => {
+    const c = withBootstrap(
+      [filled("a", "#0d6efd")],
+      [
+        { name: "primary", kind: "semantic", light: "#0d6efd" },
+        { name: "blue", kind: "scale", light: "#0d6efd" },
+        { name: "white", kind: "scale", light: "#ffffff" },
+      ],
+      { cssCustomProperties: { "--bs-primary": "#0d6efd", "--bs-blue": "#0d6efd" } }
+    );
+    expect(fillKey(plan(c), "a")).toBe("theme:color/primary");
+  });
+
+  const props = { "--bs-body-bg": "#fff", "--bs-white": "#fff", "--bs-primary": "#0d6efd" };
+  const colors: Colour[] = [
+    { name: "body-bg", kind: "semantic", light: "#ffffff" },
+    { name: "white", kind: "scale", light: "#ffffff" },
+    { name: "primary", kind: "semantic", light: "#0d6efd" },
+  ];
+  const dark = [
+    { context: "[data-bs-theme=dark]", mode: "Dark", properties: { "--bs-body-bg": "#212529" } },
+  ];
+
+  test("5.3, Light and Dark: body-bg switches with the site's dark theme", () => {
+    const c = withBootstrap([filled("a", "#ffffff")], colors, {
+      cssCustomProperties: props,
+      themes: dark,
+    });
+    const p = plan(c, { themes: { light: true, dark: true } });
+    expect(fillKey(p, "a")).toBe("theme:color/body-bg");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/body-bg");
+    const darkKey = (mode?.values[1] as { alias: string } | undefined)?.alias;
+    const palette = vars(p, "palette").find((v) => v.key === darkKey);
+    expectColour(palette?.values[0], "#212529");
+  });
+
+  test("Bootstrap's report lines", () => {
+    const c = withBootstrap([filled("a", "#ffffff"), filled("b", "#0d6efd")], colors, {
+      cssCustomProperties: props,
+      themes: dark,
+    });
+    const p = plan(c, { themes: { light: true, dark: true } });
+    expect(p.report.warnings.some((w) => w.includes("colours named from Bootstrap's theme."))).toBe(
+      true
+    );
   });
 });
