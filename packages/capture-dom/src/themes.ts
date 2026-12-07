@@ -171,6 +171,9 @@ function splitSelectors(text: string): string[] {
   return out.filter(Boolean);
 }
 
+/** A class alone, with no `:root` or `html` before it: it could style anything on the page. */
+const BARE_CLASS = /^\.[\w-]+$/;
+
 const isDarkMedia = (condition: string) =>
   /^\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/i.test(condition.trim());
 
@@ -201,6 +204,9 @@ function wins(a: Place, b: Place): boolean {
  * `prefers-color-scheme` block, whether the root is in one now or not. Contexts with the same mode
  * name merge, later rules winning. When the root is in one, its computed values are that theme's,
  * so the values the root's own rules set outside every context are read as well, for Light.
+ * A bare class (`.dark`, not `:root.dark`) restyles the root only when it sets one of the root's
+ * own variables; one that sets only its own (a component's `.btn-dark`) is no theme. A root with
+ * no variables of its own gives nothing to tell them apart by, so then every bare class counts.
  */
 export function readThemes(
   doc: Document,
@@ -240,6 +246,21 @@ export function readThemes(
       base.set(name, { ...place, value: rule.style.getPropertyValue(name).trim() });
     }
   };
+  /** Contexts in stylesheet order, added once the root's own variables are all known. */
+  const found: {
+    context: string;
+    mode: string;
+    rule: CSSStyleRule;
+    applies: boolean;
+    bare: boolean;
+  }[] = [];
+  const note = (
+    selector: string,
+    context: string,
+    mode: string,
+    rule: CSSStyleRule,
+    applies: boolean
+  ) => found.push({ context, mode, rule, applies, bare: BARE_CLASS.test(selector) });
   const matches = (selector: string): boolean | null => {
     try {
       return root.matches(selector);
@@ -257,7 +278,7 @@ export function readThemes(
       const dark = conditions.length > 0 && conditions.every((c) => isDarkMedia(c.text));
       for (const selector of splitSelectors(rule.selectorText)) {
         if (dark && /^(?::root|html)$/.test(selector)) {
-          add(DARK_MEDIA, "Dark", rule, holds);
+          note(selector, DARK_MEDIA, "Dark", rule, holds);
           continue;
         }
         const mode = modeOfSelector(selector);
@@ -270,12 +291,17 @@ export function readThemes(
           }
           continue;
         }
-        if (dark) add(DARK_MEDIA, "Dark", rule, holds && on);
-        else if (conditions.length === 0) add(selector, mode, rule, on);
+        if (dark) note(selector, DARK_MEDIA, "Dark", rule, holds && on);
+        else if (conditions.length === 0) note(selector, selector, mode, rule, on);
       }
     });
   } catch {
     // themes are best effort
+  }
+  const restylesRoot = (rule: CSSStyleRule) =>
+    base.size === 0 || Array.from(rule.style).some((name) => base.has(name));
+  for (const { context, mode, rule, applies, bare } of found) {
+    if (!bare || restylesRoot(rule)) add(context, mode, rule, applies);
   }
   const themes = [...byMode.values()];
   const out: ReadThemes = {};

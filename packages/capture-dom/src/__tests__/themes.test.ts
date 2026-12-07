@@ -55,6 +55,26 @@ describe("readThemes", () => {
     expect(found?.map((t) => t.mode)).toEqual(["High contrast", "Color scheme dark"]);
   });
 
+  test("a bare class that sets none of the root's own variables is no theme", () => {
+    const found = themes(
+      ":root{--x-body-bg:#fff}[data-x-theme=dark]{--x-body-bg:#000}.table-light{--x-table-bg:#f8f9fa}.btn-dark{--x-btn-bg:#212529}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("a bare class that restyles a root variable is still a theme", () => {
+    const found = themes(":root{--background:#fff}.dark{--background:#000}");
+    expect(found).toEqual([
+      { context: ".dark", mode: "Dark", properties: { "--background": "#000" } },
+    ]);
+  });
+
+  test("a bare class that sets only new variables takes none of the eight places", () => {
+    const fake = Array.from({ length: 8 }, (_, i) => `.x${i}-light{--x${i}:#fff}`).join("");
+    const found = themes(`:root{--bg:#fff}${fake}.dark{--bg:#000}`);
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
   test("a :root prefix makes any class a context", () => {
     expect(themes(":root.anything{--x:#fff}")?.[0]?.mode).toBe("Anything");
   });
