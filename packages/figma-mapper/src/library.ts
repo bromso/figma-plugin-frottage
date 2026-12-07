@@ -97,6 +97,8 @@ export function applyLibraryTheme(
   let changed = false;
   /** Each semantic variable's theme colour, for `alikeInTheme`. */
   const pairs = new Map<StagedVariable, Colour>();
+  /** The site's theme variables step (1) named for a semantic colour. */
+  const adopted: StagedVariable[] = [];
 
   // (1) A custom property ending in the colour's path, as `--…-primary-main`, holding its Light
   // value, takes its name. The shortest such property wins.
@@ -134,7 +136,10 @@ export function applyLibraryTheme(
     // The theme's Dark value fills in only where Dark came from the theme, not the page.
     if (addedDark && darkAt >= 0 && v.collection === "theme" && c.dark) v.values[darkAt] = c.dark;
     named.add(c.name);
-    if (c.kind === "semantic") pairs.set(v, c);
+    if (c.kind === "semantic") {
+      pairs.set(v, c);
+      if (v.collection === "theme") adopted.push(v);
+    }
     changed = true;
   }
 
@@ -174,9 +179,18 @@ export function applyLibraryTheme(
     if (v) primitives.push(v);
   }
 
+  // A semantic the site named aliases the theme's equal scale step in Light, as one made below
+  // does, unless the site already points it at another variable.
+  const aliasAt = Math.max(lightAt, 0);
+  for (const v of adopted) {
+    const value = v.values[aliasAt];
+    if (!isColour(value)) continue;
+    const step = primitives.find((p) => same(followed(p.values[0]), value));
+    if (step) v.values[aliasAt] = { alias: step.key };
+  }
+
   // (3) Semantic names, every one: binding picks among those equal to a page colour, by the
   // theme's own pair (`alikeInTheme`), and keeps only what it binds.
-  const aliasAt = Math.max(lightAt, 0);
   for (const c of colours) {
     if (c.kind !== "semantic" || named.has(c.name)) continue;
     const values: PlanVarValue[] = modes.map((mode) => valueIn(c, mode));

@@ -674,3 +674,27 @@ describe("a Light tie between theme roles, broken by the dark capture", () => {
     expect(textKey(p)).toBe("theme:color/brand");
   });
 });
+
+describe("a role adopted from the site", () => {
+  test("aliases its library's equal scale step, as a role the theme adds does", () => {
+    const colors: Colour[] = [
+      { name: "blue", kind: "scale", light: "#336699" },
+      { name: "brand", kind: "semantic", light: "#336699" },
+    ];
+    // The site's theme sets `--x-brand` to the role's Light value, so it takes the role's name.
+    const site = { "--x-brand": "#336699" };
+    const p = plan(
+      capture([filled("a", "#336699")], null, {
+        cssCustomProperties: site,
+        themes: [{ context: ".light", mode: "Light", properties: site }],
+        library: { library: "acme", label: "Acme", colors },
+      })
+    );
+    expect(fillKey(p, "a")).toBe("theme:color/brand");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/brand");
+    expect(mode?.values).toEqual([{ alias: "palette:blue" }]);
+    const step = vars(p, "palette").find((v) => v.name === "blue");
+    expect(step?.description).toBe("From Acme: blue");
+    expectColour(step?.values[0], "#336699");
+  });
+});
