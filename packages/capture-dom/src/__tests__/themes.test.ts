@@ -75,6 +75,26 @@ describe("readThemes", () => {
     expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
   });
 
+  test("with a root attribute context, a bare class is no theme even when it restyles the root", () => {
+    const found = themes(
+      ":root{--x-body-bg:#fff;--x-emphasis:#000}[data-x-theme=dark]{--x-body-bg:#212529}" +
+        ".btn-outline-light{--x-emphasis:#f8f9fa}.carousel-dark{--x-body-bg:#000}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("with a :root class context, a bare class is no theme", () => {
+    const found = themes(":root{--bg:#fff}:root.dark{--bg:#000}.theme-sepia{--bg:#f4ecd8}");
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("a prefers-color-scheme block alone leaves bare classes as they were", () => {
+    const found = themes(
+      ":root{--bg:#fff}@media (prefers-color-scheme: dark){:root{--bg:#000}}.theme-sepia{--bg:#f4ecd8}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark", "Theme sepia"]);
+  });
+
   test("a :root prefix makes any class a context", () => {
     expect(themes(":root.anything{--x:#fff}")?.[0]?.mode).toBe("Anything");
   });

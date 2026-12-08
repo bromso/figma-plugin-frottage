@@ -207,6 +207,7 @@ function wins(a: Place, b: Place): boolean {
  * A bare class (`.dark`, not `:root.dark`) restyles the root only when it sets one of the root's
  * own variables; one that sets only its own (a component's `.btn-dark`) is no theme. A root with
  * no variables of its own gives nothing to tell them apart by, so then every bare class counts.
+ * Once the page switches on the root itself, a bare class counts only for a mode the root has.
  */
 export function readThemes(
   doc: Document,
@@ -300,8 +301,25 @@ export function readThemes(
   }
   const restylesRoot = (rule: CSSStyleRule) =>
     base.size === 0 || Array.from(rule.style).some((name) => base.has(name));
+  // A page that switches themes on the root itself (`[data-theme]`, `:root.dark`) has said how it
+  // does it and what its modes are: a bare class naming another mode is a component's
+  // (`.carousel-dark`), even when it sets a root variable. One naming the same mode (`.dark` beside
+  // `[data-theme=dark]`) is that theme written twice.
+  const rootModes = new Set(
+    found
+      .filter(
+        (f) =>
+          !f.bare &&
+          f.context !== DARK_MEDIA &&
+          f.mode.length <= MAX_MODE_LENGTH &&
+          f.context.length <= MAX_CONTEXT_LENGTH
+      )
+      .map((f) => f.mode)
+  );
+  const counts = (mode: string, rule: CSSStyleRule) =>
+    rootModes.size > 0 ? rootModes.has(mode) : restylesRoot(rule);
   for (const { context, mode, rule, applies, bare } of found) {
-    if (!bare || restylesRoot(rule)) add(context, mode, rule, applies);
+    if (!bare || counts(mode, rule)) add(context, mode, rule, applies);
   }
   const themes = [...byMode.values()];
   const out: ReadThemes = {};
