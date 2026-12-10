@@ -475,7 +475,10 @@ export function bindLayers(
   const libraryBinds =
     catalogue.variables.some(libraryRole) &&
     ([...bound].some((key) => libraryRole(byKey.get(key))) ||
-      unbound.some((field) => field.kind === "colors" && libraryRole(match(field))));
+      unbound.some(
+        // Without its component: a role only the component's own props pick is not the page's.
+        (field) => field.kind === "colors" && libraryRole(match({ ...field, owner: undefined }))
+      ));
   if (libraryBinds) catalogue.themeSource = "site";
 
   // Roles inferred for a page with no theme join the catalogue here, before values are matched,
