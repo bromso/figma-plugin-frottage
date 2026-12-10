@@ -136,7 +136,7 @@ export function probeComponents(doc: Document): number {
   clearComponents(doc);
   const lib = libraryOf(doc);
   const libraryFinds = new Map<Element, LibraryFind | null>();
-  const yielded = new Set<Element>();
+  const yielded = new Map<Element, LibraryFind>();
   const libraryAt = (el: Element): LibraryFind | null => {
     if (!lib) return null;
     // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
@@ -144,7 +144,8 @@ export function probeComponents(doc: Document): number {
       // Remember that the library would have named it: the marker pass then names it whatever
       // else the page's code and library name.
       try {
-        if (libraryFind(lib, el)) yielded.add(el);
+        const hit = libraryFind(lib, el);
+        if (hit) yielded.set(el, hit);
       } catch {}
       return null;
     }
@@ -199,7 +200,12 @@ export function probeComponents(doc: Document): number {
       (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
       !inside(el, codeRoots)
     ) {
-      found.set(el, { source: "marker", name, props: keepProps({}, markerProps(el)) });
+      // A headless library's props (Base UI's checked, selected) fill what the markers lack.
+      found.set(el, {
+        source: "marker",
+        name,
+        props: keepProps(markerProps(el), yielded.get(el)?.props),
+      });
     }
   }
   for (const [el, component] of found) el.setAttribute(ATTRIBUTE, JSON.stringify(component));

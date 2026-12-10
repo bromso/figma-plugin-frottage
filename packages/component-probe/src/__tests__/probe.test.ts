@@ -1218,7 +1218,13 @@ describe("a headless library's names against a page's data-slot", () => {
     detect: () => true,
     component: (el) =>
       el.hasAttribute("data-x-tab")
-        ? { name: "Tab", props: { selected: el.hasAttribute("data-x-on") } }
+        ? {
+            name: "Tab",
+            props: {
+              selected: el.hasAttribute("data-x-on"),
+              ...(el.hasAttribute("data-x-size") ? { size: "lib" } : {}),
+            },
+          }
         : null,
   });
   let current: LibraryAdapter;
@@ -1237,8 +1243,34 @@ describe("a headless library's names against a page's data-slot", () => {
     expect(found(doc.querySelector("button"))).toEqual({
       source: "marker",
       name: "Tabs trigger",
-      props: {},
+      props: { selected: true },
     });
+    expect(found(doc.querySelector("button")).library).toBeUndefined();
+  });
+
+  test("a marker prop wins over the library's on the same key", () => {
+    use(true);
+    const doc = page(
+      '<button data-slot="tabs-trigger" data-size="sm" data-x-tab data-x-size>Go</button>'
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("button")).props).toEqual({ size: "sm", selected: false });
+  });
+
+  test("a shadcn tabs trigger and checkbox on a Base UI page keep Base UI's states", () => {
+    const doc = page(
+      '<span role="checkbox" data-unchecked></span><span role="checkbox" data-unchecked></span><span role="checkbox" data-unchecked id="c"></span>' +
+        '<button data-slot="tabs-trigger" role="tab" data-activation-direction="none" data-active>T</button>'
+    );
+    probeComponents(doc);
+    const tab = found(doc.querySelector("button"));
+    expect(tab).toMatchObject({
+      source: "marker",
+      name: "Tabs trigger",
+      props: { selected: true },
+    });
+    expect(tab.library).toBeUndefined();
+    expect(found(doc.querySelector("#c"))).toMatchObject({ source: "library", name: "Checkbox" });
   });
 
   test("a headless library names an element with no data-slot", () => {
@@ -1269,7 +1301,11 @@ describe("a headless library's names against a page's data-slot", () => {
     );
     probeComponents(doc);
     const [slotted, plain] = Array.from(doc.querySelectorAll("button"));
-    expect(found(slotted)).toEqual({ source: "marker", name: "Tabs trigger", props: {} });
+    expect(found(slotted)).toEqual({
+      source: "marker",
+      name: "Tabs trigger",
+      props: { selected: true },
+    });
     expect(found(plain)).toEqual({
       source: "library",
       name: "Tab",
