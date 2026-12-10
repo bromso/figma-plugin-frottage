@@ -54,6 +54,11 @@ type Field =
       stop?: boolean;
       /** The same color in the page's Dark capture, which breaks a Light tie between roles. */
       dark?: Rgba;
+      /**
+       * The lowercased string props of the nearest UI-library component at or above the layer,
+       * which break a tie between that library's roles.
+       */
+      owner?: string[];
       bind(key: string): void;
     }
   | {
@@ -84,7 +89,8 @@ function colourField(
   paint: { color: PlanRgb; opacity: number; colorKey?: string },
   scope: string,
   ref: string | undefined,
-  dark?: { color: PlanRgb; opacity: number }
+  dark?: { color: PlanRgb; opacity: number },
+  owner?: string[]
 ): Field {
   return {
     kind: "colors",
@@ -92,6 +98,7 @@ function colourField(
     value: { ...paint.color, a: paint.opacity },
     ref,
     ...(dark ? { dark: { ...dark.color, a: dark.opacity } } : {}),
+    ...(owner ? { owner } : {}),
     bind(key) {
       paint.colorKey = key;
     },
@@ -203,12 +210,62 @@ function cornerFields(op: Extract<PlanOp, { op: "frame" | "image" }>, out: Field
   });
 }
 
+/** A role name's words: split at `/` and at each lowercase-to-uppercase step, lowercased. */
+function roleWords(name: string): string[] {
+  return name
+    .split("/")
+    .flatMap((part) => part.split(/(?<=[a-z])(?=[A-Z])/))
+    .filter((w) => w.length > 0)
+    .map((w) => w.toLowerCase());
+}
+
+/**
+ * For an op id, the lowercased string props of the nearest UI-library component at or above it:
+ * the capture's tree first, then the ops' own parents for a layer the capture doesn't hold.
+ */
+function ownersOf(ops: PlanOp[], root: CaptureNode | undefined) {
+  const parentOf = new Map<string, string>();
+  const props = new Map<string, string[]>();
+  const stack = root ? [root] : [];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if (node.kind !== "element") continue;
+    const found = node.component;
+    if (found?.library) {
+      const values = Object.values(found.props)
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.toLowerCase());
+      props.set(node.id, values);
+    }
+    for (const child of node.children) {
+      parentOf.set(child.id, node.id);
+      stack.push(child);
+    }
+  }
+  for (const op of ops)
+    if (op.parent !== null && !parentOf.has(op.id)) parentOf.set(op.id, op.parent);
+  return (id: string): string[] | undefined => {
+    if (props.size === 0) return undefined;
+    const seen = new Set<string>();
+    for (
+      let at: string | undefined = id;
+      at !== undefined && !seen.has(at);
+      at = parentOf.get(at)
+    ) {
+      seen.add(at);
+      const values = props.get(at);
+      if (values) return values;
+    }
+    return undefined;
+  };
+}
+
 function fieldsOf(
   op: PlanOp,
   out: Field[],
   catalogue: Catalogue,
   followed: Followed,
-  twin: PlanOp | undefined
+  twin: PlanOp | undefined,
+  owner: string[] | undefined
 ) {
   const refs = op.refs;
   switch (op.op) {
@@ -219,14 +276,14 @@ function fieldsOf(
         const dark = sameFills ? other?.fills[i] : undefined;
         if (paint.type === "SOLID") {
           const solid = dark?.type === "SOLID" ? dark : undefined;
-          out.push(colourField(paint, "ALL_FILLS", refs?.background, solid));
+          out.push(colourField(paint, "ALL_FILLS", refs?.background, solid, owner));
         }
         // A gradient's stops bind one by one, so a gradient used once still switches by mode.
         else if (paint.type !== "IMAGE") for (const stop of paint.stops) out.push(stopField(stop));
       });
       if (op.strokes)
         out.push(
-          colourField(op.strokes, "STROKE_COLOR", refs?.border, other?.strokes ?? undefined)
+          colourField(op.strokes, "STROKE_COLOR", refs?.border, other?.strokes ?? undefined, owner)
         );
       cornerFields(op, out);
       const inset = strokeInset(op, catalogue, followed);
@@ -235,7 +292,8 @@ function fieldsOf(
       break;
     }
     case "image":
-      if (op.strokes) out.push(colourField(op.strokes, "STROKE_COLOR", undefined));
+      if (op.strokes)
+        out.push(colourField(op.strokes, "STROKE_COLOR", undefined, undefined, owner));
       cornerFields(op, out);
       break;
     case "text": {
@@ -245,7 +303,7 @@ function fieldsOf(
           ? twin
           : undefined;
       op.runs.forEach((run, i) => {
-        out.push(colourField(run, "ALL_FILLS", run.refs?.color, other?.runs[i]));
+        out.push(colourField(run, "ALL_FILLS", run.refs?.color, other?.runs[i], owner));
       });
       break;
     }
@@ -293,8 +351,10 @@ export function bindLayers(
   // library's theme colours are not the site's own, so colours it doesn't cover still get names.
   const siteColours = catalogue.variables.some((v) => v.type === "COLOR" && !v.library);
 
+  const owners = ownersOf(ops, context.root);
   const fields: Field[] = [];
-  for (const op of ops) fieldsOf(op, fields, catalogue, followed, context.twins?.get(op.id));
+  for (const op of ops)
+    fieldsOf(op, fields, catalogue, followed, context.twins?.get(op.id), owners(op.id));
 
   const bound = new Set<string>(context.keep);
   const bind = (field: Field, v: StagedVariable) => {
@@ -389,6 +449,12 @@ export function bindLayers(
       if (inDark.length === 1) return inDark[0] as StagedVariable;
     }
     if (!libraryOnly) return null;
+    // The nearest UI-library component names which of its roles it means, by one of its values.
+    const owner = field.kind === "colors" ? field.owner : undefined;
+    if (owner) {
+      const named = equals.filter((v) => roleWords(v.name).some((w) => owner.includes(w)));
+      if (named.length === 1) return named[0] as StagedVariable;
+    }
     return only(
       field,
       primitives.filter((v) => v.library)
@@ -527,7 +593,7 @@ export function bindLayers(
   const raw: RawCounts = { colors: 0, radii: 0, spacing: 0 };
   const stayed: Field[] = [];
   for (const field of unbound) {
-    const at = `${field.kind}|${field.scope}|${field.kind === "colors" && field.stop ? "stop|" : ""}${JSON.stringify(field.value)}|${field.kind === "colors" ? JSON.stringify(field.dark ?? null) : ""}`;
+    const at = `${field.kind}|${field.scope}|${field.kind === "colors" && field.stop ? "stop|" : ""}${JSON.stringify(field.value)}|${field.kind === "colors" ? `${JSON.stringify(field.dark ?? null)}|${JSON.stringify(field.owner ?? null)}` : ""}`;
     let v = matches.get(at);
     if (v === undefined) {
       v = match(field);

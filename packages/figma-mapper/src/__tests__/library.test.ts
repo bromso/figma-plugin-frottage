@@ -626,6 +626,50 @@ describe("Ant Design", () => {
   });
 });
 
+describe("a tie between library roles goes to the one its component names", () => {
+  const tied: Colour[] = [
+    { name: "colorPrimary", kind: "semantic", light: "#1677ff" },
+    { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+    { name: "blue6", kind: "scale", light: "#1677ff" },
+  ];
+  const withAntd = (children: CaptureNode[]) => {
+    const c = capture(children, null);
+    c.tokens.library = antd(tied);
+    return c;
+  };
+  const button = (props: Record<string, string>): Partial<ElementNode> => ({
+    component: {
+      source: "library",
+      name: "Button",
+      props,
+      library: { label: "Ant Design", name: "Button" },
+    },
+  });
+
+  test("a primary button's fill binds colorPrimary over colorInfo", () => {
+    const c = withAntd([filled("btn", "#1677ff", button({ variant: "solid", color: "primary" }))]);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/colorPrimary");
+  });
+
+  test("a child layer takes its component's role", () => {
+    const inner = filled("inner", "#1677ff");
+    const c = withAntd([
+      el("btn", [0, 0], [inner], button({ variant: "solid", color: "primary" }), [200, 100]),
+    ]);
+    expect(fillKey(plan(c), "inner")).toBe("theme:color/colorPrimary");
+  });
+
+  test("outside a component the tie stands", () => {
+    const c = withAntd([filled("a", "#1677ff")]);
+    expect(fillKey(plan(c), "a")).toBe("theme:color/blue6");
+  });
+
+  test("a component whose values name two tied roles leaves the tie", () => {
+    const c = withAntd([filled("btn", "#1677ff", button({ color: "primary", status: "info" }))]);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/blue6");
+  });
+});
+
 describe("a Light tie between theme roles, broken by the dark capture", () => {
   const acme = (colors: Colour[]): Theme => ({ library: "acme", label: "Acme", colors });
   /** A light capture and its dark twin, a fill and a text keyed alike in both. */
