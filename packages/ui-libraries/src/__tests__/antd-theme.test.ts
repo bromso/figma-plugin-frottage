@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { antd } from "../antd";
-import { antdThemeElement, antdThemeFromCss } from "../antd/theme";
+import {
+  antdCodeTheme,
+  antdDefaultCodeTheme,
+  antdThemeElement,
+  antdThemeFromCode,
+  antdThemeFromCss,
+} from "../antd/theme";
 
 const isColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\(.*\))$/i.test(v);
 
@@ -85,4 +91,71 @@ test("the theme element is the most-used css-var scope", () => {
 test("the adapter exposes the theme reader", () => {
   expect(antd.themeFromCss).toBe(antdThemeFromCss);
   expect(antd.themeElement).toBe(antdThemeElement);
+});
+
+const SEED = {
+  colorPrimary: "#00b96b",
+  colorSuccess: "#52c41a",
+  colorWarning: "#faad14",
+  colorError: "#ff4d4f",
+  colorInfo: "#1677ff",
+  colorLink: "",
+  colorTextBase: "",
+  colorBgBase: "",
+};
+
+test("the provider's seed gives its five colours", () => {
+  const theme = antdThemeFromCode(SEED, isColor);
+  expect(theme?.colors.map((c) => c.name)).toEqual([
+    "colorPrimary",
+    "colorSuccess",
+    "colorWarning",
+    "colorError",
+    "colorInfo",
+  ]);
+  expect(theme?.colors.every((c) => c.kind === "semantic")).toBe(true);
+  expect(theme?.colors[0].light).toBe("#00b96b");
+  expect(theme?.library).toBe("antd");
+});
+
+test("antdCodeTheme finds value.token and nothing else", () => {
+  const token = { colorPrimary: "#000" };
+  expect(antdCodeTheme({ value: { token } })).toBe(token);
+  expect(antdCodeTheme({ value: {} })).toBeUndefined();
+  expect(antdCodeTheme({ theme: { palette: {} } })).toBeUndefined();
+  expect(antdCodeTheme({ value: { token: { colorPrimary: 1 } } })).toBeUndefined();
+});
+
+test("a throwing token gives no theme", () => {
+  const token = {
+    get colorPrimary(): string {
+      throw new Error("boom");
+    },
+  };
+  expect(antdThemeFromCode(token, isColor)).toBeNull();
+  const proxy = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("boom");
+      },
+    }
+  );
+  expect(antdThemeFromCode(proxy, isColor)).toBeNull();
+});
+
+test("the default seed only on v5 or later", () => {
+  const modern = new Window().document as unknown as Document;
+  modern.body.innerHTML = '<button class="ant-btn css-1rwa7y7"></button>'.repeat(3);
+  const seed = antdDefaultCodeTheme(modern);
+  expect(seed).toEqual({
+    colorPrimary: "#1677ff",
+    colorSuccess: "#52c41a",
+    colorWarning: "#faad14",
+    colorError: "#ff4d4f",
+    colorInfo: "#1677ff",
+  });
+  const old = new Window().document as unknown as Document;
+  old.body.innerHTML = '<button class="ant-btn"></button>'.repeat(3);
+  expect(antdDefaultCodeTheme(old)).toBeUndefined();
 });

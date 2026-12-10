@@ -4,7 +4,7 @@ import {
   notAColor,
 } from "@repo/capture-schema/component-rules";
 import type { IsColor, LibraryColor, LibraryTheme } from "../types";
-import { antdElements } from "./detect";
+import { antdElements, isModernAntd } from "./detect";
 
 const PROPERTY = /^--ant-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const SEMANTIC = /^color[A-Z][A-Za-z0-9]*$/;
@@ -77,4 +77,61 @@ export function antdThemeElement(doc: Document): Element | null {
   let best: string | null = null;
   for (const [c, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = c;
   return best === null ? null : (first.get(best) ?? null);
+}
+
+const SEED_KEYS = [
+  "colorPrimary",
+  "colorSuccess",
+  "colorWarning",
+  "colorError",
+  "colorInfo",
+  "colorLink",
+  "colorTextBase",
+  "colorBgBase",
+];
+
+// Ant's default seed colours.
+const ANTD_DEFAULT_SEED = {
+  colorPrimary: "#1677ff",
+  colorSuccess: "#52c41a",
+  colorWarning: "#faad14",
+  colorError: "#ff4d4f",
+  colorInfo: "#1677ff",
+};
+
+/** The `token` of a `ConfigProvider` theme (its `value`): an object with a string `colorPrimary`. */
+export function antdCodeTheme(props: object): object | undefined {
+  const value = (props as { value?: unknown }).value;
+  const token = value && typeof value === "object" ? (value as { token?: unknown }).token : null;
+  return token &&
+    typeof token === "object" &&
+    typeof (token as { colorPrimary?: unknown }).colorPrimary === "string"
+    ? token
+    : undefined;
+}
+
+/** The colours of Ant's seed token; null without a valid `colorPrimary`. */
+export function antdThemeFromCode(raw: unknown, isColor: IsColor): LibraryTheme | null {
+  const colors: LibraryColor[] = [];
+  for (const name of SEED_KEYS) {
+    try {
+      const light = (raw as Record<string, unknown>)[name];
+      if (
+        typeof light === "string" &&
+        light.length > 0 &&
+        light.length <= MAX_LIBRARY_TEXT &&
+        isColor(light)
+      ) {
+        colors.push({ name, kind: "semantic", light });
+      }
+    } catch {}
+  }
+  return colors[0]?.name === "colorPrimary"
+    ? { library: "antd", label: "Ant Design", colors }
+    : null;
+}
+
+/** Ant 5 and later's default seed, for a page that sets none. */
+export function antdDefaultCodeTheme(doc: Document): object | undefined {
+  return isModernAntd(doc) ? { ...ANTD_DEFAULT_SEED } : undefined;
 }

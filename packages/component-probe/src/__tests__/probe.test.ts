@@ -762,6 +762,51 @@ describe("probeComponents", () => {
       expect(bare.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
     });
 
+    describe("Ant's seed", () => {
+      const buttons = (cls: string) =>
+        page(`<p>x</p>${`<button class="${cls}">x</button>`.repeat(3)}`);
+      const provide = (doc: Document, props: object) => {
+        const provider = { type: named("ConfigProvider"), memoizedProps: props };
+        fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: {}, return: provider });
+        doc.querySelectorAll("button").forEach((b) => {
+          fiber(b, { type: "div", memoizedProps: {}, return: provider });
+        });
+      };
+
+      test("an Ant provider's seed is written", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, { value: { token: { colorPrimary: "#00b96b" } } });
+        probeComponents(doc);
+        expect(theme(doc).colors[0]).toMatchObject({ name: "colorPrimary", light: "#00b96b" });
+      });
+
+      test("a v5 page with fibers and no provider gets the default seed", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, {});
+        probeComponents(doc);
+        expect(theme(doc).colors[0]).toMatchObject({ name: "colorPrimary", light: "#1677ff" });
+      });
+
+      test("a v4 page with fibers and no provider gets no theme", () => {
+        const doc = buttons("ant-btn");
+        provide(doc, {});
+        probeComponents(doc);
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+
+      test("a provider whose value getter throws leaves the components", () => {
+        const doc = buttons("ant-btn");
+        provide(doc, {
+          get value(): object {
+            throw new Error("boom");
+          },
+        });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+    });
+
     test("no theme in the fibers writes none", () => {
       const doc = page(`${ROOTS}<p>x</p>`);
       probeComponents(doc);
