@@ -4,7 +4,9 @@ export type FlatProp =
   // The class matching a template (`{}` is the value) sets `key` to the captured value, if listed in `values`.
   | { key: string; from: string[]; values: readonly string[] }
   // Any listed class present (a trailing `*` matches any rest) sets `key` to `value`.
-  | { key: string; when: string[]; value: string | true };
+  | { key: string; when: string[]; value: string | true }
+  // Sets `key` when no earlier entry has. It goes last among a key's entries.
+  | { key: string; fallback: string | true };
 export type FlatRow = { base: string[]; name: string; props: FlatProp[] };
 
 function captured(classes: string[], template: string, values: readonly string[]): string | null {
@@ -42,6 +44,8 @@ export function flatComponent(el: Element, rows: readonly FlatRow[]): LibraryCom
           break;
         }
       }
+    } else if ("fallback" in p) {
+      props[p.key] = p.fallback;
     } else if (p.when.some((w) => hasClass(classes, w))) {
       props[p.key] = p.value;
     }
