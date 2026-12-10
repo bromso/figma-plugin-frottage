@@ -1262,6 +1262,29 @@ describe("a headless library's names against a page's data-slot", () => {
     expect(hit.library).toEqual({ label: "Test", name: "Tab" });
   });
 
+  test("on a mixed headless page the data-slot element keeps its marker name beside the library's", () => {
+    use(true);
+    const doc = page(
+      '<button data-slot="tabs-trigger" data-x-tab data-x-on>A</button><button data-x-tab>B</button>'
+    );
+    probeComponents(doc);
+    const [slotted, plain] = Array.from(doc.querySelectorAll("button"));
+    expect(found(slotted)).toEqual({ source: "marker", name: "Tabs trigger", props: {} });
+    expect(found(plain)).toEqual({
+      source: "library",
+      name: "Tab",
+      props: { selected: false },
+      library: { label: "Test", name: "Tab" },
+    });
+  });
+
+  test("on a mixed headless page a data-slot element the library wouldn't name stays a layer", () => {
+    use(true);
+    const doc = page('<button data-x-tab>B</button><div data-slot="card"></div>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("div"))).toBeNull();
+  });
+
   test("a minified code component with a data-slot on a headless page takes the marker's name", () => {
     use(true);
     const doc = page('<button data-slot="tabs-trigger" data-x-tab>Go</button>');

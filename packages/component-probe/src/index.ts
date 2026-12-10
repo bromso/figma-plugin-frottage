@@ -136,10 +136,18 @@ export function probeComponents(doc: Document): number {
   clearComponents(doc);
   const lib = libraryOf(doc);
   const libraryFinds = new Map<Element, LibraryFind | null>();
+  const yielded = new Set<Element>();
   const libraryAt = (el: Element): LibraryFind | null => {
     if (!lib) return null;
     // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
-    if (lib.headless === true && el.hasAttribute("data-slot")) return null;
+    if (lib.headless === true && el.hasAttribute("data-slot")) {
+      // Remember that the library would have named it: the marker pass then names it whatever
+      // else the page's code and library name.
+      try {
+        if (libraryFind(lib, el)) yielded.add(el);
+      } catch {}
+      return null;
+    }
     let hit = libraryFinds.get(el);
     if (hit === undefined) {
       hit = libraryFind(lib, el);
@@ -186,7 +194,11 @@ export function probeComponents(doc: Document): number {
   const codeRoots = new Set(found.keys());
   for (const el of marked) {
     const name = markerName(el);
-    if (name && (codeNames.size === 0 || codeNames.has(name)) && !inside(el, codeRoots)) {
+    if (
+      name &&
+      (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
+      !inside(el, codeRoots)
+    ) {
       found.set(el, { source: "marker", name, props: keepProps({}, markerProps(el)) });
     }
   }
