@@ -2,6 +2,7 @@ import type { LibraryAdapter } from "../types";
 import { chakraComponent } from "./classes";
 import { isChakra } from "./detect";
 import { chakraCodeProps } from "./props";
+import { chakraThemeFromCss } from "./theme";
 
 export const chakra: LibraryAdapter = {
   id: "chakra",
@@ -9,6 +10,7 @@ export const chakra: LibraryAdapter = {
   detect: isChakra,
   component: chakraComponent,
   codeProps: chakraCodeProps,
+  themeFromCss: chakraThemeFromCss,
 };
 
-export { chakraCodeProps, chakraComponent, isChakra };
+export { chakraCodeProps, chakraComponent, chakraThemeFromCss, isChakra };
