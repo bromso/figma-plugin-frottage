@@ -272,7 +272,7 @@ describe("names from a UI library", () => {
       button("c", { variant: "outline" }, { found: lib("Chip") }),
       button("d", { variant: "outline" }, { found: lib("Chip") }),
     ]);
-    expect(p.report.warnings).toContain("2 components named by MUI's classes.");
+    expect(p.report.warnings).toContain("2 components named by MUI.");
     expect(p.report.warnings.some((w) => w.includes("shadcn"))).toBe(false);
     expect(p.report.warnings.some((w) => w.includes("data-slot"))).toBe(false);
   });
@@ -290,7 +290,7 @@ describe("names from a UI library", () => {
       button("c", { variant: "outline" }, { found: named("Chip") }),
       button("d", { variant: "outline" }, { found: named("Chip") }),
     ]);
-    expect(p.report.warnings).toContain("2 components named by Bootstrap's classes.");
+    expect(p.report.warnings).toContain("2 components named by Bootstrap.");
   });
 
   test("Ant Design's components are counted under Ant Design's name", () => {
@@ -306,7 +306,7 @@ describe("names from a UI library", () => {
       button("c", { variant: "outline" }, { found: named("Tag") }),
       button("d", { variant: "outline" }, { found: named("Tag") }),
     ]);
-    expect(p.report.warnings).toContain("2 components named by Ant Design's classes.");
+    expect(p.report.warnings).toContain("2 components named by Ant Design.");
   });
 
   test("Chakra UI's components are counted under Chakra UI's name", () => {
@@ -322,7 +322,39 @@ describe("names from a UI library", () => {
       button("c", { variant: "outline" }, { found: named("Badge") }),
       button("d", { variant: "outline" }, { found: named("Badge") }),
     ]);
-    expect(p.report.warnings).toContain("2 components named by Chakra UI's classes.");
+    expect(p.report.warnings).toContain("2 components named by Chakra UI.");
+  });
+
+  test("Base UI's components are counted under Base UI's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Base UI", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Checkbox") }),
+      button("b", { variant: "outline" }, { found: named("Checkbox") }),
+      button("c", { variant: "outline" }, { found: named("Switch") }),
+      button("d", { variant: "outline" }, { found: named("Switch") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Base UI.");
+  });
+
+  test("a Base UI Checkbox's checked state is a Checked property of the Checkbox set", () => {
+    const found = (checked: boolean) => ({
+      source: "library" as const,
+      name: "Checkbox",
+      codeName: "q",
+      library: { label: "Base UI", name: "Checkbox" },
+      props: { checked },
+    });
+    const p = plan([
+      button("a", { checked: true }, { found: found(true) }),
+      button("b", { checked: false }, { found: found(false), bg: red }),
+    ]);
+    expect(variantNames(p, "Checkbox")).toEqual(["Checked=true", "Checked=false"]);
+    expect(p.report.warnings).toContain("1 component named by Base UI.");
   });
 
   test("a Chakra UI Button set's variant properties are Variant, Size and Color", () => {
@@ -342,7 +374,7 @@ describe("names from a UI library", () => {
       button("a", { variant: "outline" }, { found: lib("Button") }),
       button("b", { variant: "outline" }, { found: lib("Button") }),
     ]);
-    expect(p.report.warnings).toContain("1 component named by MUI's classes.");
+    expect(p.report.warnings).toContain("1 component named by MUI.");
   });
 
   test("a readable code name the library names differently is said once", () => {
@@ -360,7 +392,7 @@ describe("names from a UI library", () => {
         (w) => w === 'A component named "PrimaryButton" in the code is MUI\'s Button.'
       )
     ).toHaveLength(1);
-    expect(p.report.warnings.some((w) => w.includes("named by MUI's classes"))).toBe(false);
+    expect(p.report.warnings.some((w) => w.includes("named by MUI"))).toBe(false);
   });
 });
 

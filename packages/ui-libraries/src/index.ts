@@ -1,5 +1,6 @@
 export { antd } from "./antd";
 export { antdComponent } from "./antd/classes";
+export { baseUi, baseUiComponent, isBaseUi } from "./base-ui";
 export { bootstrap } from "./bootstrap";
 export { bootstrapComponent } from "./bootstrap/classes";
 export { chakra } from "./chakra";

@@ -76,8 +76,23 @@ test("MUI comes first on a page with both", () => {
   expect(detectLibrary(document)?.id).toBe("mui");
 });
 
-test("the adapters are MUI, Bootstrap, Ant Design and Chakra UI, in that order", () => {
-  expect(ADAPTERS.map((a) => a.id)).toEqual(["mui", "bootstrap", "antd", "chakra"]);
+test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI and Base UI, in that order", () => {
+  expect(ADAPTERS.map((a) => a.id)).toEqual(["mui", "bootstrap", "antd", "chakra", "base-ui"]);
+});
+
+test("Base UI is registered last and is found by id", () => {
+  expect(adapterById("base-ui")?.label).toBe("Base UI");
+  expect(ADAPTERS[ADAPTERS.length - 1].id).toBe("base-ui");
+});
+
+test("a Chakra v2 page is Chakra, not Base UI", () => {
+  document.body.innerHTML =
+    '<span class="chakra-checkbox" data-checked></span><span class="chakra-checkbox" data-checked></span><span class="chakra-checkbox" data-checked></span>';
+  expect(detectLibrary(document)?.id).toBe("chakra");
+});
+
+test("only Base UI is headless", () => {
+  for (const a of ADAPTERS) expect(a.headless).toBe(a.id === "base-ui" ? true : undefined);
 });
 
 test("a page with three Chakra elements is Chakra UI", () => {
