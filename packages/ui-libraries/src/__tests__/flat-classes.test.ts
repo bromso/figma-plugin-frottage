@@ -69,3 +69,40 @@ test("a fallback sets a key no earlier entry set", () => {
   doc.body.innerHTML = '<div class="w"></div>';
   expect(flatComponent(doc.body.firstElementChild as Element, rows)?.props.color).toBe("plain");
 });
+
+test("attribute presence sets a state", () => {
+  const rows: FlatRow[] = [
+    { base: ["x"], name: "X", props: [{ key: "selected", attr: "data-selected" }] },
+  ];
+  expect(flatComponent(el("x", { "data-selected": "" }), rows)?.props).toEqual({ selected: true });
+  expect(flatComponent(el("x"), rows)?.props).toEqual({});
+});
+
+test("attribute value must equal when given", () => {
+  const rows: FlatRow[] = [
+    {
+      base: ["x"],
+      name: "X",
+      props: [
+        { key: "checked", attr: "data-state", equals: "checked" },
+        { key: "checked", attr: "data-checked" },
+      ],
+    },
+  ];
+  expect(flatComponent(el("x", { "data-state": "checked" }), rows)?.props).toEqual({
+    checked: true,
+  });
+  expect(flatComponent(el("x", { "data-state": "unchecked" }), rows)?.props).toEqual({});
+  expect(flatComponent(el("x", { "data-checked": "" }), rows)?.props).toEqual({ checked: true });
+});
+
+test("data-disabled counts as disabled", () => {
+  const rows: FlatRow[] = [
+    {
+      base: ["x"],
+      name: "X",
+      props: [{ key: "disabled", when: ["never"], value: true }],
+    },
+  ];
+  expect(flatComponent(el("x", { "data-disabled": "" }), rows)?.props).toEqual({ disabled: true });
+});

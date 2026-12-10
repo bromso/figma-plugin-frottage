@@ -309,6 +309,34 @@ describe("names from a UI library", () => {
     expect(p.report.warnings).toContain("2 components named by Ant Design's classes.");
   });
 
+  test("Chakra UI's components are counted under Chakra UI's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Chakra UI", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Chakra UI's classes.");
+  });
+
+  test("a Chakra UI Button set's variant properties are Variant, Size and Color", () => {
+    const library = { source: "library" as const, library: { label: "Chakra UI", name: "Button" } };
+    const p = plan([
+      button("a", { variant: "solid", size: "md", color: "gray" }, { found: library }),
+      button("b", { variant: "outline", size: "sm", color: "blue" }, { found: library, bg: red }),
+    ]);
+    expect(variantNames(p, "Button")).toEqual([
+      "Variant=solid, Size=md, Color=gray",
+      "Variant=outline, Size=sm, Color=blue",
+    ]);
+  });
+
   test("one set is a component, not components", () => {
     const p = plan([
       button("a", { variant: "outline" }, { found: lib("Button") }),

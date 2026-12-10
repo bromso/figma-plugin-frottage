@@ -52,6 +52,8 @@ refuse "$breakpoints" "$fflate" fflate
 refuse "$components" "$zod" zod
 refuse "$components" "$fflate" fflate
 # 16384 → 24576, 2026-12-10: Ant Design's class table (~4.4 KB) and seed theme; bundle 20774
-limit "$components" 24576
+# 24576 → 28672, 2026-12-10: Chakra UI's class table, recipe-prop reader and theme (~5.3 KB);
+# the table is already one row per component, so the limit was raised; bundle 26084
+limit "$components" 28672
 
 echo "Bundle boundaries hold"

@@ -1,0 +1,17 @@
+<!doctype html>
+<html class="light">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chakra v3 shaped dark theme</title>
+    <style>
+      @layer tokens {
+        :root, .light { --chakra-colors-fg: #09090B; --chakra-colors-bg: #FFFFFF; }
+        .dark, .dark .chakra-theme:not(.light) { --chakra-colors-fg: #FAFAFA; --chakra-colors-bg: #111111; }
+      }
+      body{margin:20px}
+      .panel{display:block;width:200px;height:40px;background:var(--chakra-colors-bg)}
+      .para{margin:0;color:var(--chakra-colors-fg)}
+    </style>
+  </head>
+  <body><div class="panel"><p class="para">Hello</p></div></body>
+</html>

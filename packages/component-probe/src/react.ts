@@ -128,6 +128,47 @@ export function findReact(
   return found;
 }
 
+// How many named fibers above an element a library's `codeProps` is asked about.
+const MAX_NAMED = 8;
+
+export type NamedFiber = { name: string; props: object };
+
+// The named fibers above the element, nearest first: at most 8 named ones (hosts, anonymous and
+// pass-through fibers are passed over, uncounted). A fiber whose props throw on reading counts
+// toward the 8 but is left out; a read that throws further up ends the walk with what it has.
+export function namedFibers(el: Element): NamedFiber[] {
+  const out: NamedFiber[] = [];
+  try {
+    let fiber = fiberOf(el)?.return;
+    for (let depth = 0, named = 0; fiber && depth < MAX_DEPTH && named < MAX_NAMED; depth++) {
+      const name = componentName(fiber.type);
+      if (name !== null && !isPassThrough(name)) {
+        named++;
+        try {
+          const props = fiber.memoizedProps;
+          out.push({ name, props: props && typeof props === "object" ? props : {} });
+        } catch {}
+      }
+      fiber = fiber.return;
+    }
+  } catch {}
+  return out;
+}
+
+// The props `read` takes from the element's named fibers, asked once; undefined when it gives no
+// object or throws (a getter, a Proxy, `read` itself).
+export function codePropsOf(
+  el: Element,
+  read: (fibers: readonly NamedFiber[]) => Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  try {
+    const hit = read(namedFibers(el));
+    return hit && typeof hit === "object" ? hit : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Bounds the theme search on a large page.
 const MAX_THEME_ELEMENTS = 2000;
 const MAX_THEME_ROOTS = 200;

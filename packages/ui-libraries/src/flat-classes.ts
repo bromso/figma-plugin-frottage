@@ -6,7 +6,9 @@ export type FlatProp =
   // Any listed class present (a trailing `*` matches any rest) sets `key` to `value`.
   | { key: string; when: string[]; value: string | true }
   // Sets `key` when no earlier entry has. It goes last among a key's entries.
-  | { key: string; fallback: string | true };
+  | { key: string; fallback: string | true }
+  // The element having attribute `attr` (with value `equals`, if given) sets `key` to true.
+  | { key: string; attr: string; equals?: string };
 export type FlatRow = { base: string[]; name: string; props: FlatProp[] };
 
 function captured(classes: string[], template: string, values: readonly string[]): string | null {
@@ -46,6 +48,13 @@ export function flatComponent(el: Element, rows: readonly FlatRow[]): LibraryCom
       }
     } else if ("fallback" in p) {
       props[p.key] = p.fallback;
+    } else if ("attr" in p) {
+      if (
+        el.hasAttribute(p.attr) &&
+        (p.equals === undefined || el.getAttribute(p.attr) === p.equals)
+      ) {
+        props[p.key] = true;
+      }
     } else if (p.when.some((w) => hasClass(classes, w))) {
       props[p.key] = p.value;
     }
@@ -53,7 +62,9 @@ export function flatComponent(el: Element, rows: readonly FlatRow[]): LibraryCom
   if (
     !("disabled" in props) &&
     row.props.some((p) => p.key === "disabled") &&
-    (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true")
+    (el.hasAttribute("disabled") ||
+      el.hasAttribute("data-disabled") ||
+      el.getAttribute("aria-disabled") === "true")
   ) {
     props.disabled = true;
   }

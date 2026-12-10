@@ -99,6 +99,36 @@ describe("readLibrary", () => {
     );
     expect(found?.colors.map((c) => c.name)).toEqual(["primary", "body-bg"]);
   });
+  test("readLibrary reads a Chakra UI v3 root's colours", () => {
+    const chakra =
+      '<button class="chakra-button"></button><span class="chakra-badge"></span><div class="chakra-card__root"></div>';
+    const P = "--chakra-colors-";
+    const found = readLibrary(
+      page(undefined, chakra),
+      {
+        [`${P}gray-500`]: "#71717a",
+        [`${P}blue-500`]: "#3b82f6",
+        [`${P}blue-solid`]: "#2563eb",
+        [`${P}blue-focus-ring`]: "#3b82f6",
+        [`${P}fg`]: "#09090B",
+        [`${P}fg-muted`]: "#52525b",
+        [`${P}bg-subtle`]: "#fafafa",
+        [`${P}border-error`]: "#ef4444",
+        [`${P}black-alpha-50`]: "rgba(0, 0, 0, 0.04)",
+        [`${P}white`]: "#FFFFFF",
+        [`${P}color-palette-500`]: "#71717a",
+        "--chakra-spacing-4": "1rem",
+      },
+      isColor
+    );
+    expect(found?.library).toBe("chakra");
+    expect(found?.label).toBe("Chakra UI");
+    expect(found?.colors).toContainEqual({
+      name: "blue/solid",
+      kind: "semantic",
+      light: "#2563eb",
+    });
+  });
   test("a page no adapter detects has none", () => {
     expect(
       readLibrary(page(undefined, "<p>hi</p>"), { "--mui-palette-primary-main": "#fff" }, isColor)
