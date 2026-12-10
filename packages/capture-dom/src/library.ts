@@ -10,14 +10,12 @@ import {
   LIBRARY_LABEL,
   MAX_LIBRARY_COLORS,
   MAX_LIBRARY_TEXT,
+  notAColor,
 } from "@repo/capture-schema/component-rules";
 import { LIBRARY_ATTRIBUTE } from "@repo/component-probe/attribute";
 import { adapterById, detectLibrary, type LibraryTheme } from "@repo/ui-libraries";
 
 type Library = NonNullable<Capture["tokens"]["library"]>;
-
-// CSS.supports("color", …) also takes these, but none of them is a colour on its own.
-const NOT_A_COLOR = /^(?:inherit|initial|unset|revert|revert-layer|currentcolor)$|\bvar\(/i;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -27,7 +25,7 @@ function colorOf(v: unknown, isColor: (v: string) => boolean): v is string {
     typeof v === "string" &&
     v.length > 0 &&
     v.length <= MAX_LIBRARY_TEXT &&
-    !NOT_A_COLOR.test(v.trim()) &&
+    !notAColor(v) &&
     isColor(v)
   );
 }

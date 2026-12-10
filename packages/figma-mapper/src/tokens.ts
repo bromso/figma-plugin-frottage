@@ -466,7 +466,8 @@ export function extractTokens(
   capture: Capture,
   ops: PlanOp[],
   options: PlanOptions,
-  report?: Pick<ImportReport, "raw" | "themeModes" | "warnings">
+  report?: Pick<ImportReport, "raw" | "themeModes" | "warnings">,
+  twins?: Map<string, PlanOp>
 ): PlanTokens {
   const collection = collectionName(capture.source.url);
   if (!options.tokens) return { textStyles: [], colors: [], spacing: [], collection };
@@ -481,6 +482,7 @@ export function extractTokens(
       props: capture.tokens.cssCustomProperties,
       keep,
       floor,
+      twins,
     });
     const { raw } = bound;
     // Reads keys, not refs: every binding moves to its final Theme token.

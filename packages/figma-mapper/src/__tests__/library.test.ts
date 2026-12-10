@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { parseCssColor } from "@repo/capture-schema/css-values";
 import { buildCatalogue, NO_DARK_NOTE } from "../catalogue";
+import { alikeInTheme } from "../library";
 import { mapCapture } from "../map";
 import { DEFAULT_IMPORT_OPTIONS } from "../options";
 import type { LayerPlan, PlanOp, PlanVarValue } from "../plan";
@@ -25,6 +26,11 @@ function text(id: string, css: string, n: number): TextNode {
 }
 
 const theme = (colors: Colour[]): Theme => ({ library: "mui", label: "MUI", colors });
+const bootstrap = (colors: Colour[]): Theme => ({
+  library: "bootstrap",
+  label: "Bootstrap",
+  colors,
+});
 
 function capture(
   children: CaptureNode[],
@@ -502,5 +508,193 @@ describe("the report and the dark capture", () => {
   test("a page without library colours says nothing of them", () => {
     const p = plan(capture([filled("a", "#1976d2")], null));
     expect(p.report.warnings.some((w) => w.includes("named from"))).toBe(false);
+  });
+});
+
+describe("alikeInTheme: names without a slash are each their own group", () => {
+  test("two colours of one light value and no dark values are not alike", () => {
+    const colors: Colour[] = [
+      { name: "ab1", kind: "semantic", light: "#f8f9fa" },
+      { name: "ab2", kind: "semantic", light: "#f8f9fa" },
+    ];
+    const cat = buildCatalogue(capture([], colors));
+    const staged = cat.variables.filter((v) => v.library && v.collection === "theme");
+    expect(staged).toHaveLength(2);
+    expect(alikeInTheme(cat, staged)).toBe(false);
+  });
+});
+
+describe("Bootstrap", () => {
+  const withBootstrap = (children: CaptureNode[], colors: Colour[], tokens: object) => {
+    const c = capture(children, null, tokens);
+    c.tokens.library = bootstrap(colors);
+    return c;
+  };
+
+  test("5.0, Light only: a primary fill binds primary", () => {
+    const c = withBootstrap(
+      [filled("a", "#0d6efd")],
+      [
+        { name: "primary", kind: "semantic", light: "#0d6efd" },
+        { name: "blue", kind: "scale", light: "#0d6efd" },
+        { name: "white", kind: "scale", light: "#ffffff" },
+      ],
+      { cssCustomProperties: { "--bs-primary": "#0d6efd", "--bs-blue": "#0d6efd" } }
+    );
+    expect(fillKey(plan(c), "a")).toBe("theme:color/primary");
+  });
+
+  const props = { "--bs-body-bg": "#fff", "--bs-white": "#fff", "--bs-primary": "#0d6efd" };
+  const colors: Colour[] = [
+    { name: "body-bg", kind: "semantic", light: "#ffffff" },
+    { name: "white", kind: "scale", light: "#ffffff" },
+    { name: "primary", kind: "semantic", light: "#0d6efd" },
+  ];
+  const dark = [
+    { context: "[data-bs-theme=dark]", mode: "Dark", properties: { "--bs-body-bg": "#212529" } },
+  ];
+
+  test("5.3, Light and Dark: body-bg switches with the site's dark theme", () => {
+    const c = withBootstrap([filled("a", "#ffffff")], colors, {
+      cssCustomProperties: props,
+      themes: dark,
+    });
+    const p = plan(c, { themes: { light: true, dark: true } });
+    expect(fillKey(p, "a")).toBe("theme:color/body-bg");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/body-bg");
+    const darkKey = (mode?.values[1] as { alias: string } | undefined)?.alias;
+    const palette = vars(p, "palette").find((v) => v.key === darkKey);
+    expectColour(palette?.values[0], "#212529");
+  });
+
+  test("Bootstrap's report lines", () => {
+    const c = withBootstrap([filled("a", "#ffffff"), filled("b", "#0d6efd")], colors, {
+      cssCustomProperties: props,
+      themes: dark,
+    });
+    const p = plan(c, { themes: { light: true, dark: true } });
+    expect(p.report.warnings.some((w) => w.includes("colours named from Bootstrap's theme."))).toBe(
+      true
+    );
+  });
+});
+
+describe("a Light tie between theme roles, broken by the dark capture", () => {
+  const acme = (colors: Colour[]): Theme => ({ library: "acme", label: "Acme", colors });
+  /** A light capture and its dark twin, a fill and a text keyed alike in both. */
+  function pair(
+    colors: Colour[],
+    light: [string, string],
+    dark: [string, string],
+    tokens: Partial<Capture["tokens"]> = {}
+  ) {
+    const make = ([fill, ink]: [string, string]) => {
+      const t = text("t", ink, 4);
+      t.key = "t";
+      const c = cap(filled("root", "#ffffff", { children: [filled("f", fill, { key: "f" }), t] }));
+      c.root.key = "root";
+      c.tokens = { cssCustomProperties: {}, ...tokens, library: acme(colors) };
+      return c;
+    };
+    return plan(make(light), { darkPair: make(dark) });
+  }
+  const textKey = (p: LayerPlan) => {
+    const t = p.ops.find((o) => o.op === "text" && o.id === "t");
+    return t?.op === "text" ? t.runs[0]?.colorKey : undefined;
+  };
+  const scale: Colour = { name: "blue", kind: "scale", light: "#336699" };
+
+  test("the role whose Dark value is the dark capture's binds", () => {
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"]
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("a site variable equal in both modes doesn't keep the role from binding", () => {
+    // The site's own `--site-azure`, a theme variable that holds the same colour in Dark.
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"],
+      {
+        cssCustomProperties: { "--site-azure": "#336699" },
+        themes: [{ context: ".dark", mode: "Dark", properties: { "--site-azure": "#336699" } }],
+      }
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("a role whose Dark value is the site's own binds, when the theme lists no dark values", () => {
+    // The site sets every colour in its Light theme and only the link's in Dark.
+    const site = { "--x-azure": "#336699", "--x-brand": "#336699", "--x-link": "#336699" };
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699" },
+        { name: "link", kind: "semantic", light: "#336699" },
+      ],
+      ["#336699", "#336699"],
+      ["#336699", "#88aadd"],
+      {
+        cssCustomProperties: { ...site },
+        themes: [
+          { context: ".light", mode: "Light", properties: { ...site } },
+          { context: ".dark", mode: "Dark", properties: { "--x-link": "#88aadd" } },
+        ],
+      }
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/link");
+  });
+
+  test("roles alike in Dark too keep the first", () => {
+    const p = pair(
+      [
+        scale,
+        { name: "brand", kind: "semantic", light: "#336699", dark: "#88aadd" },
+        { name: "link", kind: "semantic", light: "#336699", dark: "#88aadd" },
+      ],
+      ["#336699", "#336699"],
+      ["#88aadd", "#88aadd"]
+    );
+    expect(fillKey(p, "f")).toBe("theme:color/brand");
+    expect(textKey(p)).toBe("theme:color/brand");
+  });
+});
+
+describe("a role adopted from the site", () => {
+  test("aliases its library's equal scale step, as a role the theme adds does", () => {
+    const colors: Colour[] = [
+      { name: "blue", kind: "scale", light: "#336699" },
+      { name: "brand", kind: "semantic", light: "#336699" },
+    ];
+    // The site's theme sets `--x-brand` to the role's Light value, so it takes the role's name.
+    const site = { "--x-brand": "#336699" };
+    const p = plan(
+      capture([filled("a", "#336699")], null, {
+        cssCustomProperties: site,
+        themes: [{ context: ".light", mode: "Light", properties: site }],
+        library: { library: "acme", label: "Acme", colors },
+      })
+    );
+    expect(fillKey(p, "a")).toBe("theme:color/brand");
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/brand");
+    expect(mode?.values).toEqual([{ alias: "palette:blue" }]);
+    const step = vars(p, "palette").find((v) => v.name === "blue");
+    expect(step?.description).toBe("From Acme: blue");
+    expectColour(step?.values[0], "#336699");
   });
 });

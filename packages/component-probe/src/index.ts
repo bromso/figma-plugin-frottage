@@ -64,8 +64,10 @@ function libraryFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
 // filtered first; the markers' and the library's fill only the keys they lack. A minified
 // component the library's name replaces is one of the page's internals (a data grid's cell, a
 // transition wrapper), so its props are dropped and only the markers' and the library's remain.
+// So are those of a component named as the library names it (a library's own Button): the
+// classes give its props, and the code's would only duplicate them in the code's own vocabulary.
 function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): FoundComponent {
-  const internal = lib !== null && isMinified(code.name);
+  const internal = lib !== null && (isMinified(code.name) || code.name === lib.name);
   const props = keepProps(internal ? {} : code.props, { ...markerProps(el), ...lib?.props });
   const library = lib ? { library: { label: lib.label, name: lib.name } } : {};
   const rename = lib?.name ?? markerName(el);

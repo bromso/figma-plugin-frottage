@@ -15,6 +15,10 @@ const stub = (id: string, detect: () => boolean): LibraryAdapter => ({
 const original = [...ADAPTERS];
 
 afterEach(() => {
+  document.documentElement.removeAttribute("style");
+  document.documentElement.removeAttribute("class");
+  for (const s of Array.from(document.querySelectorAll("style"))) s.remove();
+  document.body.innerHTML = "";
   ADAPTERS.length = 0;
   ADAPTERS.push(...original);
 });
@@ -35,4 +39,39 @@ test("the first adapter whose detect returns true wins, and a throwing detect is
   expect(detectLibrary(document)).toBe(second);
   expect(adapterById("third")).toBe(third);
   expect(adapterById("nope")).toBeNull();
+});
+
+const root = (vars: string) => {
+  const style = document.createElement("style");
+  style.textContent = `:root{${vars}}`;
+  document.head.appendChild(style);
+};
+const BS5 = "--bs-primary:#0d6efd;--bs-secondary:#6c757d;--bs-success:#198754;";
+const buttons = '<button class="btn btn-primary"></button>'.repeat(20);
+const muiRoots = '<div class="MuiButton-root"></div>'.repeat(3);
+
+test("Bootstrap 5 is detected from its role variables", () => {
+  root(BS5);
+  expect(detectLibrary(document)?.id).toBe("bootstrap");
+});
+
+test("a root with only --bs-primary is not Bootstrap", () => {
+  root("--bs-primary:#0d6efd;");
+  expect(detectLibrary(document)).toBeNull();
+});
+
+test("a page with btn classes but no Bootstrap variables is not Bootstrap", () => {
+  document.body.innerHTML = buttons;
+  expect(detectLibrary(document)).toBeNull();
+});
+
+test("Bootstrap 4 is detected from its root variables", () => {
+  root("--primary:#007bff;--breakpoint-md:768px;--font-family-sans-serif:system-ui;");
+  expect(detectLibrary(document)?.id).toBe("bootstrap");
+});
+
+test("MUI comes first on a page with both", () => {
+  root(BS5);
+  document.body.innerHTML = muiRoots;
+  expect(detectLibrary(document)?.id).toBe("mui");
 });
