@@ -449,11 +449,16 @@ export function bindLayers(
       if (inDark.length === 1) return inDark[0] as StagedVariable;
     }
     if (!libraryOnly) return null;
-    // The nearest UI-library component names which of its roles it means, by one of its values.
+    // The nearest UI-library component names which of its roles it means, by one of its values;
+    // among several it names, the plainest (fewest words) when only one is that plain.
     const owner = field.kind === "colors" ? field.owner : undefined;
     if (owner) {
-      const named = equals.filter((v) => roleWords(v.name).some((w) => owner.includes(w)));
-      if (named.length === 1) return named[0] as StagedVariable;
+      const named = equals
+        .map((v) => ({ v, words: roleWords(v.name) }))
+        .filter(({ words }) => words.some((w) => owner.includes(w)));
+      const fewest = Math.min(...named.map(({ words }) => words.length));
+      const plainest = named.filter(({ words }) => words.length === fewest);
+      if (plainest.length === 1) return (plainest[0] as { v: StagedVariable }).v;
     }
     return only(
       field,

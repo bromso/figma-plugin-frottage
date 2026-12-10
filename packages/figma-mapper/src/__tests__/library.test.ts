@@ -659,6 +659,23 @@ describe("a tie between library roles goes to the one its component names", () =
     expect(fillKey(plan(c), "inner")).toBe("theme:color/colorPrimary");
   });
 
+  test("among matching roles the one with the fewest words wins", () => {
+    const six: Colour[] = [
+      { name: "colorInfoText", kind: "semantic", light: "#1677ff" },
+      { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+      { name: "colorLink", kind: "semantic", light: "#1677ff" },
+      { name: "colorPrimaryText", kind: "semantic", light: "#1677ff" },
+      { name: "colorPrimary", kind: "semantic", light: "#1677ff" },
+      { name: "blue6", kind: "scale", light: "#1677ff" },
+    ];
+    const c = capture(
+      [filled("btn", "#1677ff", button({ variant: "solid", color: "primary" }))],
+      null
+    );
+    c.tokens.library = antd(six);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/colorPrimary");
+  });
+
   test("outside a component the tie stands", () => {
     const c = withAntd([filled("a", "#1677ff")]);
     expect(fillKey(plan(c), "a")).toBe("theme:color/blue6");
