@@ -3,10 +3,6 @@ import { CHAKRA_CODE } from "./classes";
 
 const KEYS = ["variant", "size", "status", "shape", "orientation"] as const;
 
-function kept(value: unknown): string | undefined {
-  return typeof value === "string" && keepValue(value) ? value : undefined;
-}
-
 // The recipe props a Chakra component's own fiber holds: only from a fiber named in the
 // component's code list, so a Spinner inside a Button never takes the Button's props.
 export function chakraCodeProps(
@@ -19,15 +15,22 @@ export function chakraCodeProps(
   if (!entry.code.includes(fiberName)) return undefined;
   try {
     const p = props as Record<string, unknown>;
-    const picked: Record<string, string> = {};
-    for (const key of KEYS) {
-      const v = kept(p[key]);
-      if (v !== undefined) picked[key] = v;
-    }
+    const out: Record<string, string> = {};
+    // A key's default applies only when the key is unset; a set value Tracer can't keep
+    // (a responsive object, a token path) leaves the key out rather than claim the default.
+    const take = (key: string, value: unknown, unset: boolean) => {
+      if (unset) {
+        const d = entry.defaults[key];
+        if (d !== undefined) out[key] = d;
+      } else if (typeof value === "string" && keepValue(value)) {
+        out[key] = value;
+      }
+    };
+    for (const key of KEYS) take(key, p[key], p[key] === undefined);
     // v3 names the palette colorPalette, v2 colorScheme; `color` itself is a style prop.
-    const color = kept(p.colorPalette) ?? kept(p.colorScheme);
-    if (color !== undefined) picked.color = color;
-    return { ...entry.defaults, ...picked };
+    const palette = p.colorPalette === undefined ? p.colorScheme : p.colorPalette;
+    take("color", palette, palette === undefined);
+    return out;
   } catch {
     return undefined;
   }

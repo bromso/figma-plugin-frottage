@@ -1,7 +1,7 @@
 import { type FlatProp, type FlatRow, flatComponent } from "../flat-classes";
 import type { LibraryComponent } from "../types";
 
-type Defaults = Record<string, string>;
+type Defaults = Readonly<Record<string, string>>;
 // `code` lists the fiber names whose props are this component's; `defaults` are the values
 // Chakra leaves off its props, where v3's recipe defaultVariants and v2's theme defaultProps agree.
 type ChakraRow = FlatRow & { code: string[]; defaults: Defaults };

@@ -31,19 +31,35 @@ test("colorPalette wins over colorScheme", () => {
   ).toBe("red");
 });
 
-test("values that are not plain names are dropped", () => {
+test("a set value that is not a plain name leaves its key out, not defaulted", () => {
   expect(chakraCodeProps("Button", "Button", { colorPalette: "fg.muted" })).toEqual({
     variant: "solid",
     size: "md",
-    color: "gray",
   });
-  expect(chakraCodeProps("Spinner", "Spinner", { size: "a".repeat(25) })).toEqual({
-    size: "md",
-  });
+  expect(chakraCodeProps("Spinner", "Spinner", { size: "a".repeat(25) })).toEqual({});
   expect(chakraCodeProps("Spinner", "Spinner", { size: "a".repeat(24) })).toEqual({
     size: "a".repeat(24),
   });
-  expect(chakraCodeProps("Spinner", "Spinner", { size: 3 })).toEqual({ size: "md" });
+  expect(chakraCodeProps("Spinner", "Spinner", { size: 3 })).toEqual({});
+});
+
+test("a responsive value leaves its key out; other keys still default", () => {
+  expect(chakraCodeProps("Button", "Button", { size: { base: "sm", md: "lg" } })).toEqual({
+    variant: "solid",
+    color: "gray",
+  });
+});
+
+test("a rejected colorPalette does not fall back to colorScheme", () => {
+  expect(
+    chakraCodeProps("Button", "Button", { colorPalette: "fg.muted", colorScheme: "teal" })
+  ).toEqual({ variant: "solid", size: "md" });
+});
+
+test("colorScheme is read when colorPalette is unset", () => {
+  expect(
+    chakraCodeProps("Button", "Button", { colorPalette: undefined, colorScheme: "teal" })?.color
+  ).toBe("teal");
 });
 
 test("status, shape and orientation are read", () => {
