@@ -31,6 +31,8 @@ export type LibraryAdapter = {
   // A theme to fall back on when the page's code names none, read where the library keeps its defaults.
   defaultCodeTheme?(doc: Document): object | undefined;
   themeFromCss?(props: Record<string, string>, isColor: IsColor): LibraryTheme | null;
+  // Code names that are this library's layout or text primitives: on its pages they are never components.
+  primitives?: readonly string[];
   // The props the library's own component fibers hold for an element it names `name`. `fibers` are
   // the named, non-pass-through fibers above the element, nearest first, within the walk's bound.
   codeProps?(

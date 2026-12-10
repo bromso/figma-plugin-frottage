@@ -636,6 +636,7 @@ describe("probeComponents", () => {
       id: "test-lib",
       label: "Lib",
       detect: (doc) => doc.querySelector(".lib-btn, .lib-card") !== null,
+      primitives: ["Stack"],
       component(el): LibraryComponent | null {
         if (el.classList.contains("lib-card")) return { name: "Card", props: {} };
         if (!el.classList.contains("lib-btn")) return null;
@@ -837,6 +838,47 @@ describe("probeComponents", () => {
       probeComponents(doc);
       expect(calls).toEqual(["Button"]);
       expect(found(doc.querySelector("button")).props).toEqual({ variant: "ghost" });
+    });
+
+    test("a layout primitive is no component on the library's page", () => {
+      const doc = page(
+        '<button class="lib-btn">Go</button><div>s</div><p data-slot="button">m</p>'
+      );
+      fiber(
+        doc.querySelector("div"),
+        chain({ type: named("Stack"), memoizedProps: { gap: 4, mt: 3 } })
+      );
+      fiber(doc.querySelector("p"), chain({ type: named("Stack"), memoizedProps: { gap: 4 } }));
+      probeComponents(doc);
+      expect(found(doc.querySelector("div"))).toBeNull();
+      // A `data-slot` on it still names it by the marker rules.
+      expect(found(doc.querySelector("p"))).toEqual({
+        source: "marker",
+        name: "Button",
+        props: {},
+      });
+    });
+
+    test("the same primitive on a page with no library is still a component", () => {
+      const doc = page("<div>s</div>");
+      fiber(doc.querySelector("div"), chain({ type: named("Stack"), memoizedProps: { gap: "4" } }));
+      probeComponents(doc);
+      expect(found(doc.querySelector("div"))?.name).toBe("Stack");
+    });
+
+    test("a primitive's name on an element the library names keeps the library's route", () => {
+      const doc = page('<div class="lib-card">c</div>');
+      fiber(
+        doc.querySelector("div"),
+        chain({ type: named("Stack"), memoizedProps: { variant: "outline" } })
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("div"))).toEqual({
+        source: "react",
+        name: "Card",
+        props: {},
+        library: { label: "Lib", name: "Card" },
+      });
     });
 
     test("no fiber gives name and states only", () => {

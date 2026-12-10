@@ -94,6 +94,14 @@ function fromLibraryCode(
   return { source: code?.source ?? "library", name, props, ...codeName, library: { label, name } };
 }
 
+function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
+  try {
+    return lib?.primitives?.includes(name) === true;
+  } catch {
+    return false;
+  }
+}
+
 function inside(el: Element, roots: Set<Element>): boolean {
   for (let up = el.parentElement; up; up = up.parentElement) if (roots.has(up)) return true;
   return false;
@@ -146,8 +154,11 @@ export function probeComponents(doc: Document): number {
   // The elements the library names, in document order, for its theme.
   const libraryRoots: Element[] = [];
   for (const el of doc.querySelectorAll("*")) {
-    const code = react.get(el) ?? vue.get(el);
     const fromLibrary = libraryAt(el);
+    // A library's layout or text primitive on its own page is a plain layer, unless the library
+    // names the element itself.
+    let code = react.get(el) ?? vue.get(el);
+    if (code && !fromLibrary && isPrimitive(lib, code.name)) code = undefined;
     if (fromLibrary) libraryRoots.push(el);
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {

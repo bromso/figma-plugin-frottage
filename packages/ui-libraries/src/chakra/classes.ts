@@ -175,6 +175,41 @@ export const CHAKRA_CODE: Record<string, ChakraCode> = Object.fromEntries(
   TABLE.map(({ name, code, groups = [], defaults }) => [name, { code, groups, defaults }])
 );
 
+// Chakra's layout and text primitives: style props, not recipe variants, so never components.
+export const CHAKRA_PRIMITIVES: readonly string[] = [
+  "Box",
+  "Flex",
+  "Stack",
+  "HStack",
+  "VStack",
+  "Grid",
+  "GridItem",
+  "SimpleGrid",
+  "Wrap",
+  "WrapItem",
+  "Center",
+  "AbsoluteCenter",
+  "Square",
+  "Circle",
+  "Container",
+  "Spacer",
+  "Group",
+  "Text",
+  "Heading",
+  "Span",
+  "Code",
+  "Kbd",
+  "Icon",
+  "List",
+  "ListItem",
+  "ListRoot",
+  "Float",
+  "Bleed",
+  "AspectRatio",
+  "Show",
+  "ClientOnly",
+];
+
 export const CHAKRA_BASES: ReadonlySet<string> = new Set(TABLE.flatMap((r) => r.base));
 
 export function chakraComponent(el: Element): LibraryComponent | null {

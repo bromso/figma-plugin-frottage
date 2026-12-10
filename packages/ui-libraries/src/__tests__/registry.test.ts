@@ -85,3 +85,43 @@ test("a page with three Chakra elements is Chakra UI", () => {
     '<button class="chakra-button"></button><span class="chakra-badge"></span><div class="chakra-card__root"></div>';
   expect(detectLibrary(document)?.id).toBe("chakra");
 });
+
+test("Chakra UI lists its layout and text primitives; the other libraries list none", () => {
+  expect(adapterById("chakra")?.primitives).toEqual([
+    "Box",
+    "Flex",
+    "Stack",
+    "HStack",
+    "VStack",
+    "Grid",
+    "GridItem",
+    "SimpleGrid",
+    "Wrap",
+    "WrapItem",
+    "Center",
+    "AbsoluteCenter",
+    "Square",
+    "Circle",
+    "Container",
+    "Spacer",
+    "Group",
+    "Text",
+    "Heading",
+    "Span",
+    "Code",
+    "Kbd",
+    "Icon",
+    "List",
+    "ListItem",
+    "ListRoot",
+    "Float",
+    "Bleed",
+    "AspectRatio",
+    "Show",
+    "ClientOnly",
+  ]);
+  for (const id of ["mui", "bootstrap", "antd"]) {
+    expect(adapterById(id)).toBeDefined();
+    expect(adapterById(id)?.primitives).toBeUndefined();
+  }
+});
