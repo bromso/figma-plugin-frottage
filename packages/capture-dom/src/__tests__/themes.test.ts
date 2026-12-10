@@ -148,6 +148,25 @@ describe("readThemes", () => {
     }
   });
 
+  test("an attribute named for a mode value still names that mode", () => {
+    expect(themes(":root{--a:#fff} html[dark]{--a:#000}")).toEqual([
+      { context: "html[dark]", mode: "Dark", properties: { "--a": "#000" } },
+    ]);
+    const found = themes(
+      ":root{--a:#fff}[data-dark]{--a:#000}[light]{--a:#eee}[night]{--a:#111}[high-contrast]{--a:#222}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Data dark", "Light", "Night", "High contrast"]);
+  });
+
+  test("an attribute named for the axis names no mode", () => {
+    expect(themes(":root, [data-mode] { --a: #fff }")).toBeUndefined();
+    expect(
+      themes(
+        ":root{--a:#fff}[theme]{--a:#000}[data-color-scheme]{--a:#000}[data-bs-theme]{--a:#000}"
+      )
+    ).toBeUndefined();
+  });
+
   test("an applying prefers-color-scheme block is the active theme", () => {
     const found = read(
       ":root{--bg:#fff;--fg:#000}@media (prefers-color-scheme: dark){:root{--bg:#000}}",

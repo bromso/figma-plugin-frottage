@@ -136,19 +136,33 @@ const ROOT_SELECTOR =
 
 // Whole words only: `high-contrast` and `color-scheme-dark` count, `highlight` and `lightbox` do not.
 const THEME_WORD = /(?:^|[-_])(?:dark|light|theme|mode|scheme|contrast|night)(?:$|[-_])/i;
+/** The words of THEME_WORD that name a mode's value, and those that name the axis it varies on. */
+const VALUE_WORD = /(?:^|[-_])(?:dark|light|contrast|night)(?:$|[-_])/i;
+const AXIS_WORD = /(?:^|[-_])(?:theme|mode|scheme)(?:$|[-_])/i;
+
+/**
+ * Whether an attribute present with no value names a mode by its own name: `[dark]` and
+ * `[data-high-contrast]` do; `[data-theme]` and `[data-color-scheme]` hold for every value of the
+ * axis they name, so their rule is base.
+ */
+function namesValue(attr: string): boolean {
+  const words = attr.replace(/^data-/i, "");
+  return VALUE_WORD.test(words) && !AXIS_WORD.test(words);
+}
 
 function sentenceCase(name: string): string {
   const words = name.replace(/[-_]+/g, " ").trim().toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The mode a selector names, or null when it is not a root selector with a class or attribute value. */
+/** The mode a selector names, or null when it is not a root selector with a class or attribute. */
 function modeOfSelector(selector: string): string | null {
   const m = ROOT_SELECTOR.exec(selector);
   if (!m) return null;
   const [, prefix, cls, attr, dq, sq, bare] = m;
+  const valued = dq ?? sq ?? bare;
   // `[data-theme]` with no value holds for every value of the attribute: it is base, not a mode.
-  const name = cls ?? dq ?? sq ?? bare;
+  const name = cls ?? valued ?? (attr && namesValue(attr) ? attr : undefined);
   if (!name) return null;
   // A bare `.card` could be anywhere on the page: only a name that reads as a theme counts.
   if (!prefix && !THEME_WORD.test(cls ?? attr ?? "") && !THEME_WORD.test(name)) return null;
