@@ -158,6 +158,14 @@ describe("readThemes", () => {
     expect(found?.map((t) => t.mode)).toEqual(["Data dark", "Light", "Night", "High contrast"]);
   });
 
+  test("an attribute naming a value beside the axis still names that mode", () => {
+    expect(themes(":root{--a:#fff} html[dark-theme]{--a:#000}")).toEqual([
+      { context: "html[dark-theme]", mode: "Dark theme", properties: { "--a": "#000" } },
+    ]);
+    const found = themes(":root{--a:#fff}[data-dark-mode]{--a:#000}[light-mode]{--a:#eee}");
+    expect(found?.map((t) => t.mode)).toEqual(["Data dark mode", "Light mode"]);
+  });
+
   test("an attribute named for the axis names no mode", () => {
     expect(themes(":root, [data-mode] { --a: #fff }")).toBeUndefined();
     expect(

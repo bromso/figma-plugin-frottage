@@ -136,18 +136,16 @@ const ROOT_SELECTOR =
 
 // Whole words only: `high-contrast` and `color-scheme-dark` count, `highlight` and `lightbox` do not.
 const THEME_WORD = /(?:^|[-_])(?:dark|light|theme|mode|scheme|contrast|night)(?:$|[-_])/i;
-/** The words of THEME_WORD that name a mode's value, and those that name the axis it varies on. */
+/** The words of THEME_WORD that name a mode's value, not the axis (theme, mode, scheme) it varies on. */
 const VALUE_WORD = /(?:^|[-_])(?:dark|light|contrast|night)(?:$|[-_])/i;
-const AXIS_WORD = /(?:^|[-_])(?:theme|mode|scheme)(?:$|[-_])/i;
 
 /**
- * Whether an attribute present with no value names a mode by its own name: `[dark]` and
- * `[data-high-contrast]` do; `[data-theme]` and `[data-color-scheme]` hold for every value of the
- * axis they name, so their rule is base.
+ * Whether an attribute present with no value names a mode by its own name: `[dark]`,
+ * `[data-dark-mode]` and `[high-contrast]` do; `[data-theme]` and `[data-color-scheme]` name only
+ * an axis, hold for every value of it, and so their rule is base.
  */
 function namesValue(attr: string): boolean {
-  const words = attr.replace(/^data-/i, "");
-  return VALUE_WORD.test(words) && !AXIS_WORD.test(words);
+  return VALUE_WORD.test(attr.replace(/^data-/i, ""));
 }
 
 function sentenceCase(name: string): string {
