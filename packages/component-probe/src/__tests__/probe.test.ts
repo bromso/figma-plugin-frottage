@@ -644,10 +644,11 @@ describe("probeComponents", () => {
           props: el.classList.contains("solid") ? { variant: "solid" } : {},
         };
       },
-      codeProps(_name, fiberName, props) {
-        calls.push(fiberName);
-        if (fiberName !== "Button" && fiberName !== "CardRoot") return undefined;
-        const p = props as Record<string, unknown>;
+      codeProps(_name, fibers) {
+        calls.push(...fibers.map((f) => f.name));
+        const own = fibers.find((f) => f.name === "Button" || f.name === "CardRoot");
+        if (!own) return undefined;
+        const p = own.props as Record<string, unknown>;
         const out: Record<string, string> = {};
         if (typeof p.variant === "string") out.variant = p.variant;
         if (typeof p.colorPalette === "string") out.color = p.colorPalette;
@@ -790,6 +791,52 @@ describe("probeComponents", () => {
       expect(calls).toHaveLength(8);
       expect(calls).not.toContain("Button");
       expect(found(doc.querySelector("button")).props).toEqual({});
+    });
+
+    test("codeProps is asked once, with the named fibers nearest first, at most 8", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      let asked = 0;
+      let seen: { name: string; props: object }[] = [];
+      const original = testAdapter.codeProps;
+      testAdapter.codeProps = (_name, fibers) => {
+        asked++;
+        seen = [...fibers];
+        return {};
+      };
+      const others = Array.from({ length: 10 }, (_, i) => ({
+        type: named(`Wrap${i}`),
+        memoizedProps: { i },
+      }));
+      fiber(
+        doc.querySelector("button"),
+        chain({ type: forwardRef("chakra(button)"), memoizedProps: {} }, ...others)
+      );
+      try {
+        probeComponents(doc);
+      } finally {
+        testAdapter.codeProps = original;
+      }
+      expect(asked).toBe(1);
+      expect(seen.map((f) => f.name)).toEqual(Array.from({ length: 8 }, (_, i) => `Wrap${i}`));
+      expect(seen[0].props).toEqual({ i: 0 });
+    });
+
+    test("a fiber whose props throw is left out of the list; the walk goes on", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      const throwing = chain(
+        { type: named("Wrap") },
+        { type: named("Button"), memoizedProps: { variant: "ghost" } }
+      );
+      // Set on the chained fiber itself: a spread would not copy a getter that throws.
+      Object.defineProperty(throwing, "memoizedProps", {
+        get() {
+          throw new Error("no");
+        },
+      });
+      fiber(doc.querySelector("button"), throwing);
+      probeComponents(doc);
+      expect(calls).toEqual(["Button"]);
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "ghost" });
     });
 
     test("no fiber gives name and states only", () => {
@@ -1057,7 +1104,7 @@ describe("probeComponents", () => {
     });
   });
 
-  test("Chakra UI: a Button with no recipe props in code shows the defaults", () => {
+  test("Chakra UI: a Button with no recipe props in code shows the defaults, no colour", () => {
     const doc = page(
       '<button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
     );
@@ -1074,7 +1121,7 @@ describe("probeComponents", () => {
     expect(found(doc.querySelector("button"))).toEqual({
       source: "react",
       name: "Button",
-      props: { variant: "solid", size: "md", color: "gray" },
+      props: { variant: "solid", size: "md" },
       library: { label: "Chakra UI", name: "Button" },
     });
   });

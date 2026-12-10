@@ -2,9 +2,11 @@ import { type FlatProp, type FlatRow, flatComponent } from "../flat-classes";
 import type { LibraryComponent } from "../types";
 
 type Defaults = Readonly<Record<string, string>>;
-// `code` lists the fiber names whose props are this component's; `defaults` are the values
-// Chakra leaves off its props, where v3's recipe defaultVariants and v2's theme defaultProps agree.
-type ChakraRow = FlatRow & { code: string[]; defaults: Defaults };
+// `code` lists the fiber names whose props are this component's; `groups` the fibers above it
+// that pass variant, size and colour down through context (a ButtonGroup's Buttons); `defaults`
+// are the values Chakra leaves off its props, where v3's recipe defaultVariants and v2's theme
+// defaultProps agree. No colour default: v3's colorPalette inherits from any ancestor.
+type ChakraRow = FlatRow & { code: string[]; groups?: string[]; defaults: Defaults };
 
 // States are read from the attributes Chakra (Ark/Zag in v3) sets; the first entry that matches wins.
 const attr = (key: string, name: string, equals?: string): FlatProp =>
@@ -26,21 +28,22 @@ const TABLE: ChakraRow[] = [
     base: ["chakra-button"],
     props: [disabled, attr("loading", "data-loading")],
     code: ["Button"],
-    defaults: { variant: "solid", size: "md", color: "gray" },
+    groups: ["ButtonGroup", "Group"],
+    defaults: { variant: "solid", size: "md" },
   },
   {
     name: "Badge",
     base: ["chakra-badge"],
     props: [],
     code: ["Badge"],
-    defaults: { variant: "subtle", color: "gray" },
+    defaults: { variant: "subtle" },
   },
   {
     name: "Tag",
     base: ["chakra-tag__root", "chakra-tag"],
     props: [],
     code: ["TagRoot", "Tag"],
-    defaults: { size: "md", color: "gray" },
+    defaults: { size: "md" },
   },
   {
     name: "Alert",
@@ -96,6 +99,7 @@ const TABLE: ChakraRow[] = [
     base: ["chakra-checkbox__root", "chakra-checkbox"],
     props: [...checked, disabled, ...invalid],
     code: ["CheckboxRoot", "Checkbox"],
+    groups: ["CheckboxGroup"],
     defaults: md,
   },
   {
@@ -103,6 +107,7 @@ const TABLE: ChakraRow[] = [
     base: ["chakra-radio-group__item", "chakra-radio"],
     props: [...checked, disabled],
     code: ["RadioGroupRoot", "RadioGroup", "Radio"],
+    groups: ["RadioGroup", "RadioGroupRoot"],
     defaults: md,
   },
   {
@@ -160,8 +165,15 @@ const TABLE: ChakraRow[] = [
 
 export const CHAKRA_ROWS: FlatRow[] = TABLE.map(({ name, base, props }) => ({ name, base, props }));
 
-export const CHAKRA_CODE: Record<string, { code: readonly string[]; defaults: Defaults }> =
-  Object.fromEntries(TABLE.map(({ name, code, defaults }) => [name, { code, defaults }]));
+export type ChakraCode = {
+  code: readonly string[];
+  groups: readonly string[];
+  defaults: Defaults;
+};
+
+export const CHAKRA_CODE: Record<string, ChakraCode> = Object.fromEntries(
+  TABLE.map(({ name, code, groups = [], defaults }) => [name, { code, groups, defaults }])
+);
 
 export const CHAKRA_BASES: ReadonlySet<string> = new Set(TABLE.flatMap((r) => r.base));
 

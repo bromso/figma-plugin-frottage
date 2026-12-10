@@ -31,11 +31,10 @@ export type LibraryAdapter = {
   // A theme to fall back on when the page's code names none, read where the library keeps its defaults.
   defaultCodeTheme?(doc: Document): object | undefined;
   themeFromCss?(props: Record<string, string>, isColor: IsColor): LibraryTheme | null;
-  // The props a library's own component fiber holds for an element it names `name`: an object
-  // once the walk reaches that fiber (empty when it holds none), undefined to keep walking.
+  // The props the library's own component fibers hold for an element it names `name`. `fibers` are
+  // the named, non-pass-through fibers above the element, nearest first, within the walk's bound.
   codeProps?(
     name: string,
-    fiberName: string,
-    props: object
+    fibers: readonly { name: string; props: object }[]
   ): Record<string, string | boolean> | undefined;
 };

@@ -1,6 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { CHAKRA_CODE } from "../chakra/classes";
-import { chakraCodeProps } from "../chakra/props";
+import { chakraCodeProps as codeProps } from "../chakra/props";
+
+type Fiber = { name: string; props: object };
+// One fiber: the element's own.
+const chakraCodeProps = (name: string, fiberName: string, props: object) =>
+  codeProps(name, [{ name: fiberName, props }]);
+const fibers = (...list: [string, object][]): Fiber[] =>
+  list.map(([name, props]) => ({ name, props }));
 
 test("v3 Button: recipe props, colorPalette as color, style props ignored", () => {
   expect(
@@ -46,7 +53,6 @@ test("a set value that is not a plain name leaves its key out, not defaulted", (
 test("a responsive value leaves its key out; other keys still default", () => {
   expect(chakraCodeProps("Button", "Button", { size: { base: "sm", md: "lg" } })).toEqual({
     variant: "solid",
-    color: "gray",
   });
 });
 
@@ -105,9 +111,9 @@ test("documented defaults, pinned (v3 recipe and v2 theme agree)", () => {
     Object.entries(CHAKRA_CODE).map(([name, c]) => [name, c.defaults])
   );
   expect(defaults).toEqual({
-    Button: { variant: "solid", size: "md", color: "gray" },
-    Badge: { variant: "subtle", color: "gray" },
-    Tag: { size: "md", color: "gray" },
+    Button: { variant: "solid", size: "md" },
+    Badge: { variant: "subtle" },
+    Tag: { size: "md" },
     Alert: { status: "info", variant: "subtle" },
     Card: { size: "md" },
     Avatar: { size: "md" },
@@ -126,5 +132,93 @@ test("documented defaults, pinned (v3 recipe and v2 theme agree)", () => {
     Spinner: { size: "md" },
     BreadcrumbItem: {},
     Link: {},
+  });
+});
+
+describe("props a group passes down", () => {
+  const group = ["ButtonGroup", { variant: "outline", size: "sm", colorScheme: "teal" }] as [
+    string,
+    object,
+  ];
+
+  test("a Button under a ButtonGroup takes the group's variant, size and colour", () => {
+    expect(codeProps("Button", fibers(["Button", {}], ["Wrap", {}], group))).toEqual({
+      variant: "outline",
+      size: "sm",
+      color: "teal",
+    });
+  });
+
+  test("the Button's own value wins over the group's", () => {
+    expect(codeProps("Button", fibers(["Button", { variant: "ghost" }], group))).toEqual({
+      variant: "ghost",
+      size: "sm",
+      color: "teal",
+    });
+  });
+
+  test("v3 Group passes down too; the nearest group with the key wins", () => {
+    expect(
+      codeProps(
+        "Button",
+        fibers(
+          ["Button", {}],
+          ["Group", { colorPalette: "red" }],
+          ["ButtonGroup", { size: "lg", colorPalette: "blue" }]
+        )
+      )
+    ).toEqual({ variant: "solid", size: "lg", color: "red" });
+  });
+
+  test("a Button alone: variant and size defaults, no colour", () => {
+    expect(codeProps("Button", fibers(["Button", {}]))).toEqual({ variant: "solid", size: "md" });
+  });
+
+  test("a group above is read only above the own fiber", () => {
+    expect(codeProps("Button", fibers(group, ["Button", {}]))).toEqual({
+      variant: "solid",
+      size: "md",
+    });
+  });
+
+  test("v2 Checkbox under a CheckboxGroup takes its colour", () => {
+    expect(
+      codeProps("Checkbox", fibers(["Checkbox", {}], ["CheckboxGroup", { colorScheme: "green" }]))
+    ).toEqual({ size: "md", color: "green" });
+  });
+
+  test("v2 Radio under a RadioGroup takes its size; v3 RadioGroupRoot is still the own fiber", () => {
+    expect(codeProps("Radio", fibers(["Radio", {}], ["RadioGroup", { size: "lg" }]))).toEqual({
+      size: "lg",
+    });
+    expect(
+      codeProps("Radio", fibers(["RadioGroupItem", {}], ["RadioGroupRoot", { size: "sm" }]))
+    ).toEqual({ size: "sm" });
+  });
+
+  test("a group's rejected value leaves the key out, with no default", () => {
+    expect(
+      codeProps("Button", fibers(["Button", {}], ["ButtonGroup", { size: { base: "sm" } }]))
+    ).toEqual({ variant: "solid" });
+  });
+
+  test("a row with no groups reads no group", () => {
+    expect(codeProps("Badge", fibers(["Badge", {}], ["ButtonGroup", { variant: "x" }]))).toEqual({
+      variant: "subtle",
+    });
+  });
+
+  test("status, shape and orientation come from the own fiber only", () => {
+    expect(
+      codeProps("Button", fibers(["Button", {}], ["ButtonGroup", { orientation: "vertical" }]))
+    ).toEqual({ variant: "solid", size: "md" });
+  });
+
+  test("the nearest fiber in the code list is the own fiber", () => {
+    expect(
+      codeProps("Card", fibers(["Spinner", { size: "xl" }], ["CardRoot", { size: "sm" }]))
+    ).toEqual({ size: "sm" });
+    expect(codeProps("Card", fibers(["Wrap", {}]))).toBeUndefined();
+    expect(codeProps("Card", [])).toBeUndefined();
   });
 });

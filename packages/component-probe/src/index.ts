@@ -88,7 +88,7 @@ function fromLibraryCode(
   find: LibraryFind
 ): FoundComponent {
   const { label, name } = find;
-  const raw = codePropsOf(el, (fiberName, props) => lib.codeProps?.(name, fiberName, props));
+  const raw = codePropsOf(el, (fibers) => lib.codeProps?.(name, fibers));
   const props = keepProps({ ...raw, ...find.props }, markerProps(el));
   const codeName = code && isMinified(code.name) ? { codeName: code.name } : {};
   return { source: code?.source ?? "library", name, props, ...codeName, library: { label, name } };
