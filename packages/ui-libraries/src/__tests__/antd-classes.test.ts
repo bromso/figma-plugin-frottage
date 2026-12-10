@@ -123,3 +123,8 @@ test("layout components are not components", () => {
     expect(read(c)).toBeNull();
   }
 });
+
+test("a breadcrumb item counts once, not its inner link", () => {
+  expect(read("ant-breadcrumb-item")).toEqual({ name: "BreadcrumbItem", props: {} });
+  expect(read("ant-breadcrumb-link")).toBeNull();
+});

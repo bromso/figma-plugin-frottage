@@ -174,7 +174,7 @@ export const ANTD_ROWS: FlatRow[] = [
       from("status", "ant-progress-status-{}", ["normal", "success", "exception", "active"]),
     ],
   },
-  { base: ["ant-breadcrumb-item", "ant-breadcrumb-link"], name: "BreadcrumbItem", props: [] },
+  { base: ["ant-breadcrumb-item"], name: "BreadcrumbItem", props: [] },
   { base: ["ant-badge"], name: "Badge", props: [flag("status", "ant-badge-status")] },
 ];
 
