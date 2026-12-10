@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { ATTRIBUTE, clearComponents, LIBRARY_ATTRIBUTE, probeComponents } from "../index";
+import {
+  ATTRIBUTE,
+  clearComponents,
+  LIBRARY_ATTRIBUTE,
+  probeComponents,
+  writeTheme,
+} from "../index";
 import { keepProps } from "../props";
 
 function page(html: string) {
@@ -729,6 +735,31 @@ describe("probeComponents", () => {
       });
       probeComponents(doc);
       expect(primary(doc)).toBe("#1976d2");
+    });
+
+    test("an adapter's default code theme is used when no provider is found, and only above fibers", () => {
+      const lib = {
+        id: "stub",
+        label: "Stub",
+        detect: () => true,
+        component: () => null,
+        themeFromCode: (raw: unknown) => ({
+          library: "stub",
+          label: "Stub",
+          colors: [
+            { name: "primary/main", kind: "semantic" as const, light: (raw as { c: string }).c },
+          ],
+        }),
+        codeTheme: () => undefined,
+        defaultCodeTheme: () => ({ c: "#123456" }),
+      };
+      const withFiber = page("<p>x</p>");
+      fiber(withFiber.querySelector("p"), { type: named("App"), memoizedProps: {} });
+      writeTheme(withFiber, lib, [...withFiber.querySelectorAll("p")]);
+      expect(theme(withFiber).colors[0].light).toBe("#123456");
+      const bare = page("<p>x</p>");
+      writeTheme(bare, lib, [...bare.querySelectorAll("p")]);
+      expect(bare.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
     });
 
     test("no theme in the fibers writes none", () => {

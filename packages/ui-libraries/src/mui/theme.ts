@@ -95,3 +95,9 @@ export function muiThemeFromCss(
   }
   return build(light, null);
 }
+
+// The `theme` prop of a provider: an object holding a palette.
+export function muiCodeTheme(props: object): object | undefined {
+  const theme = (props as { theme?: unknown }).theme;
+  return theme && typeof theme === "object" && "palette" in theme ? theme : undefined;
+}
