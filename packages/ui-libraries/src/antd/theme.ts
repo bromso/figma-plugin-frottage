@@ -100,6 +100,7 @@ const ANTD_DEFAULT_SEED = {
 };
 
 /** The `token` of a `ConfigProvider` theme (its `value`): an object with a string `colorPrimary`. */
+// Reads the page's objects unguarded: a throw must reach the probe's search, which tells it from "none".
 export function antdCodeTheme(props: object): object | undefined {
   const value = (props as { value?: unknown }).value;
   const token = value && typeof value === "object" ? (value as { token?: unknown }).token : null;

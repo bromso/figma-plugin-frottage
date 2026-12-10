@@ -160,8 +160,14 @@ function nearestTheme(el: Element, read: ReadTheme, seen?: Set<Fiber>): object |
 // sampled evenly), each read up to its nearest theme, so a theme nested inside an app's outer one
 // wins where it wraps the library's components; ties go to the first found. Without one there, the
 // first theme above the page's first elements. Each element is read apart, since the page's
-// objects can throw.
-export function findTheme(doc: Document, read: ReadTheme, roots: readonly Element[] = []): unknown {
+// objects can throw. Undefined when none was found; null when none was found and a read threw,
+// so a page that hides its theme is told apart from one that has none.
+export function findTheme(
+  doc: Document,
+  read: ReadTheme,
+  roots: readonly Element[] = []
+): object | null | undefined {
+  let threw = false;
   // Counted in full first, so a tie goes to the first found, not the first to reach the count.
   const counts = new Map<object, number>();
   const step = Math.max(1, Math.ceil(roots.length / MAX_THEME_ROOTS));
@@ -169,7 +175,9 @@ export function findTheme(doc: Document, read: ReadTheme, roots: readonly Elemen
     try {
       const theme = nearestTheme(roots[i], read);
       if (theme) counts.set(theme, (counts.get(theme) ?? 0) + 1);
-    } catch {}
+    } catch {
+      threw = true;
+    }
   }
   let best: object | undefined;
   let most = 0;
@@ -187,7 +195,9 @@ export function findTheme(doc: Document, read: ReadTheme, roots: readonly Elemen
     try {
       const theme = nearestTheme(el, read, seen);
       if (theme) return theme;
-    } catch {}
+    } catch {
+      threw = true;
+    }
   }
-  return undefined;
+  return threw ? null : undefined;
 }

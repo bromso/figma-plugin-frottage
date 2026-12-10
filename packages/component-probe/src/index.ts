@@ -98,7 +98,7 @@ export function writeTheme(doc: Document, lib: LibraryAdapter | null, roots: Ele
   try {
     if (!lib?.themeFromCode || !lib.codeTheme || !doc.documentElement) return;
     let raw = findTheme(doc, lib.codeTheme, roots);
-    // No provider found: the library's defaults, but only on a page React rendered.
+    // No provider found (not one that threw): the library's defaults, but only on a page React rendered.
     if (raw === undefined && lib.defaultCodeTheme && roots.slice(0, 200).some(hasFiber)) {
       raw = lib.defaultCodeTheme(doc);
     }

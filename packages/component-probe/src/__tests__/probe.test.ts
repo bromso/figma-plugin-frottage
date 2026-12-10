@@ -805,6 +805,34 @@ describe("probeComponents", () => {
         expect(found(doc.querySelector("button")).name).toBe("Button");
         expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
       });
+
+      test("a v5 provider whose value getter throws gets no theme, not the default seed", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, {
+          get value(): object {
+            throw new Error("boom");
+          },
+        });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+
+      test("a v5 provider whose token throws on every read gets no theme", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        const token = new Proxy(
+          {},
+          {
+            get(): never {
+              throw new Error("boom");
+            },
+          }
+        );
+        provide(doc, { value: { token } });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
     });
 
     test("no theme in the fibers writes none", () => {
