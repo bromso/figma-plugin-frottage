@@ -1057,6 +1057,28 @@ describe("probeComponents", () => {
     });
   });
 
+  test("Chakra UI: a Button with no recipe props in code shows the defaults", () => {
+    const doc = page(
+      '<button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+    fiber(
+      doc.querySelector("button"),
+      chain(
+        { type: forwardRef("chakra(button)"), memoizedProps: { type: "button" } },
+        { type: named("Button"), memoizedProps: {} }
+      )
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toEqual({
+      source: "react",
+      name: "Button",
+      props: { variant: "solid", size: "md", color: "gray" },
+      library: { label: "Chakra UI", name: "Button" },
+    });
+  });
+
   test("clearComponents leaves no attribute, and a new probe starts clean", () => {
     const doc = page('<a data-slot="button">x</a><b data-slot="badge">y</b>');
     probeComponents(doc);

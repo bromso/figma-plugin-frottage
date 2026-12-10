@@ -626,6 +626,115 @@ describe("Ant Design", () => {
   });
 });
 
+describe("Chakra UI", () => {
+  const chakra = (colors: Colour[]): Theme => ({ library: "chakra", label: "Chakra UI", colors });
+  const button = (props: Record<string, string>): Partial<ElementNode> => ({
+    component: {
+      source: "library",
+      name: "Button",
+      props,
+      library: { label: "Chakra UI", name: "Button" },
+    },
+  });
+  const v3: Colour[] = [
+    { name: "blue/solid", kind: "semantic", light: "#2563eb" },
+    { name: "fg", kind: "semantic", light: "#09090b" },
+    { name: "blue/500", kind: "scale", light: "#3b82f6" },
+    { name: "blue/600", kind: "scale", light: "#2563eb" },
+  ];
+
+  test("v3, Light and Dark: a blue solid Button's fill binds blue/solid, Dark from the dark capture", () => {
+    const make = (fill: string) => {
+      const solid = { variant: "solid", color: "blue" };
+      const c = cap(
+        filled("root", "#ffffff", {
+          children: [
+            filled("a", fill, { key: "a", ...button(solid) }),
+            filled("b", fill, { key: "b", ...button(solid) }),
+          ],
+        })
+      );
+      c.root.key = "root";
+      c.tokens = {
+        cssCustomProperties: {
+          "--chakra-colors-blue-solid": "#2563eb",
+          "--chakra-colors-blue-600": "#2563eb",
+          "--chakra-colors-fg": "#09090b",
+        },
+        themes: [
+          {
+            context: ".dark",
+            mode: "Dark",
+            properties: {
+              "--chakra-colors-blue-solid": "#3b82f6",
+              "--chakra-colors-fg": "#fafafa",
+            },
+          },
+        ],
+        library: chakra(v3),
+      };
+      return c;
+    };
+    const p = plan(make("#2563eb"), {
+      darkPair: make("#3b82f6"),
+      themes: { light: true, dark: true },
+    });
+    expect(fillKey(p, "a")).toBe("theme:color/blue/solid");
+    expect(fillKey(p, "b")).toBe("theme:color/blue/solid");
+    const layers = p.tokens.layers;
+    expect(layers?.modes).toEqual(["Light", "Dark"]);
+    const mode = vars(p, "colorMode").find((v) => v.name === "color/blue/solid");
+    const resolve = (at: number) => {
+      let value = mode?.values[at];
+      while (value && typeof value === "object" && "alias" in value) {
+        const next: string = value.alias;
+        value = layers?.variables.find((v) => v.key === next)?.values[0];
+      }
+      return value;
+    };
+    expectColour(resolve(0), "#2563eb");
+    expectColour(resolve(layers?.modes.indexOf("Dark") as number), "#3b82f6");
+  });
+
+  test("a tie between roles goes to the one the Button's color names, with the fewest words", () => {
+    const tied: Colour[] = [
+      { name: "blue/focus-ring", kind: "semantic", light: "#2563eb" },
+      { name: "fg/info", kind: "semantic", light: "#2563eb" },
+      { name: "blue/solid", kind: "semantic", light: "#2563eb" },
+      { name: "blue/600", kind: "scale", light: "#2563eb" },
+    ];
+    const c = capture(
+      [
+        filled("btn", "#2563eb", button({ variant: "solid", size: "md", color: "blue" })),
+        filled("plain", "#2563eb"),
+      ],
+      null
+    );
+    c.tokens.library = chakra(tied);
+    const p = plan(c);
+    expect(fillKey(p, "btn")).toBe("theme:color/blue/solid");
+    expect(fillKey(p, "plain")).toBe("theme:color/blue/600");
+  });
+
+  test("v2: a teal Button's fill binds teal/500", () => {
+    const c = capture([filled("a", "#319795", button({ color: "teal" }))], null);
+    c.tokens.library = chakra([
+      { name: "chakra-body-bg", kind: "semantic", light: "#ffffff" },
+      { name: "teal/500", kind: "scale", light: "#319795" },
+      { name: "teal/600", kind: "scale", light: "#2c7a7b" },
+    ]);
+    expect(fillKey(plan(c), "a")).toBe("theme:color/teal/500");
+  });
+
+  test("Chakra UI's colour report line", () => {
+    const c = capture([filled("a", "#2563eb", button({ color: "blue" }))], null);
+    c.tokens.library = chakra(v3);
+    expect(
+      plan(c).report.warnings.some((w) => w.includes("colours named from Chakra UI's theme."))
+    ).toBe(true);
+  });
+});
+
 describe("a tie between library roles goes to the one its component names", () => {
   const tied: Colour[] = [
     { name: "colorPrimary", kind: "semantic", light: "#1677ff" },

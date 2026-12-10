@@ -2,6 +2,8 @@ export { antd } from "./antd";
 export { antdComponent } from "./antd/classes";
 export { bootstrap } from "./bootstrap";
 export { bootstrapComponent } from "./bootstrap/classes";
+export { chakra } from "./chakra";
+export { chakraComponent } from "./chakra/classes";
 export * from "./flat-classes";
 export { mui } from "./mui";
 export { muiComponent } from "./mui/classes";

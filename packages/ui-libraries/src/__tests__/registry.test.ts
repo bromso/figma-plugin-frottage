@@ -75,3 +75,13 @@ test("MUI comes first on a page with both", () => {
   document.body.innerHTML = muiRoots;
   expect(detectLibrary(document)?.id).toBe("mui");
 });
+
+test("the adapters are MUI, Bootstrap, Ant Design and Chakra UI, in that order", () => {
+  expect(ADAPTERS.map((a) => a.id)).toEqual(["mui", "bootstrap", "antd", "chakra"]);
+});
+
+test("a page with three Chakra elements is Chakra UI", () => {
+  document.body.innerHTML =
+    '<button class="chakra-button"></button><span class="chakra-badge"></span><div class="chakra-card__root"></div>';
+  expect(detectLibrary(document)?.id).toBe("chakra");
+});

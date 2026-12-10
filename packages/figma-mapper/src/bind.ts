@@ -210,10 +210,10 @@ function cornerFields(op: Extract<PlanOp, { op: "frame" | "image" }>, out: Field
   });
 }
 
-/** A role name's words: split at `/` and at each lowercase-to-uppercase step, lowercased. */
+/** A role name's words: split at `/`, `-` and each lowercase-to-uppercase step, lowercased. */
 function roleWords(name: string): string[] {
   return name
-    .split("/")
+    .split(/[/-]/)
     .flatMap((part) => part.split(/(?<=[a-z])(?=[A-Z])/))
     .filter((w) => w.length > 0)
     .map((w) => w.toLowerCase());
