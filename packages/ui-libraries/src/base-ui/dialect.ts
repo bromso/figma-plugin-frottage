@@ -16,8 +16,8 @@ export const BASE_UI_DIALECT: HeadlessDialect = {
     // The header around the trigger carries the same index and state; it holds the trigger directly.
     AccordionItem:
       "[data-index]:is([data-open],[data-closed]):not([role]):not(button):not(:has(> button))",
-    AccordionTrigger:
-      "button[data-panel-open], :is([data-index][data-open],[data-index][data-closed]) button[data-index]",
+    // Not data-panel-open alone: Collapsible.Trigger writes it too.
+    AccordionTrigger: ":is([data-index][data-open],[data-index][data-closed]) button[data-index]",
   },
   states: {
     checked: [{ attr: "data-checked" }],

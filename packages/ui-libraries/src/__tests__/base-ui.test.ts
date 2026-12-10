@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { Window } from "happy-dom";
 import { baseUi, baseUiComponent, isBaseUi } from "../base-ui";
 
-// Measured on base-ui.com on 2026-12-10: each page's first demo, text and site classes stripped.
+// Measured on base-ui.com on 2026-12-10: each page's first demo (slider-control: the slider page's demo
+// that carries data-base-ui-slider-control), text and site classes stripped.
 const FIXTURE = readFileSync(join(import.meta.dir, "fixtures", "base-ui.html"), "utf8");
 
 const fixture = new Window().document as unknown as Document;
@@ -16,11 +17,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const demo = (name: string) => fixture.querySelector(`section[data-demo="${name}"]`) as Element;
-const pick = (name: string, selector: string, index = 0) =>
-  demo(name).querySelectorAll(selector)[index] as Element;
-const name = (name: string, selector: string, index = 0) =>
-  baseUiComponent(pick(name, selector, index));
+const demo = (section: string) =>
+  fixture.querySelector(`section[data-demo="${section}"]`) as Element;
+const pick = (section: string, selector: string, index = 0) =>
+  demo(section).querySelectorAll(selector)[index] as Element;
+const name = (section: string, selector: string, index = 0) =>
+  baseUiComponent(pick(section, selector, index));
 
 test("the adapter is headless and named base-ui", () => {
   expect(baseUi.id).toBe("base-ui");
@@ -133,6 +135,13 @@ test("each measured widget is named, with its states: AccordionTrigger", () => {
   });
 });
 
+test("a Collapsible's open trigger is not an AccordionTrigger", () => {
+  // Base UI's Collapsible.Trigger also writes data-panel-open when open.
+  document.body.innerHTML = "<button data-panel-open></button>";
+  expect(baseUiComponent(document.body.firstElementChild as Element)).toBeNull();
+  expect(name("accordion-after-click", "button[data-panel-open]")?.name).toBe("AccordionTrigger");
+});
+
 test("a site's own role=checkbox is not Base UI's", () => {
   document.body.innerHTML = `<span role="checkbox" aria-checked="true"></span>`;
   expect(baseUiComponent(document.body.firstElementChild as Element)).toBeNull();
@@ -172,4 +181,6 @@ test("a data-base-ui-* attribute counts", () => {
 test("the scan stops at 5000 elements", () => {
   document.body.innerHTML = "<div></div>".repeat(5000) + "<span data-unchecked></span>".repeat(3);
   expect(isBaseUi(document)).toBe(false);
+  document.body.innerHTML = "<div></div>".repeat(4990) + "<span data-unchecked></span>".repeat(3);
+  expect(isBaseUi(document)).toBe(true);
 });
