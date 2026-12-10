@@ -1210,6 +1210,69 @@ describe("probeComponents", () => {
   });
 });
 
+describe("a headless library's names against a page's data-slot", () => {
+  const adapter = (headless: boolean): LibraryAdapter => ({
+    id: "test-headless",
+    label: "Test",
+    ...(headless ? { headless: true as const } : {}),
+    detect: () => true,
+    component: (el) =>
+      el.hasAttribute("data-x-tab")
+        ? { name: "Tab", props: { selected: el.hasAttribute("data-x-on") } }
+        : null,
+  });
+  let current: LibraryAdapter;
+  const use = (headless: boolean) => {
+    current = adapter(headless);
+    ADAPTERS.unshift(current);
+  };
+  afterEach(() => {
+    ADAPTERS.splice(ADAPTERS.indexOf(current), 1);
+  });
+
+  test("a data-slot names the element on a headless library's page", () => {
+    use(true);
+    const doc = page('<button data-slot="tabs-trigger" data-x-tab data-x-on>Go</button>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toEqual({
+      source: "marker",
+      name: "Tabs trigger",
+      props: {},
+    });
+  });
+
+  test("a headless library names an element with no data-slot", () => {
+    use(true);
+    const doc = page("<button data-x-tab data-x-on>Go</button>");
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toEqual({
+      source: "library",
+      name: "Tab",
+      props: { selected: true },
+      library: { label: "Test", name: "Tab" },
+    });
+  });
+
+  test("a library that isn't headless still names a data-slot element", () => {
+    use(false);
+    const doc = page('<button data-slot="tabs-trigger" data-x-tab>Go</button>');
+    probeComponents(doc);
+    const hit = found(doc.querySelector("button"));
+    expect(hit.name).toBe("Tab");
+    expect(hit.library).toEqual({ label: "Test", name: "Tab" });
+  });
+
+  test("a minified code component with a data-slot on a headless page takes the marker's name", () => {
+    use(true);
+    const doc = page('<button data-slot="tabs-trigger" data-x-tab>Go</button>');
+    fiber(doc.querySelector("button"), { type: named("t"), memoizedProps: {} });
+    probeComponents(doc);
+    const hit = found(doc.querySelector("button"));
+    expect(hit.name).toBe("Tabs trigger");
+    expect(hit.library).toBeUndefined();
+  });
+});
+
 describe("keepProps", () => {
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({

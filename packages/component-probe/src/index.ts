@@ -138,6 +138,8 @@ export function probeComponents(doc: Document): number {
   const libraryFinds = new Map<Element, LibraryFind | null>();
   const libraryAt = (el: Element): LibraryFind | null => {
     if (!lib) return null;
+    // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
+    if (lib.headless === true && el.hasAttribute("data-slot")) return null;
     let hit = libraryFinds.get(el);
     if (hit === undefined) {
       hit = libraryFind(lib, el);
