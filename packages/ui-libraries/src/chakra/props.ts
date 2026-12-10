@@ -15,7 +15,7 @@ const INHERITED: [string, (p: Props) => unknown][] = [
 // Read from the own fiber only.
 const OWN = ["status", "shape", "orientation"] as const;
 
-// The recipe props of a Chakra component: from the nearest fiber in its code list (its own), so
+// The recipe props of a Chakra component: from the nearest fibers in its code list (its own), so
 // a Spinner inside a Button never takes the Button's props, and for variant, size and colour
 // from the nearest group above it (ButtonGroup, CheckboxGroup, RadioGroup) when its own fiber
 // leaves them unset, as Chakra passes them down through context.
@@ -29,9 +29,14 @@ export function chakraCodeProps(
   try {
     const at = fibers.findIndex((f) => entry.code.includes(f.name));
     if (at < 0) return undefined;
-    const own = fibers[at].props as Props;
+    // The own fiber is the run of adjacent named fibers in the code list: in v3 Chakra's root
+    // (which holds the recipe props) sits right above Ark's root of the same name (which gets
+    // them stripped), so each key is read from the nearest one in the run that sets it.
+    let end = at + 1;
+    while (end < fibers.length && entry.code.includes(fibers[end].name)) end++;
+    const own = fibers.slice(at, end).map((f) => f.props as Props);
     const groups = fibers
-      .slice(at + 1)
+      .slice(end)
       .filter((f) => entry.groups.includes(f.name))
       .map((f) => f.props as Props);
     const out: Record<string, string> = {};
@@ -46,8 +51,12 @@ export function chakraCodeProps(
         out[key] = value;
       }
     };
-    for (const [key, read] of INHERITED) take(key, [own, ...groups].map(read));
-    for (const key of OWN) take(key, [own[key]]);
+    for (const [key, read] of INHERITED) take(key, [...own, ...groups].map(read));
+    for (const key of OWN)
+      take(
+        key,
+        own.map((p) => p[key])
+      );
     return out;
   } catch {
     return undefined;

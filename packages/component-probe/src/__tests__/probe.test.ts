@@ -1168,6 +1168,37 @@ describe("probeComponents", () => {
     });
   });
 
+  // The depth measured on chakra-ui.com (v3.38): a Tabs trigger's chain up to Chakra's TabsRoot,
+  // which holds the recipe props, is 6 named fibers; Ark's TabsRoot below it holds none.
+  test("Chakra UI: a Tab takes its recipe props from the outer TabsRoot", () => {
+    const doc = page(
+      '<button class="chakra-tabs__trigger">A</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+    fiber(
+      doc.querySelector("button"),
+      chain(
+        { type: named("TabTrigger"), memoizedProps: {} },
+        { type: forwardRef("chakra(TabTrigger)"), memoizedProps: {} },
+        { type: named("TabsTrigger"), memoizedProps: { value: "a" } },
+        { type: named("TabList"), memoizedProps: {} },
+        { type: forwardRef("chakra(TabList)"), memoizedProps: {} },
+        { type: named("TabsList"), memoizedProps: {} },
+        { type: named("TabsRoot"), memoizedProps: { orientation: "horizontal" } },
+        { type: forwardRef("chakra(TabsRoot)"), memoizedProps: {} },
+        { type: named("TabsRoot"), memoizedProps: { variant: "subtle", size: "sm" } }
+      )
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toEqual({
+      source: "react",
+      name: "Tab",
+      props: { variant: "subtle", size: "sm", orientation: "horizontal" },
+      library: { label: "Chakra UI", name: "Tab" },
+    });
+  });
+
   test("clearComponents leaves no attribute, and a new probe starts clean", () => {
     const doc = page('<a data-slot="button">x</a><b data-slot="badge">y</b>');
     probeComponents(doc);

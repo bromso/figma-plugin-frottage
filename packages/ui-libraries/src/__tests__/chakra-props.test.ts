@@ -222,3 +222,59 @@ describe("props a group passes down", () => {
     expect(codeProps("Card", [])).toBeUndefined();
   });
 });
+
+describe("Ark's inner root and Chakra's outer one", () => {
+  // Measured on chakra-ui.com (v3): Chakra's root strips its recipe props before Ark's root of
+  // the same name, one `chakra(TabsRoot)` pass-through below it.
+  test("a Tab reads the outer TabsRoot past Ark's inner one", () => {
+    expect(
+      codeProps(
+        "Tab",
+        fibers(
+          ["TabTrigger", {}],
+          ["TabsTrigger", {}],
+          ["TabList", {}],
+          ["TabsList", {}],
+          ["TabsRoot", { orientation: "horizontal" }],
+          ["TabsRoot", { variant: "subtle", size: "sm" }]
+        )
+      )
+    ).toEqual({ variant: "subtle", size: "sm", orientation: "horizontal" });
+  });
+
+  test("a v3 Checkbox reads the outer CheckboxRoot", () => {
+    expect(
+      codeProps(
+        "Checkbox",
+        fibers(["CheckboxRoot", {}], ["CheckboxRoot", { variant: "outline", colorPalette: "gray" }])
+      )
+    ).toEqual({ variant: "outline", size: "md", color: "gray" });
+  });
+
+  test("the run ends at the first named fiber outside the code list", () => {
+    expect(
+      codeProps(
+        "Tab",
+        fibers(
+          ["TabsRoot", {}],
+          ["TabsRoot", {}],
+          ["TabContent", {}],
+          ["TabsRoot", { variant: "enclosed" }]
+        )
+      )
+    ).toEqual({ variant: "line", size: "md" });
+  });
+
+  test("a group is read above the whole run", () => {
+    expect(
+      codeProps(
+        "Checkbox",
+        fibers(
+          ["CheckboxRoot", {}],
+          ["CheckboxRoot", { size: "lg" }],
+          ["CheckboxGroup", { size: "sm", colorPalette: "green" }]
+        )
+      )
+    ).toEqual({ size: "lg", color: "green" });
+  });
+});
