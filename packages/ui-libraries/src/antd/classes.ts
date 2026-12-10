@@ -20,15 +20,21 @@ const SIZES = ["lg", "sm"] as const;
 const VARIANTS = ["outlined", "filled", "borderless", "underlined"] as const;
 const STATUSES = ["error", "warning"] as const;
 
-const flag = (key: string, ...when: string[]): FlatProp => ({ key, when, value: true });
+// Class names are written without Ant's `ant-` prefix; the helpers and the table add it.
+const ant = (name: string) => `ant-${name}`;
+const flag = (key: string, ...when: string[]): FlatProp => ({
+  key,
+  when: when.map(ant),
+  value: true,
+});
 const from = (key: string, template: string, values: readonly string[]): FlatProp => ({
   key,
-  from: [template],
+  from: [ant(template)],
   values,
 });
 const when = (key: string, cls: string, value: string): FlatProp => ({
   key,
-  when: [cls],
+  when: [ant(cls)],
   value,
 });
 // An empty `when` still reads the attribute: flatComponent sets disabled from it.
@@ -49,134 +55,119 @@ function toggle(base: string): FlatProp[] {
 }
 
 // Table order is priority order.
-export const ANTD_ROWS: FlatRow[] = [
+const ROWS: FlatRow[] = [
   {
-    base: ["ant-btn"],
+    base: ["btn"],
     name: "Button",
     props: [
-      from("variant", "ant-btn-variant-{}", [
-        "solid",
-        "outlined",
-        "dashed",
-        "filled",
-        "text",
-        "link",
-      ]),
-      when("variant", "ant-btn-primary", "solid"),
-      when("variant", "ant-btn-dashed", "dashed"),
-      when("variant", "ant-btn-text", "text"),
-      when("variant", "ant-btn-link", "link"),
+      from("variant", "btn-variant-{}", ["solid", "outlined", "dashed", "filled", "text", "link"]),
+      when("variant", "btn-primary", "solid"),
+      when("variant", "btn-dashed", "dashed"),
+      when("variant", "btn-text", "text"),
+      when("variant", "btn-link", "link"),
       { key: "variant", fallback: "outlined" },
-      when("color", "ant-btn-dangerous", "danger"),
-      when("color", "ant-btn-color-dangerous", "danger"),
-      from("color", "ant-btn-color-{}", ["default", "primary", "link", ...PRESETS]),
-      when("color", "ant-btn-primary", "primary"),
-      when("color", "ant-btn-link", "link"),
+      when("color", "btn-dangerous", "danger"),
+      when("color", "btn-color-dangerous", "danger"),
+      from("color", "btn-color-{}", ["default", "primary", "link", ...PRESETS]),
+      when("color", "btn-primary", "primary"),
+      when("color", "btn-link", "link"),
       { key: "color", fallback: "default" },
-      from("size", "ant-btn-{}", SIZES),
-      from("shape", "ant-btn-{}", ["circle", "round"]),
-      flag("ghost", "ant-btn-background-ghost"),
-      flag("block", "ant-btn-block"),
+      from("size", "btn-{}", SIZES),
+      from("shape", "btn-{}", ["circle", "round"]),
+      flag("ghost", "btn-background-ghost"),
+      flag("block", "btn-block"),
       attrDisabled,
     ],
   },
   {
-    base: ["ant-tag"],
+    base: ["tag"],
     name: "Tag",
     props: [
-      when("color", "ant-tag-has-color", "custom"),
-      from("color", "ant-tag-{}", [
-        "success",
-        "processing",
-        "error",
-        "warning",
-        "default",
-        ...PRESETS,
-      ]),
-      flag("borderless", "ant-tag-borderless"),
+      when("color", "tag-has-color", "custom"),
+      from("color", "tag-{}", ["success", "processing", "error", "warning", "default", ...PRESETS]),
+      flag("borderless", "tag-borderless"),
     ],
   },
   {
-    base: ["ant-alert"],
+    base: ["alert"],
     name: "Alert",
     props: [
-      from("type", "ant-alert-{}", ["success", "info", "warning", "error"]),
-      flag("banner", "ant-alert-banner"),
-      flag("noicon", "ant-alert-no-icon"),
+      from("type", "alert-{}", ["success", "info", "warning", "error"]),
+      flag("banner", "alert-banner"),
+      flag("noicon", "alert-no-icon"),
     ],
   },
-  { base: ["ant-input-number"], name: "InputNumber", props: field("ant-input-number") },
-  { base: ["ant-input"], name: "Input", props: field("ant-input") },
+  { base: ["input-number"], name: "InputNumber", props: field("input-number") },
+  { base: ["input"], name: "Input", props: field("input") },
   {
-    base: ["ant-select"],
+    base: ["select"],
     name: "Select",
-    props: field("ant-select", [from("mode", "ant-select-{}", ["single", "multiple"])]),
+    props: field("select", [from("mode", "select-{}", ["single", "multiple"])]),
   },
-  { base: ["ant-checkbox-wrapper"], name: "Checkbox", props: toggle("ant-checkbox-wrapper") },
-  { base: ["ant-radio-wrapper"], name: "Radio", props: toggle("ant-radio-wrapper") },
+  { base: ["checkbox-wrapper"], name: "Checkbox", props: toggle("checkbox-wrapper") },
+  { base: ["radio-wrapper"], name: "Radio", props: toggle("radio-wrapper") },
   {
-    base: ["ant-radio-button-wrapper"],
+    base: ["radio-button-wrapper"],
     name: "RadioButton",
-    props: toggle("ant-radio-button-wrapper"),
+    props: toggle("radio-button-wrapper"),
   },
   {
-    base: ["ant-switch"],
+    base: ["switch"],
     name: "Switch",
     props: [
-      flag("checked", "ant-switch-checked"),
-      when("size", "ant-switch-small", "small"),
-      flag("disabled", "ant-switch-disabled"),
-      flag("loading", "ant-switch-loading"),
+      flag("checked", "switch-checked"),
+      when("size", "switch-small", "small"),
+      flag("disabled", "switch-disabled"),
+      flag("loading", "switch-loading"),
     ],
   },
   {
-    base: ["ant-card"],
+    base: ["card"],
     name: "Card",
-    props: [when("size", "ant-card-small", "small"), flag("bordered", "ant-card-bordered")],
+    props: [when("size", "card-small", "small"), flag("bordered", "card-bordered")],
   },
   {
-    base: ["ant-menu-item"],
+    base: ["menu-item"],
     name: "MenuItem",
-    props: [flag("selected", "ant-menu-item-selected"), flag("disabled", "ant-menu-item-disabled")],
+    props: [flag("selected", "menu-item-selected"), flag("disabled", "menu-item-disabled")],
   },
   {
-    base: ["ant-tabs-tab"],
+    base: ["tabs-tab"],
     name: "Tab",
-    props: [flag("active", "ant-tabs-tab-active"), flag("disabled", "ant-tabs-tab-disabled")],
+    props: [flag("active", "tabs-tab-active"), flag("disabled", "tabs-tab-disabled")],
   },
   {
-    base: ["ant-pagination-item"],
+    base: ["pagination-item"],
     name: "PaginationItem",
-    props: [flag("active", "ant-pagination-item-active")],
+    props: [flag("active", "pagination-item-active")],
   },
   {
-    base: ["ant-segmented-item"],
+    base: ["segmented-item"],
     name: "SegmentedItem",
     props: [
-      flag("selected", "ant-segmented-item-selected"),
-      flag("disabled", "ant-segmented-item-disabled"),
+      flag("selected", "segmented-item-selected"),
+      flag("disabled", "segmented-item-disabled"),
     ],
   },
   {
-    base: ["ant-avatar"],
+    base: ["avatar"],
     name: "Avatar",
-    props: [
-      from("shape", "ant-avatar-{}", ["circle", "square"]),
-      from("size", "ant-avatar-{}", SIZES),
-    ],
+    props: [from("shape", "avatar-{}", ["circle", "square"]), from("size", "avatar-{}", SIZES)],
   },
-  { base: ["ant-spin"], name: "Spin", props: [from("size", "ant-spin-{}", SIZES)] },
+  { base: ["spin"], name: "Spin", props: [from("size", "spin-{}", SIZES)] },
   {
-    base: ["ant-progress"],
+    base: ["progress"],
     name: "Progress",
     props: [
-      from("type", "ant-progress-{}", ["line", "circle", "dashboard"]),
-      from("status", "ant-progress-status-{}", ["normal", "success", "exception", "active"]),
+      from("type", "progress-{}", ["line", "circle", "dashboard"]),
+      from("status", "progress-status-{}", ["normal", "success", "exception", "active"]),
     ],
   },
-  { base: ["ant-breadcrumb-item"], name: "BreadcrumbItem", props: [] },
-  { base: ["ant-badge"], name: "Badge", props: [flag("status", "ant-badge-status")] },
+  { base: ["breadcrumb-item"], name: "BreadcrumbItem", props: [] },
+  { base: ["badge"], name: "Badge", props: [flag("status", "badge-status")] },
 ];
+
+export const ANTD_ROWS: FlatRow[] = ROWS.map((row) => ({ ...row, base: row.base.map(ant) }));
 
 export function antdComponent(el: Element): LibraryComponent | null {
   return flatComponent(el, ANTD_ROWS);
