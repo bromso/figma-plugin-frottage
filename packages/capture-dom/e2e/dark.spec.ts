@@ -138,3 +138,24 @@ test("a site with dark utilities and no theme variables is switched too", async 
   expect(byClass(dark, "card")?.style.backgroundColor.r).toBeCloseTo(0x11 / 255, 2);
   expect(r.same).toBe(true);
 });
+
+const customProps = (c: Capture) =>
+  (c.tokens as unknown as { cssCustomProperties: Record<string, string> }).cssCustomProperties;
+
+test("a Chakra v3 page's layered .dark theme is its Dark mode", async ({ page }) => {
+  const r = await pair(page, "/dark-chakra-v3.html");
+  expect(r.theme).toBe("Dark");
+  expect(r.same).toBe(true);
+  const dark = JSON.parse(r.other) as Capture;
+  expect(customProps(dark)["--chakra-colors-fg"].toLowerCase()).toBe("#fafafa");
+});
+
+test("a Chakra v2 page's [data-theme=dark] theme is its Dark mode", async ({ page }) => {
+  const r = await pair(page, "/dark-chakra-v2.html");
+  expect(r.theme).toBe("Dark");
+  expect(r.same).toBe(true);
+  const dark = JSON.parse(r.other) as Capture;
+  expect(customProps(dark)["--chakra-colors-chakra-body-text"].replace(/\s/g, "")).toBe(
+    "rgba(255,255,255,0.92)"
+  );
+});
