@@ -25,6 +25,11 @@ function text(id: string, css: string, n: number): TextNode {
   return textNode(id, { text: "x".repeat(n), runs: [run({ end: n, color: rgba(css) })] });
 }
 
+const antd = (colors: Colour[]): Theme => ({
+  library: "antd",
+  label: "Ant Design",
+  colors,
+});
 const theme = (colors: Colour[]): Theme => ({ library: "mui", label: "MUI", colors });
 const bootstrap = (colors: Colour[]): Theme => ({
   library: "bootstrap",
@@ -576,6 +581,160 @@ describe("Bootstrap", () => {
     expect(p.report.warnings.some((w) => w.includes("colours named from Bootstrap's theme."))).toBe(
       true
     );
+  });
+});
+
+describe("Ant Design", () => {
+  const withAntd = (children: CaptureNode[], colors: Colour[], tokens: object = {}) => {
+    const c = capture(children, null, tokens);
+    c.tokens.library = antd(colors);
+    return c;
+  };
+  const seed: Colour[] = [
+    { name: "colorPrimary", kind: "semantic", light: "#00b96b" },
+    { name: "colorSuccess", kind: "semantic", light: "#52c41a" },
+    { name: "colorWarning", kind: "semantic", light: "#faad14" },
+    { name: "colorError", kind: "semantic", light: "#ff4d4f" },
+    { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+  ];
+
+  test("v6: a container fill binds colorBgContainer", () => {
+    const c = withAntd(
+      [filled("a", "#ffffff")],
+      [
+        { name: "colorBgContainer", kind: "semantic", light: "#ffffff" },
+        { name: "colorText", kind: "semantic", light: "rgba(0,0,0,0.88)" },
+        { name: "blue10", kind: "scale", light: "#001d66" },
+      ]
+    );
+    expect(fillKey(plan(c), "a")).toBe("theme:color/colorBgContainer");
+  });
+
+  test("v5 seed: a primary fill binds colorPrimary, a success fill colorSuccess", () => {
+    const c = withAntd([filled("a", "#00b96b"), filled("b", "#52c41a")], seed);
+    const p = plan(c);
+    expect(fillKey(p, "a")).toBe("theme:color/colorPrimary");
+    expect(fillKey(p, "b")).toBe("theme:color/colorSuccess");
+  });
+
+  test("Ant Design's colour report line", () => {
+    const c = withAntd([filled("a", "#00b96b"), filled("b", "#52c41a")], seed);
+    const p = plan(c);
+    expect(
+      p.report.warnings.some((w) => w.includes("colours named from Ant Design's theme."))
+    ).toBe(true);
+  });
+});
+
+describe("a tie between library roles goes to the one its component names", () => {
+  const tied: Colour[] = [
+    { name: "colorPrimary", kind: "semantic", light: "#1677ff" },
+    { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+    { name: "blue6", kind: "scale", light: "#1677ff" },
+  ];
+  const withAntd = (children: CaptureNode[]) => {
+    const c = capture(children, null);
+    c.tokens.library = antd(tied);
+    return c;
+  };
+  const button = (props: Record<string, string>): Partial<ElementNode> => ({
+    component: {
+      source: "library",
+      name: "Button",
+      props,
+      library: { label: "Ant Design", name: "Button" },
+    },
+  });
+
+  test("a primary button's fill binds colorPrimary over colorInfo", () => {
+    const c = withAntd([filled("btn", "#1677ff", button({ variant: "solid", color: "primary" }))]);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/colorPrimary");
+  });
+
+  test("a child layer takes its component's role", () => {
+    const inner = filled("inner", "#1677ff");
+    const c = withAntd([
+      el("btn", [0, 0], [inner], button({ variant: "solid", color: "primary" }), [200, 100]),
+    ]);
+    expect(fillKey(plan(c), "inner")).toBe("theme:color/colorPrimary");
+  });
+
+  test("among matching roles the one with the fewest words wins", () => {
+    const six: Colour[] = [
+      { name: "colorInfoText", kind: "semantic", light: "#1677ff" },
+      { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+      { name: "colorLink", kind: "semantic", light: "#1677ff" },
+      { name: "colorPrimaryText", kind: "semantic", light: "#1677ff" },
+      { name: "colorPrimary", kind: "semantic", light: "#1677ff" },
+      { name: "blue6", kind: "scale", light: "#1677ff" },
+    ];
+    const c = capture(
+      [filled("btn", "#1677ff", button({ variant: "solid", color: "primary" }))],
+      null
+    );
+    c.tokens.library = antd(six);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/colorPrimary");
+  });
+
+  test("MUI: a contained primary Button's white label binds primary/contrastText", () => {
+    const v5: Colour[] = [
+      main,
+      { name: "primary/contrastText", kind: "semantic", light: "#fff" },
+      { name: "background/default", kind: "semantic", light: "#fff" },
+      { name: "background/paper", kind: "semantic", light: "#fff" },
+      { name: "common/white", kind: "scale", light: "#fff" },
+    ];
+    const label = text("label", "#ffffff", 6);
+    const btn = filled("btn", "#1976d2", {
+      children: [label],
+      component: {
+        source: "library",
+        name: "Button",
+        props: { variant: "contained", color: "primary" },
+        library: { label: "MUI", name: "Button" },
+      },
+    });
+    const p = plan(capture([btn], v5));
+    const t = p.ops.find((o) => o.id === "label");
+    expect(t?.op === "text" && t.runs[0]?.colorKey).toBe("theme:color/primary/contrastText");
+    expect(fillKey(p, "root")).toBe("theme:color/common/white");
+  });
+
+  test("Bootstrap: a primary Button's fill binds primary over link-color", () => {
+    const c = capture(
+      [
+        filled("btn", "#0d6efd", {
+          component: {
+            source: "library",
+            name: "Button",
+            props: { variant: "solid", color: "primary" },
+            library: { label: "Bootstrap", name: "Button" },
+          },
+        }),
+      ],
+      null
+    );
+    c.tokens.library = bootstrap([
+      { name: "primary", kind: "semantic", light: "#0d6efd" },
+      { name: "link-color", kind: "semantic", light: "#0d6efd" },
+      { name: "blue", kind: "scale", light: "#0d6efd" },
+    ]);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/primary");
+  });
+
+  test("one embedded component's role does not make the library's theme the site's", () => {
+    const c = withAntd([filled("btn", "#1677ff", button({ variant: "solid", color: "primary" }))]);
+    expect(plan(c).tokens.layers?.themeSource).not.toBe("site");
+  });
+
+  test("outside a component the tie stands", () => {
+    const c = withAntd([filled("a", "#1677ff")]);
+    expect(fillKey(plan(c), "a")).toBe("theme:color/blue6");
+  });
+
+  test("a component whose values name two tied roles leaves the tie", () => {
+    const c = withAntd([filled("btn", "#1677ff", button({ color: "primary", status: "info" }))]);
+    expect(fillKey(plan(c), "btn")).toBe("theme:color/blue6");
   });
 });
 

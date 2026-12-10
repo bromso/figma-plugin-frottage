@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mui } from "../mui";
-import { muiThemeFromCode, muiThemeFromCss } from "../mui/theme";
+import { muiCodeTheme, muiThemeFromCode, muiThemeFromCss } from "../mui/theme";
 
 const isColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\(.*\))$/i.test(v);
 
@@ -128,4 +128,13 @@ test("a theme with no colours is null", () => {
 test("the adapter exposes both readers", () => {
   expect(mui.themeFromCode).toBe(muiThemeFromCode);
   expect(mui.themeFromCss).toBe(muiThemeFromCss);
+});
+
+test("muiCodeTheme takes a theme prop with a palette and nothing else", () => {
+  const theme = { palette: {} };
+  expect(muiCodeTheme({ theme })).toBe(theme);
+  expect(muiCodeTheme({ theme: { spacing: 8 } })).toBeUndefined();
+  expect(muiCodeTheme({ theme: "x" })).toBeUndefined();
+  expect(muiCodeTheme({})).toBeUndefined();
+  expect(mui.codeTheme).toBe(muiCodeTheme);
 });

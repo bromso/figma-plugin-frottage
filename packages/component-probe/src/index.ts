@@ -5,7 +5,7 @@ import { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } fr
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
 import { keepProps } from "./props";
-import { findReact, findTheme } from "./react";
+import { findReact, findTheme, hasFiber } from "./react";
 import { findVue } from "./vue";
 
 export { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
@@ -94,10 +94,14 @@ function isColor(value: string): boolean {
 
 // Writes the library's theme colours on <html>, read from the theme governing the elements the
 // library names (`roots`); a page that throws on reading leaves no theme, never the components.
-function writeTheme(doc: Document, lib: LibraryAdapter | null, roots: Element[]): void {
+export function writeTheme(doc: Document, lib: LibraryAdapter | null, roots: Element[]): void {
   try {
-    if (!lib?.themeFromCode || !doc.documentElement) return;
-    const raw = findTheme(doc, (theme) => "palette" in theme, roots);
+    if (!lib?.themeFromCode || !lib.codeTheme || !doc.documentElement) return;
+    let raw = findTheme(doc, lib.codeTheme, roots);
+    // No provider found (not one that threw): the library's defaults, but only on a page React rendered.
+    if (raw === undefined && lib.defaultCodeTheme && roots.slice(0, 200).some(hasFiber)) {
+      raw = lib.defaultCodeTheme(doc);
+    }
     const theme = raw ? lib.themeFromCode(raw, isColor) : null;
     if (theme) doc.documentElement.setAttribute(LIBRARY_ATTRIBUTE, JSON.stringify(theme));
   } catch {}

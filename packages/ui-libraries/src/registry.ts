@@ -1,8 +1,9 @@
+import { antd } from "./antd";
 import { bootstrap } from "./bootstrap";
 import { mui } from "./mui";
 import type { LibraryAdapter } from "./types";
 
-export const ADAPTERS: LibraryAdapter[] = [mui, bootstrap];
+export const ADAPTERS: LibraryAdapter[] = [mui, bootstrap, antd];
 
 export function detectLibrary(doc: Document): LibraryAdapter | null {
   for (const adapter of ADAPTERS) {

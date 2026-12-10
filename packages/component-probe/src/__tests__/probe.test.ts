@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { ATTRIBUTE, clearComponents, LIBRARY_ATTRIBUTE, probeComponents } from "../index";
+import {
+  ATTRIBUTE,
+  clearComponents,
+  LIBRARY_ATTRIBUTE,
+  probeComponents,
+  writeTheme,
+} from "../index";
 import { keepProps } from "../props";
 
 function page(html: string) {
@@ -729,6 +735,104 @@ describe("probeComponents", () => {
       });
       probeComponents(doc);
       expect(primary(doc)).toBe("#1976d2");
+    });
+
+    test("an adapter's default code theme is used when no provider is found, and only above fibers", () => {
+      const lib = {
+        id: "stub",
+        label: "Stub",
+        detect: () => true,
+        component: () => null,
+        themeFromCode: (raw: unknown) => ({
+          library: "stub",
+          label: "Stub",
+          colors: [
+            { name: "primary/main", kind: "semantic" as const, light: (raw as { c: string }).c },
+          ],
+        }),
+        codeTheme: () => undefined,
+        defaultCodeTheme: () => ({ c: "#123456" }),
+      };
+      const withFiber = page("<p>x</p>");
+      fiber(withFiber.querySelector("p"), { type: named("App"), memoizedProps: {} });
+      writeTheme(withFiber, lib, [...withFiber.querySelectorAll("p")]);
+      expect(theme(withFiber).colors[0].light).toBe("#123456");
+      const bare = page("<p>x</p>");
+      writeTheme(bare, lib, [...bare.querySelectorAll("p")]);
+      expect(bare.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+    });
+
+    describe("Ant's seed", () => {
+      const buttons = (cls: string) =>
+        page(`<p>x</p>${`<button class="${cls}">x</button>`.repeat(3)}`);
+      const provide = (doc: Document, props: object) => {
+        const provider = { type: named("ConfigProvider"), memoizedProps: props };
+        fiber(doc.querySelector("p"), { type: named("App"), memoizedProps: {}, return: provider });
+        doc.querySelectorAll("button").forEach((b) => {
+          fiber(b, { type: "div", memoizedProps: {}, return: provider });
+        });
+      };
+
+      test("an Ant provider's seed is written", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, { value: { token: { colorPrimary: "#00b96b" } } });
+        probeComponents(doc);
+        expect(theme(doc).colors[0]).toMatchObject({ name: "colorPrimary", light: "#00b96b" });
+      });
+
+      test("a v5 page with fibers and no provider gets the default seed", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, {});
+        probeComponents(doc);
+        expect(theme(doc).colors[0]).toMatchObject({ name: "colorPrimary", light: "#1677ff" });
+      });
+
+      test("a v4 page with fibers and no provider gets no theme", () => {
+        const doc = buttons("ant-btn");
+        provide(doc, {});
+        probeComponents(doc);
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+
+      test("a provider whose value getter throws leaves the components", () => {
+        const doc = buttons("ant-btn");
+        provide(doc, {
+          get value(): object {
+            throw new Error("boom");
+          },
+        });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+
+      test("a v5 provider whose value getter throws gets no theme, not the default seed", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        provide(doc, {
+          get value(): object {
+            throw new Error("boom");
+          },
+        });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
+
+      test("a v5 provider whose token throws on every read gets no theme", () => {
+        const doc = buttons("ant-btn css-1rwa7y7");
+        const token = new Proxy(
+          {},
+          {
+            get(): never {
+              throw new Error("boom");
+            },
+          }
+        );
+        provide(doc, { value: { token } });
+        probeComponents(doc);
+        expect(found(doc.querySelector("button")).name).toBe("Button");
+        expect(doc.documentElement.hasAttribute(LIBRARY_ATTRIBUTE)).toBe(false);
+      });
     });
 
     test("no theme in the fibers writes none", () => {

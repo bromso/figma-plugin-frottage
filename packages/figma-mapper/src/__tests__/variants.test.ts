@@ -293,6 +293,22 @@ describe("names from a UI library", () => {
     expect(p.report.warnings).toContain("2 components named by Bootstrap's classes.");
   });
 
+  test("Ant Design's components are counted under Ant Design's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Ant Design", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Tag") }),
+      button("d", { variant: "outline" }, { found: named("Tag") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Ant Design's classes.");
+  });
+
   test("one set is a component, not components", () => {
     const p = plan([
       button("a", { variant: "outline" }, { found: lib("Button") }),

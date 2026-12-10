@@ -51,3 +51,21 @@ test("disabled comes from the class, the attribute or aria-disabled", () => {
 test("an element no row names is null", () => {
   expect(flatComponent(el("nope"), rows)).toBeNull();
 });
+
+test("a fallback sets a key no earlier entry set", () => {
+  const rows: FlatRow[] = [
+    {
+      base: ["w"],
+      name: "W",
+      props: [
+        { key: "color", when: ["w-red"], value: "red" },
+        { key: "color", fallback: "plain" },
+      ],
+    },
+  ];
+  const doc = new Window().document as unknown as Document;
+  doc.body.innerHTML = '<div class="w w-red"></div>';
+  expect(flatComponent(doc.body.firstElementChild as Element, rows)?.props.color).toBe("red");
+  doc.body.innerHTML = '<div class="w"></div>';
+  expect(flatComponent(doc.body.firstElementChild as Element, rows)?.props.color).toBe("plain");
+});

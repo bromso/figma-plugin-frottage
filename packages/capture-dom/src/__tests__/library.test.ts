@@ -124,4 +124,92 @@ describe("readLibrary", () => {
     const edge = withColors([{ name: "a".repeat(60), kind: "scale", light: "#fff" }]);
     expect(library?.safeParse(read(edge)).success).toBe(true);
   });
+
+  describe("an adapter with a theme element", () => {
+    const BUTTONS = '<button class="ant-btn css-var-a"></button>'.repeat(3);
+    const ATTR = JSON.stringify({
+      library: "antd",
+      label: "Ant Design",
+      colors: [{ name: "colorPrimary", kind: "semantic", light: "#111111" }],
+    });
+    const styleOf = (entries: Record<string, string>) => {
+      const names = Object.keys(entries);
+      return Object.assign(
+        { length: names.length },
+        Object.fromEntries(names.map((n, i) => [i, n])),
+        { getPropertyValue: (n: string) => entries[n] ?? "" }
+      );
+    };
+    function stub(doc: Document, entries: Record<string, string> | (() => unknown)) {
+      const target = doc.querySelector(".css-var-a");
+      const view = doc.defaultView as unknown as {
+        getComputedStyle: (el: Element) => unknown;
+      };
+      const original = view.getComputedStyle.bind(view);
+      view.getComputedStyle = (el: Element) =>
+        el === target
+          ? typeof entries === "function"
+            ? entries()
+            : styleOf(entries)
+          : original(el);
+    }
+    const VARS = { "--ant-color-primary": "#1677ff", "--ant-color-bg-container": "#ffffff" };
+
+    test("an adapter's theme element wins over the probe's attribute", () => {
+      // happy-dom's computed style does not list custom properties, so it is stubbed here.
+      const doc = page(ATTR, BUTTONS);
+      stub(doc, VARS);
+      const found = readLibrary(doc, {}, isColor);
+      expect(found?.library).toBe("antd");
+      expect(found?.colors.map((c) => c.name)).toEqual(["colorPrimary", "colorBgContainer"]);
+    });
+    test("with no variables, the probe's attribute is used", () => {
+      const doc = page(ATTR, BUTTONS);
+      expect(readLibrary(doc, {}, isColor)?.colors.map((c) => c.name)).toEqual(["colorPrimary"]);
+    });
+    test("custom properties are read with bounds", () => {
+      const entries: Record<string, string> = {};
+      let reads = 0;
+      const many = {
+        length: 10000,
+        getPropertyValue: () => "#fff",
+      } as Record<string | number, unknown>;
+      for (let i = 0; i < 10000; i++) {
+        Object.defineProperty(many, i, {
+          get: () => {
+            reads++;
+            return `--ant-color-n${i}`;
+          },
+        });
+      }
+      const doc = page(undefined, BUTTONS);
+      stub(doc, () => many);
+      readLibrary(doc, {}, isColor);
+      expect(reads).toBeLessThanOrEqual(5000);
+      expect(reads).toBeGreaterThan(0);
+      entries["--ant-color-primary"] = "#1677ff";
+      entries["--ant-color-long"] = `#${"0".repeat(60)}`;
+      const doc2 = page(undefined, BUTTONS);
+      stub(doc2, entries);
+      expect(readLibrary(doc2, {}, isColor)?.colors.map((c) => c.name)).toEqual(["colorPrimary"]);
+    });
+    test("root variables never reach a themeElement adapter's reader", () => {
+      const doc = page(ATTR, BUTTONS);
+      const found = readLibrary(
+        doc,
+        { "--ant-color-primary": "#1677ff", "--ant-blue-6": "#1677ff" },
+        isColor
+      );
+      expect(found?.colors.map((c) => c.name)).toEqual(["colorPrimary"]);
+      const bare = readLibrary(page(undefined, BUTTONS), VARS, isColor);
+      expect(bare).toBeUndefined();
+    });
+    test("a throwing computed style reads as no variables", () => {
+      const doc = page(ATTR, BUTTONS);
+      stub(doc, () => {
+        throw new Error("boom");
+      });
+      expect(readLibrary(doc, {}, isColor)?.colors.map((c) => c.name)).toEqual(["colorPrimary"]);
+    });
+  });
 });

@@ -51,7 +51,7 @@ refuse "$breakpoints" "$zod" zod
 refuse "$breakpoints" "$fflate" fflate
 refuse "$components" "$zod" zod
 refuse "$components" "$fflate" fflate
-# Bootstrap's class table, 2026-12-07
-limit "$components" 16384
+# 16384 → 24576, 2026-12-10: Ant Design's class table (~4.4 KB) and seed theme; bundle 20774
+limit "$components" 24576
 
 echo "Bundle boundaries hold"

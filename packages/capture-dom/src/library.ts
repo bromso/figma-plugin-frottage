@@ -65,16 +65,54 @@ function fromAttribute(doc: Document, isColor: (v: string) => boolean): Library 
   }
 }
 
+const MAX_PROPERTIES = 5000;
+
+// The custom properties a style declares, bounded in count and in value length.
+export function customProperties(el: Element): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    const view = el.ownerDocument.defaultView;
+    const style = view?.getComputedStyle(el);
+    if (!style) return out;
+    const end = Math.min(style.length, MAX_PROPERTIES);
+    for (let i = 0; i < end; i++) {
+      const name = style[i];
+      if (typeof name !== "string" || !name.startsWith("--")) continue;
+      const value = style.getPropertyValue(name).trim();
+      if (value.length <= MAX_LIBRARY_TEXT) out[name] = value;
+    }
+  } catch {
+    return {};
+  }
+  return out;
+}
+
+function safely<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
 export function readLibrary(
   doc: Document,
   cssCustomProperties: Record<string, string>,
   isColor: (v: string) => boolean
 ): Library | undefined {
+  const adapter = safely(() => detectLibrary(doc));
+  const full = adapter ? adapterById(adapter.id) : undefined;
+  if (full?.themeElement && full.themeFromCss) {
+    const el = safely(() => full.themeElement?.(doc));
+    const fromElement = el
+      ? safely(() => full.themeFromCss?.(customProperties(el), isColor))
+      : undefined;
+    const theme = fromElement ? validTheme(fromElement, isColor) : undefined;
+    if (theme && theme.colors.length > 0) return theme;
+    return fromAttribute(doc, isColor);
+  }
   const fromProbe = fromAttribute(doc, isColor);
   if (fromProbe) return fromProbe;
-  const adapter = detectLibrary(doc);
-  const theme: LibraryTheme | null | undefined = adapter
-    ? adapterById(adapter.id)?.themeFromCss?.(cssCustomProperties, isColor)
-    : undefined;
+  const theme: LibraryTheme | null | undefined = full?.themeFromCss?.(cssCustomProperties, isColor);
   return theme ? validTheme(theme, isColor) : undefined;
 }

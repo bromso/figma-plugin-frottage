@@ -132,16 +132,25 @@ export function findReact(
 const MAX_THEME_ELEMENTS = 2000;
 const MAX_THEME_ROOTS = 200;
 
-type Has = (value: object) => boolean;
+type ReadTheme = (props: object) => object | undefined;
 
-// The `theme` prop `has` accepts on the nearest fiber above the element, or undefined.
-function nearestTheme(el: Element, has: Has, seen?: Set<Fiber>): object | undefined {
+// Whether React rendered the element (it left a fiber on it).
+export function hasFiber(el: Element): boolean {
+  try {
+    return fiberOf(el) !== null;
+  } catch {
+    return false;
+  }
+}
+
+// The theme `read` takes from the props of the nearest fiber above the element, or undefined.
+function nearestTheme(el: Element, read: ReadTheme, seen?: Set<Fiber>): object | undefined {
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH && !seen?.has(fiber); depth++) {
     seen?.add(fiber);
-    const props = fiber.memoizedProps as { theme?: unknown } | null | undefined;
-    const theme = props && typeof props === "object" ? props.theme : undefined;
-    if (theme && typeof theme === "object" && has(theme)) return theme;
+    const props = fiber.memoizedProps;
+    const theme = props && typeof props === "object" ? read(props) : undefined;
+    if (theme && typeof theme === "object") return theme;
     fiber = fiber.return;
   }
   return undefined;
@@ -151,16 +160,24 @@ function nearestTheme(el: Element, has: Has, seen?: Set<Fiber>): object | undefi
 // sampled evenly), each read up to its nearest theme, so a theme nested inside an app's outer one
 // wins where it wraps the library's components; ties go to the first found. Without one there, the
 // first theme above the page's first elements. Each element is read apart, since the page's
-// objects can throw.
-export function findTheme(doc: Document, has: Has, roots: readonly Element[] = []): unknown {
+// objects can throw. Undefined when none was found; null when none was found and a read threw,
+// so a page that hides its theme is told apart from one that has none.
+export function findTheme(
+  doc: Document,
+  read: ReadTheme,
+  roots: readonly Element[] = []
+): object | null | undefined {
+  let threw = false;
   // Counted in full first, so a tie goes to the first found, not the first to reach the count.
   const counts = new Map<object, number>();
   const step = Math.max(1, Math.ceil(roots.length / MAX_THEME_ROOTS));
   for (let i = 0; i < roots.length; i += step) {
     try {
-      const theme = nearestTheme(roots[i], has);
+      const theme = nearestTheme(roots[i], read);
       if (theme) counts.set(theme, (counts.get(theme) ?? 0) + 1);
-    } catch {}
+    } catch {
+      threw = true;
+    }
   }
   let best: object | undefined;
   let most = 0;
@@ -176,9 +193,11 @@ export function findTheme(doc: Document, has: Has, roots: readonly Element[] = [
   for (const el of doc.body?.querySelectorAll("*") ?? []) {
     if (++checked > MAX_THEME_ELEMENTS) break;
     try {
-      const theme = nearestTheme(el, has, seen);
+      const theme = nearestTheme(el, read, seen);
       if (theme) return theme;
-    } catch {}
+    } catch {
+      threw = true;
+    }
   }
-  return undefined;
+  return threw ? null : undefined;
 }

@@ -1,3 +1,5 @@
+export { antd } from "./antd";
+export { antdComponent } from "./antd/classes";
 export { bootstrap } from "./bootstrap";
 export { bootstrapComponent } from "./bootstrap/classes";
 export * from "./flat-classes";
