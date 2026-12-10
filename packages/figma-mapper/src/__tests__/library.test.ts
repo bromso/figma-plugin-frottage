@@ -25,6 +25,11 @@ function text(id: string, css: string, n: number): TextNode {
   return textNode(id, { text: "x".repeat(n), runs: [run({ end: n, color: rgba(css) })] });
 }
 
+const antd = (colors: Colour[]): Theme => ({
+  library: "antd",
+  label: "Ant Design",
+  colors,
+});
 const theme = (colors: Colour[]): Theme => ({ library: "mui", label: "MUI", colors });
 const bootstrap = (colors: Colour[]): Theme => ({
   library: "bootstrap",
@@ -576,6 +581,48 @@ describe("Bootstrap", () => {
     expect(p.report.warnings.some((w) => w.includes("colours named from Bootstrap's theme."))).toBe(
       true
     );
+  });
+});
+
+describe("Ant Design", () => {
+  const withAntd = (children: CaptureNode[], colors: Colour[], tokens: object = {}) => {
+    const c = capture(children, null, tokens);
+    c.tokens.library = antd(colors);
+    return c;
+  };
+  const seed: Colour[] = [
+    { name: "colorPrimary", kind: "semantic", light: "#00b96b" },
+    { name: "colorSuccess", kind: "semantic", light: "#52c41a" },
+    { name: "colorWarning", kind: "semantic", light: "#faad14" },
+    { name: "colorError", kind: "semantic", light: "#ff4d4f" },
+    { name: "colorInfo", kind: "semantic", light: "#1677ff" },
+  ];
+
+  test("v6: a container fill binds colorBgContainer", () => {
+    const c = withAntd(
+      [filled("a", "#ffffff")],
+      [
+        { name: "colorBgContainer", kind: "semantic", light: "#ffffff" },
+        { name: "colorText", kind: "semantic", light: "rgba(0,0,0,0.88)" },
+        { name: "blue10", kind: "scale", light: "#001d66" },
+      ]
+    );
+    expect(fillKey(plan(c), "a")).toBe("theme:color/colorBgContainer");
+  });
+
+  test("v5 seed: a primary fill binds colorPrimary, a success fill colorSuccess", () => {
+    const c = withAntd([filled("a", "#00b96b"), filled("b", "#52c41a")], seed);
+    const p = plan(c);
+    expect(fillKey(p, "a")).toBe("theme:color/colorPrimary");
+    expect(fillKey(p, "b")).toBe("theme:color/colorSuccess");
+  });
+
+  test("Ant Design's colour report line", () => {
+    const c = withAntd([filled("a", "#00b96b"), filled("b", "#52c41a")], seed);
+    const p = plan(c);
+    expect(
+      p.report.warnings.some((w) => w.includes("colours named from Ant Design's theme."))
+    ).toBe(true);
   });
 });
 

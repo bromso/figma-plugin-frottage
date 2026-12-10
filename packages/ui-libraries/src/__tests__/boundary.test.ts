@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const PACKAGES = ["component-probe", "capture-dom", "capture-schema", "figma-mapper"];
-const MUI_PATTERN = /\bMUI\b|Mui[A-Z]|mui\.|\b[Bb]ootstrap\b|["']--bs-/;
+const MUI_PATTERN =
+  /\bMUI\b|Mui[A-Z]|mui\.|\b[Bb]ootstrap\b|["']--bs-|Ant Design|\bantd\b|ant-btn|["'`]--ant-/;
 const PACKAGES_DIR = join(import.meta.dir, "..", "..", "..");
 
 function sourceFiles(dir: string): string[] {
