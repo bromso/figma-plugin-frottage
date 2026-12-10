@@ -31,4 +31,11 @@ export type LibraryAdapter = {
   // A theme to fall back on when the page's code names none, read where the library keeps its defaults.
   defaultCodeTheme?(doc: Document): object | undefined;
   themeFromCss?(props: Record<string, string>, isColor: IsColor): LibraryTheme | null;
+  // The props a library's own component fiber holds for an element it names `name`: an object
+  // once the walk reaches that fiber (empty when it holds none), undefined to keep walking.
+  codeProps?(
+    name: string,
+    fiberName: string,
+    props: object
+  ): Record<string, string | boolean> | undefined;
 };

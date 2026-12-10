@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ADAPTERS, type LibraryAdapter, type LibraryComponent } from "@repo/ui-libraries";
 import { Window } from "happy-dom";
 import {
   ATTRIBUTE,
@@ -627,6 +628,220 @@ describe("probeComponents", () => {
     });
   });
 
+  describe("a UI library whose props are in its own component's fiber", () => {
+    // A library whose classes name components, whose props only its own fibers hold.
+    const calls: string[] = [];
+    const LIB = { label: "Lib", name: "Button" };
+    const testAdapter: LibraryAdapter = {
+      id: "test-lib",
+      label: "Lib",
+      detect: (doc) => doc.querySelector(".lib-btn, .lib-card") !== null,
+      component(el): LibraryComponent | null {
+        if (el.classList.contains("lib-card")) return { name: "Card", props: {} };
+        if (!el.classList.contains("lib-btn")) return null;
+        return {
+          name: "Button",
+          props: el.classList.contains("solid") ? { variant: "solid" } : {},
+        };
+      },
+      codeProps(_name, fiberName, props) {
+        calls.push(fiberName);
+        if (fiberName !== "Button" && fiberName !== "CardRoot") return undefined;
+        const p = props as Record<string, unknown>;
+        const out: Record<string, string> = {};
+        if (typeof p.variant === "string") out.variant = p.variant;
+        if (typeof p.colorPalette === "string") out.color = p.colorPalette;
+        return out;
+      },
+    };
+    beforeEach(() => {
+      calls.length = 0;
+      ADAPTERS.unshift(testAdapter);
+    });
+    afterEach(() => {
+      ADAPTERS.splice(ADAPTERS.indexOf(testAdapter), 1);
+    });
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+
+    test("a library's own fiber gives the props", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      fiber(
+        doc.querySelector("button"),
+        chain(
+          { type: forwardRef("chakra(button)"), memoizedProps: { as: "button" } },
+          {
+            type: named("Button"),
+            memoizedProps: { variant: "ghost", colorPalette: "gray", px: 2 },
+          },
+          { type: named("PrimaryCTA"), memoizedProps: { tone: "loud" } }
+        )
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "Button",
+        props: { variant: "ghost", color: "gray" },
+        library: LIB,
+      });
+    });
+
+    test("a site's wrapper above the library's fiber is named after the library", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      fiber(
+        doc.querySelector("button"),
+        chain(
+          { type: named("PrimaryCTA"), memoizedProps: { tone: "loud" } },
+          { type: named("Button"), memoizedProps: { variant: "ghost" } }
+        )
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "Button",
+        props: { variant: "ghost" },
+        library: LIB,
+      });
+    });
+
+    test("a minified code name is kept as codeName, its props dropped", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      fiber(
+        doc.querySelector("button"),
+        chain({ type: named("o"), memoizedProps: { variant: "x" } })
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "react",
+        name: "Button",
+        props: {},
+        codeName: "o",
+        library: LIB,
+      });
+    });
+
+    test("class props beat code props", () => {
+      const doc = page('<button class="lib-btn solid">Go</button>');
+      fiber(
+        doc.querySelector("button"),
+        chain({ type: named("Button"), memoizedProps: { variant: "ghost", colorPalette: "red" } })
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "solid", color: "red" });
+    });
+
+    test("code props beat markers", () => {
+      const doc = page('<button class="lib-btn" data-variant="outline" data-size="sm">Go</button>');
+      fiber(
+        doc.querySelector("button"),
+        chain({ type: named("Button"), memoizedProps: { variant: "ghost" } })
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "ghost", size: "sm" });
+    });
+
+    test("pass-through and context fibers are skipped", () => {
+      const doc = page('<div class="lib-card">x</div>');
+      fiber(
+        doc.querySelector("div"),
+        chain(
+          { type: forwardRef("CardClassNameContext"), memoizedProps: {} },
+          { type: forwardRef("CardStylesContext"), memoizedProps: {} },
+          { type: named("CardRoot"), memoizedProps: { variant: "outline" } }
+        )
+      );
+      probeComponents(doc);
+      expect(calls).toEqual(["CardRoot"]);
+      expect(found(doc.querySelector("div"))).toEqual({
+        source: "react",
+        name: "Card",
+        props: { variant: "outline" },
+        library: { label: "Lib", name: "Card" },
+      });
+    });
+
+    test("hosts and anonymous fibers don't count toward the 8 named fibers", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      const others = Array.from({ length: 7 }, (_, i) => [
+        { type: "div", memoizedProps: {} },
+        { type: named(""), memoizedProps: {} },
+        { type: named(`Wrap${i}`), memoizedProps: {} },
+      ]).flat();
+      fiber(
+        doc.querySelector("button"),
+        chain(...others, { type: named("Button"), memoizedProps: { variant: "ghost" } })
+      );
+      probeComponents(doc);
+      expect(calls).toHaveLength(8);
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "ghost" });
+    });
+
+    test("the walk stops after 8 named fibers", () => {
+      const doc = page('<button class="lib-btn">Go</button>');
+      const others = Array.from({ length: 8 }, (_, i) => ({
+        type: named(`Wrap${i}`),
+        memoizedProps: {},
+      }));
+      fiber(
+        doc.querySelector("button"),
+        chain(...others, { type: named("Button"), memoizedProps: { variant: "ghost" } })
+      );
+      probeComponents(doc);
+      expect(calls).toHaveLength(8);
+      expect(calls).not.toContain("Button");
+      expect(found(doc.querySelector("button")).props).toEqual({});
+    });
+
+    test("no fiber gives name and states only", () => {
+      const doc = page('<button class="lib-btn solid">Go</button>');
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "library",
+        name: "Button",
+        props: { variant: "solid" },
+        library: LIB,
+      });
+    });
+
+    test("a throwing props getter leaves the element its name", () => {
+      const doc = page('<button class="lib-btn solid">Go</button><a class="lib-btn">x</a>');
+      const throwing = { type: named("Button") };
+      Object.defineProperty(throwing, "memoizedProps", {
+        get() {
+          throw new Error("no");
+        },
+      });
+      fiber(doc.querySelector("button"), throwing);
+      fiber(
+        doc.querySelector("a"),
+        chain({ type: named("Button"), memoizedProps: { variant: "ghost" } })
+      );
+      probeComponents(doc);
+      expect(found(doc.querySelector("button"))).toEqual({
+        source: "library",
+        name: "Button",
+        props: { variant: "solid" },
+        library: LIB,
+      });
+      expect(found(doc.querySelector("a")).props).toEqual({ variant: "ghost" });
+    });
+
+    test("a throwing codeProps leaves the element its name", () => {
+      const doc = page('<button class="lib-btn solid">Go</button>');
+      fiber(doc.querySelector("button"), chain({ type: named("Button"), memoizedProps: {} }));
+      const original = testAdapter.codeProps;
+      testAdapter.codeProps = () => {
+        throw new Error("no");
+      };
+      try {
+        probeComponents(doc);
+      } finally {
+        testAdapter.codeProps = original;
+      }
+      expect(found(doc.querySelector("button")).props).toEqual({ variant: "solid" });
+    });
+  });
+
   describe("a UI library's theme", () => {
     const ROOTS =
       '<div class="MuiPaper-root"></div><div class="MuiTypography-root"></div><div class="MuiBox-root"></div>';
@@ -938,5 +1153,11 @@ describe("names", () => {
     expect(isPassThrough("CollapsibleContentImpl")).toBe(true);
     expect(isPassThrough("AccordionImplSingle")).toBe(true);
     expect(isPassThrough("ImplementationCard")).toBe(false);
+  });
+
+  test("chakra( wrappers are pass-through", async () => {
+    const { isPassThrough } = await import("../names");
+    expect(isPassThrough("chakra(div)")).toBe(true);
+    expect(isPassThrough("chakra(button)")).toBe(true);
   });
 });

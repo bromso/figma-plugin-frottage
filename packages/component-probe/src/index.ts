@@ -5,7 +5,7 @@ import { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } fr
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
 import { keepProps } from "./props";
-import { findReact, findTheme, hasFiber } from "./react";
+import { codePropsOf, findReact, findTheme, hasFiber } from "./react";
 import { findVue } from "./vue";
 
 export { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
@@ -77,6 +77,23 @@ function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): Fo
   return { source: code.source, name: code.name, props, ...library };
 }
 
+// A library that keeps its props in its own component's fiber (`codeProps`) names the element
+// itself: the code's readable name and its props are not used (a site's `PrimaryCTA` around the
+// library's Button is a Button), and a minified code name is kept only as `codeName`. The classes'
+// and attributes' props beat the fiber's, which beat the markers'.
+function fromLibraryCode(
+  lib: LibraryAdapter,
+  code: CodeComponent | undefined,
+  el: Element,
+  find: LibraryFind
+): FoundComponent {
+  const { label, name } = find;
+  const raw = codePropsOf(el, (fiberName, props) => lib.codeProps?.(name, fiberName, props));
+  const props = keepProps({ ...raw, ...find.props }, markerProps(el));
+  const codeName = code && isMinified(code.name) ? { codeName: code.name } : {};
+  return { source: code?.source ?? "library", name, props, ...codeName, library: { label, name } };
+}
+
 function inside(el: Element, roots: Set<Element>): boolean {
   for (let up = el.parentElement; up; up = up.parentElement) if (roots.has(up)) return true;
   return false;
@@ -135,7 +152,8 @@ export function probeComponents(doc: Document): number {
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
       let component: FoundComponent;
-      if (code) component = fromCode(code, el, fromLibrary);
+      if (fromLibrary && lib?.codeProps) component = fromLibraryCode(lib, code, el, fromLibrary);
+      else if (code) component = fromCode(code, el, fromLibrary);
       else if (fromLibrary) {
         const { label, name, props } = fromLibrary;
         component = { source: "library", name, props, library: { label, name } };
