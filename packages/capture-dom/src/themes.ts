@@ -142,12 +142,13 @@ function sentenceCase(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The mode a selector names, or null when it is not a root selector with a class or attribute. */
+/** The mode a selector names, or null when it is not a root selector with a class or attribute value. */
 function modeOfSelector(selector: string): string | null {
   const m = ROOT_SELECTOR.exec(selector);
   if (!m) return null;
   const [, prefix, cls, attr, dq, sq, bare] = m;
-  const name = cls ?? dq ?? sq ?? bare ?? attr;
+  // `[data-theme]` with no value holds for every value of the attribute: it is base, not a mode.
+  const name = cls ?? dq ?? sq ?? bare;
   if (!name) return null;
   // A bare `.card` could be anywhere on the page: only a name that reads as a theme counts.
   if (!prefix && !THEME_WORD.test(cls ?? attr ?? "") && !THEME_WORD.test(name)) return null;

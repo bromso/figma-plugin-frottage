@@ -159,3 +159,19 @@ test("a Chakra v2 page's [data-theme=dark] theme is its Dark mode", async ({ pag
     "rgba(255,255,255,0.92)"
   );
 });
+
+test("a Chakra v2 page's grouped [data-theme] base rule names no mode", async ({ page }) => {
+  const r = await pair(page, "/dark-chakra-v2-real.html");
+  expect(r.theme).toBe("Dark");
+  expect(r.same).toBe(true);
+  const twin = JSON.parse(r.twin) as Capture;
+  const modes = twin.tokens.themes?.map((t) => t.mode) ?? [];
+  expect(modes).not.toContain("Data theme");
+  expect(modes).toContain("Dark");
+  expect(twin.tokens.activeTheme).toBe("Light");
+  const dark = JSON.parse(r.other) as Capture;
+  expect(customProps(dark)["--chakra-colors-chakra-body-text"].replace(/\s/g, "")).toBe(
+    "rgba(255,255,255,0.92)"
+  );
+  expect(customProps(dark)["--chakra-colors-gray-500"].toLowerCase()).toBe("#718096");
+});
