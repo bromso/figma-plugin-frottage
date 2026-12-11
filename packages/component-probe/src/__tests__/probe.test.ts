@@ -1750,6 +1750,105 @@ describe("a Mantine page rendered by React", () => {
   });
 });
 
+describe("a UI library that names components in its code", () => {
+  // A library whose elements carry no classes: only its own fibers say which component it is.
+  const hookAdapter: LibraryAdapter = {
+    id: "test-code-lib",
+    label: "Lib",
+    detect: () => true,
+    component: () => null,
+    codeComponent: (fibers) =>
+      fibers[0]?.name === "Lib.Widget" ? { name: "Widget", props: {} } : null,
+    codeProps: () => ({ size: "lg" }),
+  };
+  afterEach(() => {
+    const at = ADAPTERS.indexOf(hookAdapter);
+    if (at >= 0) ADAPTERS.splice(at, 1);
+  });
+  // A Widget rendering a button with a span inside, as React links them: the Widget's `child` is
+  // the button's host fiber, which is the span's `return`.
+  const widgetPage = (above: object | null = null) => {
+    const doc = page("<button><span>Go</span></button>");
+    const button = doc.querySelector("button") as Element;
+    const span = doc.querySelector("span") as Element;
+    const widget: Record<string, unknown> = {
+      type: named("Lib.Widget"),
+      memoizedProps: { size: "lg" },
+      return: above,
+    };
+    const buttonHost = { type: "button", stateNode: button, return: widget };
+    widget.child = buttonHost;
+    Object.assign(button, { __reactFiber$x: buttonHost });
+    Object.assign(span, { __reactFiber$x: { type: "span", stateNode: span, return: buttonHost } });
+    return { doc, button, span };
+  };
+  const WIDGET = {
+    source: "react",
+    name: "Widget",
+    props: { size: "lg" },
+    library: { label: "Lib", name: "Widget" },
+  };
+
+  test("a library that names in code names the root host", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, button } = widgetPage();
+    probeComponents(doc);
+    expect(found(button)).toEqual(WIDGET);
+  });
+
+  test("an inner element of that component is not named", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, span } = widgetPage();
+    probeComponents(doc);
+    expect(found(span)).toBeNull();
+  });
+
+  test("a site wrapper above keeps the library name", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, button } = widgetPage({
+      type: named("BuyWidget"),
+      memoizedProps: { plan: "pro" },
+      return: null,
+    });
+    probeComponents(doc);
+    expect(found(button)).toEqual(WIDGET);
+  });
+
+  test("an adapter without the hook is unchanged", () => {
+    // Registered last, the hook's adapter is present but the page is Mantine's.
+    ADAPTERS.push(hookAdapter);
+    const doc = page(
+      '<div class="mantine-Text-root"></div><div class="mantine-Group-root"></div><div class="mantine-Stack-root"></div><button class="mantine-Button-root" data-variant="light" id="b">Buy</button><div id="p"></div>'
+    );
+    doc.documentElement.setAttribute("data-mantine-color-scheme", "light");
+    const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+      let parent: object | null = null;
+      for (const [name, props] of [...fibers].reverse()) {
+        parent = { type: named(name), memoizedProps: props, return: parent };
+      }
+      fiber(el, parent as object);
+    };
+    chain(
+      doc.querySelector("#b"),
+      ["@mantine/core/Button", { color: "grape", variant: "light" }],
+      ["BuyButton", { plan: "pro" }]
+    );
+    chain(doc.querySelector("#p"), ["Lib.Widget", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual({
+      source: "react",
+      name: "Button",
+      props: { variant: "light", color: "grape" },
+      library: { label: "Mantine", name: "Button" },
+    });
+    expect(found(doc.querySelector("#p"))).toEqual({
+      source: "react",
+      name: "Lib.Widget",
+      props: { plan: "pro" },
+    });
+  });
+});
+
 describe("keepProps", () => {
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({

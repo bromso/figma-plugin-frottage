@@ -1,11 +1,11 @@
 // Finds a page's components and their props, in the page's own JavaScript world, and tags each
 // one's root element with them for the capture to read.
-import { detectLibrary, type LibraryAdapter } from "@repo/ui-libraries";
+import { detectLibrary, type LibraryAdapter, type LibraryComponent } from "@repo/ui-libraries";
 import { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
 import { keepProps } from "./props";
-import { codePropsOf, findReact, findTheme, hasFiber } from "./react";
+import { codePropsOf, findReact, findTheme, hasFiber, namedFibers } from "./react";
 import { findVue } from "./vue";
 
 export { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
@@ -48,8 +48,19 @@ function libraryOf(doc: Document): LibraryAdapter | null {
 // bounds a `data-slot` name meets, and a label the schema accepts. Its props pass the privacy rule
 // here, since `keepProps` trusts what fills the code's.
 function libraryFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
+  return asFind(lib, () => lib.component(el));
+}
+
+// The library's name for an element its classes leave unnamed, read from the element's fibers
+// (`codeComponent`), held to the same bounds.
+function libraryCodeFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
+  if (!lib.codeComponent) return null;
+  return asFind(lib, () => lib.codeComponent?.(namedFibers(el), el) ?? null);
+}
+
+function asFind(lib: LibraryAdapter, read: () => LibraryComponent | null): LibraryFind | null {
   try {
-    const component = lib.component(el);
+    const component = read();
     const name = component?.name;
     if (!component || typeof name !== "string" || !LABEL.test(lib.label)) return null;
     if (name.length === 0 || name.length > 40 || /[=,|]/.test(name)) return null;
@@ -209,17 +220,24 @@ export function probeComponents(doc: Document): number {
   // The elements the library names, in document order, for its theme.
   const libraryRoots: Element[] = [];
   for (const el of doc.querySelectorAll("*")) {
-    const fromLibrary = libraryAt(el);
+    let fromLibrary = libraryAt(el);
+    const reactCode = react.get(el);
+    // A library that names its components in code names an element its classes don't, when the
+    // element is the root of its nearest named component: React found a component on it, which it
+    // does only where the walk up met no component whose first element is another one.
+    const fromHook = !fromLibrary && reactCode && lib ? libraryCodeFind(lib, el) : null;
+    fromLibrary ??= fromHook;
     // A library's layout or text primitive on its own page is a plain layer, unless the library
     // names the element itself.
-    let code = react.get(el) ?? vue.get(el);
+    let code = reactCode ?? vue.get(el);
     if (code && !fromLibrary && isPrimitive(lib, code.name)) code = undefined;
     if (fromLibrary) libraryRoots.push(el);
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
       let component: FoundComponent;
-      if (fromLibrary && lib?.codeProps) component = fromLibraryCode(lib, code, el, fromLibrary);
-      else if (code) {
+      if (fromLibrary && lib && (lib.codeProps || fromHook)) {
+        component = fromLibraryCode(lib, code, el, fromLibrary);
+      } else if (code) {
         const slot = yielded.get(el);
         const slotName = slot ? markerName(el) : null;
         if (code.nearest && fromLibrary && lib?.headless === true) {

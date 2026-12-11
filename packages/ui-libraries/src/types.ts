@@ -47,4 +47,11 @@ export type LibraryAdapter = {
     name: string,
     fibers: readonly { name: string; props: object }[]
   ): Record<string, string | boolean> | undefined;
+  // The library's name for an element its classes don't name, read from its code: `fibers` as
+  // `codeProps` gets them. Asked only for an element that is the root of its nearest named
+  // component, so an inner element of the library's component is never named after it.
+  codeComponent?(
+    fibers: readonly { name: string; props: object }[],
+    el: Element
+  ): LibraryComponent | null;
 };
