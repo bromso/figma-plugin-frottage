@@ -118,6 +118,7 @@ True when `<html>`'s computed style has `--heroui-primary` or `--nextui-primary`
 - Only React pages with readable fibers: a page whose fibers can't be read (no React DevTools hook data) gets the palette but no components.
 - A site's own component rooted on a HeroUI component keeps the HeroUI name (the existing rule), and one rooted on a HeroUI primitive stays unnamed (Mantine's known limit).
 - Tabs' variant, size and colour aren't read (unnamed fiber); a Tab set varies only by selected/disabled.
+- HeroUI components with no readable code name (Tabs' root) write generic `data-slot` parts (`base`, `label`, `title`…). On a site that also has its own component with that name, those parts come through as marker components under it — v2.heroui.com's own `Base` component gives 14 stray `Base` markers on the tabs page. This predates HeroUI support (the same markers appeared before this branch); parts under a *named* HeroUI internal are kept as layers.
 - One colour scheme.
 - Responsive or theme-level default props aren't read.
 
@@ -137,7 +138,7 @@ True when `<html>`'s computed style has `--heroui-primary` or `--nextui-primary`
 
 ## Built (2026-12-11)
 
-- To keep HeroUI within its ~4 KB budget, the Snippet, Kbd and ListboxItem rows were cut (the planned cut order); probe bundle 41580 → 45487 bytes, limit 49152 unchanged. Reverting commit f0a21e5 brings them back.
+- To keep HeroUI within its ~4 KB budget, the Snippet, Kbd and ListboxItem rows were cut (the planned cut order); probe bundle 41580 → 45487 bytes (45615 after the final review's data-slot fix: +4224 over the 41391 baseline), limit 49152 unchanged. Reverting commit f0a21e5 brings them back.
 - The adapter reads its palette through `themeElement` (`<html>`), because the capture's root-variable filter keeps only colour and length values and HeroUI's are bare HSL components.
 
 ## Real-page check (2026-12-11, branch build, v2.heroui.com, dark scheme as served, mapped without Figma)
