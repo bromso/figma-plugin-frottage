@@ -106,3 +106,39 @@ test("data-disabled counts as disabled", () => {
   ];
   expect(flatComponent(el("x", { "data-disabled": "" }), rows)?.props).toEqual({ disabled: true });
 });
+
+const attrRows = (empty?: string): FlatRow[] => [
+  {
+    base: ["a"],
+    name: "A",
+    props: [{ key: "color", attrValue: "data-accent-color", ...(empty ? { empty } : {}) }],
+  },
+];
+
+test("attrValue reads the value", () => {
+  expect(flatComponent(el("a", { "data-accent-color": "jade" }), attrRows())?.props.color).toBe(
+    "jade"
+  );
+});
+
+test("attrValue uses empty for an empty value", () => {
+  expect(flatComponent(el("a", { "data-accent-color": "" }), attrRows("accent"))?.props.color).toBe(
+    "accent"
+  );
+});
+
+test("attrValue without empty skips an empty value", () => {
+  expect(flatComponent(el("a", { "data-accent-color": "" }), attrRows())?.props).not.toHaveProperty(
+    "color"
+  );
+});
+
+test("attrValue skips an absent attribute", () => {
+  expect(flatComponent(el("a"), attrRows("accent"))?.props).not.toHaveProperty("color");
+});
+
+test("attrValue skips a value over MAX_LIBRARY_TEXT", () => {
+  expect(
+    flatComponent(el("a", { "data-accent-color": "x".repeat(61) }), attrRows())?.props
+  ).not.toHaveProperty("color");
+});
