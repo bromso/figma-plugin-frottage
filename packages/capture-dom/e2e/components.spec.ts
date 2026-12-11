@@ -159,3 +159,17 @@ test("the theme nearest the library's components wins over an app's outer one", 
 test("a page without a UI library has no tokens.library", async ({ page }) => {
   expect((await capture(page)).tokens.library).toBeUndefined();
 });
+
+test("a Base UI page's widgets are named by their role and state attributes", async ({ page }) => {
+  const c = await capture(page, { path: "/base-ui.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of ["Checkbox", "Tab", "AccordionItem", "Progress"]) {
+    expect(found).toContainEqual({ name, library: "Base UI" });
+  }
+  expect(components(c).find((f) => f.component?.name === "Checkbox")?.component?.props).toEqual({
+    checked: true,
+  });
+});

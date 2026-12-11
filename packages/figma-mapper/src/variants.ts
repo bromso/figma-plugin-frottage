@@ -1623,7 +1623,7 @@ export function componentLines(
     lines.push(`${n} component${n === 1 ? "" : "s"} named by shadcn markers.`);
   }
   for (const [label, n] of found.fromLibrary ?? []) {
-    lines.push(`${n} component${n === 1 ? "" : "s"} named by ${label}'s classes.`);
+    lines.push(`${n} component${n === 1 ? "" : "s"} named by ${label}.`);
   }
   for (const { from, label, name } of found.libraryNamed ?? []) {
     lines.push(`A component named "${from}" in the code is ${label}'s ${name}.`);

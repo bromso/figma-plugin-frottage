@@ -136,8 +136,19 @@ export function probeComponents(doc: Document): number {
   clearComponents(doc);
   const lib = libraryOf(doc);
   const libraryFinds = new Map<Element, LibraryFind | null>();
+  const yielded = new Map<Element, LibraryFind>();
   const libraryAt = (el: Element): LibraryFind | null => {
     if (!lib) return null;
+    // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
+    if (lib.headless === true && el.hasAttribute("data-slot")) {
+      // Remember that the library would have named it: the marker pass then names it whatever
+      // else the page's code and library name.
+      try {
+        const hit = libraryFind(lib, el);
+        if (hit) yielded.set(el, hit);
+      } catch {}
+      return null;
+    }
     let hit = libraryFinds.get(el);
     if (hit === undefined) {
       hit = libraryFind(lib, el);
@@ -184,8 +195,17 @@ export function probeComponents(doc: Document): number {
   const codeRoots = new Set(found.keys());
   for (const el of marked) {
     const name = markerName(el);
-    if (name && (codeNames.size === 0 || codeNames.has(name)) && !inside(el, codeRoots)) {
-      found.set(el, { source: "marker", name, props: keepProps({}, markerProps(el)) });
+    if (
+      name &&
+      (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
+      !inside(el, codeRoots)
+    ) {
+      // A headless library's props (Base UI's checked, selected) fill what the markers lack.
+      found.set(el, {
+        source: "marker",
+        name,
+        props: keepProps(markerProps(el), yielded.get(el)?.props),
+      });
     }
   }
   for (const [el, component] of found) el.setAttribute(ATTRIBUTE, JSON.stringify(component));

@@ -29,6 +29,15 @@ describe("componentOf", () => {
     const coded = { ...BUTTON, codeName: "o", library: { label: "MUI", name: "Button" } };
     expect(componentOf(tagged(JSON.stringify(coded)))).toEqual(coded as never);
   });
+  test("reads a Base UI component with its checked state", () => {
+    const box = {
+      source: "library",
+      name: "Checkbox",
+      props: { checked: true },
+      library: { label: "Base UI", name: "Checkbox" },
+    };
+    expect(componentOf(tagged(JSON.stringify(box)))).toEqual(box as never);
+  });
   test("keeps only the library's known fields", () => {
     const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
     expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({
