@@ -132,3 +132,21 @@ True when `<html>` carries `data-mantine-color-scheme` (written by `MantineProvi
 - File layout inside `mantine/`.
 - Exact fixture markup.
 - Which input siblings (PasswordInput, NumberInput, MultiSelect, Autocomplete, NativeSelect) get rows, by what stage 1 finds on the page.
+
+## Real-page check (2026-12-11, branch build, mantine.dev, mapped without Figma)
+
+| Page | Components named by Mantine | Sets (props) | Palette (captured → variables) |
+|---|---|---|---|
+| core/button | 6 | Button ×14 (Color, Radius, Variant, Size, Loading), Tab, ActionIcon, SegmentedControlItem | 239 → 167 |
+| core/badge | 5 | Badge ×12 (Color, Radius, Variant, Size, Circle), Tab, ActionIcon | 165 |
+| core/checkbox | 8 | Checkbox ×11 (Color, Variant, Checked, Size), Button, Tab, ActionIcon, SegmentedControlItem | 168 |
+| core/tabs | 6 | Tab ×10 (Variant, Selected, Orientation), ActionIcon, SegmentedControlItem | 167 |
+| core/text-input | 6 | TextInput (Radius), Tab, ActionIcon, SegmentedControlItem | 165 |
+| core/accordion | 9 | ActionIcon (Color, Variant, Size), Tab, SegmentedControlItem; AccordionItem, AccordionControl, Avatar, Kbd as single components | 165 |
+| core/pagination | 7 | PaginationControl ×6 (Color, Selected), Button, Switch, Tab, ActionIcon | 164 |
+
+- No `@mantine/…` code name and no layout part (Box, Group, Stack, Text, Paper, UnstyledButton, InputWrapper) became a component.
+- The palette holds the semantic colours, `primary/*`, every standard scale and the docs site's own custom scales (ocean-blue, oklch-blue, bright-pink, virtual, adaptive) — 239 colours on the button page, under the 300 cap.
+- `Color=default` on some Button and Badge variants means the colour was a value Tracer doesn't keep (a `var(…)` or gradient); `Variant=danger|primary` are the docs site's custom variants, written as measured.
+- One component is named `component`: the docs site's own demo wrapper (a site code name, not Mantine), the existing behaviour for any site name.
+- Probe bundle: 37393 → 41391 bytes (+3998), limit 49152 unchanged.
