@@ -11,7 +11,7 @@ export const BASE_UI_DIALECT: HeadlessDialect = {
     Select: "[data-placeholder],[data-popup-open]",
     // Only some sliders carry data-base-ui-slider-control; every one has a thumb (data-index) holding a range input.
     Slider:
-      '[data-orientation]:has([data-base-ui-slider-control], [data-orientation][data-index] > input[type="range"])',
+      '[role=group][data-orientation]:has([data-base-ui-slider-control], [data-orientation][data-index] > input[type="range"])',
     Progress: "[data-progressing],[data-complete],[data-indeterminate]",
     // The header around the trigger carries the same index and state; it holds the trigger directly.
     AccordionItem:

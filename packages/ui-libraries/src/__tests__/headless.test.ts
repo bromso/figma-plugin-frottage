@@ -95,6 +95,7 @@ test("the table", () => {
     "Checkbox",
     "Switch",
     "Radio",
+    "Toggle",
     "Tab",
     "Select",
     "Slider",
@@ -102,4 +103,24 @@ test("the table", () => {
     "AccordionItem",
     "AccordionTrigger",
   ]);
+});
+
+test("a Toggle row names a pressed element when the dialect marks it", () => {
+  const dialect: HeadlessDialect = {
+    marks: { Toggle: "[data-x=on],[data-x=off]" },
+    states: { pressed: [{ attr: "data-x", equals: "on" }] },
+  };
+  expect(read('<button data-x="on"></button>', dialect)).toEqual({
+    name: "Toggle",
+    props: { pressed: true },
+  });
+  expect(read('<button data-x="off"></button>', dialect)).toEqual({ name: "Toggle", props: {} });
+});
+
+test("a Slider root with no role matches when the dialect's mark does", () => {
+  const dialect: HeadlessDialect = { marks: { Slider: "span[data-orientation]" }, states: {} };
+  expect(read('<span data-orientation="vertical"></span>', dialect)).toEqual({
+    name: "Slider",
+    props: { orientation: "vertical" },
+  });
 });
