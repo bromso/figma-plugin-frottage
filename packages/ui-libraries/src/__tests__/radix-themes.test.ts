@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_LIBRARY_COLORS } from "@repo/capture-schema/component-rules";
 import { Window } from "happy-dom";
+import { radixComponent } from "../radix";
 import {
   isRadixThemes,
   RADIX_THEMES_PRIMITIVES,
@@ -14,6 +15,8 @@ import {
 
 // Measured on radix-ui.com/themes/playground on 2026-12-11 (production build): one element per table
 // row, plus a bare Radix Primitives accordion copied from fixtures/radix.html. SVGs and long text trimmed.
+// Derived from measured rows by changing one attribute (not measured on their own): Select open, Radio
+// checked/unchecked, inactive Tab, inactive TabNavLink, SegmentedControlItem off, and the jade Button.
 const FIXTURE = readFileSync(join(import.meta.dir, "fixtures", "radix-themes.html"), "utf8");
 const PRIMITIVES = readFileSync(join(import.meta.dir, "fixtures", "radix.html"), "utf8");
 
@@ -23,12 +26,6 @@ const page = (html: string) => {
   return doc;
 };
 const fixture = page(FIXTURE);
-const document = new Window().document as unknown as Document;
-
-afterEach(() => {
-  document.body.innerHTML = "";
-});
-
 const el = (key: string) => {
   const found = fixture.querySelector(`[data-test="${key}"]`);
   if (!found) throw new Error(`no fixture element ${key}`);
@@ -231,7 +228,8 @@ test("the Primitives fixture's rows are named the same through the Themes adapte
   const doc = page(PRIMITIVES);
   for (const key of ["checkbox", "switch", "radio-on", "tab-on", "select", "toggle"]) {
     const node = doc.querySelector(`[data-test="${key}"]`) as Element;
-    expect(radixThemesComponent(node)).not.toBeNull();
+    expect(radixThemesComponent(node)).toEqual(radixComponent(node));
+    expect(radixComponent(node)).not.toBeNull();
   }
 });
 
@@ -347,4 +345,19 @@ test("the cap holds", () => {
   for (const n of names) Object.assign(props, scales(n));
   const theme = radixThemesThemeFromCss(props, isColor, doc);
   expect(theme?.colors.length).toBe(MAX_LIBRARY_COLORS);
+});
+
+test("only the base size is read, not a responsive one", () => {
+  const button = (classes: string) =>
+    page(`<button class="${classes}"></button>`).body.firstElementChild as Element;
+  expect(
+    radixThemesComponent(
+      button("rt-reset rt-BaseButton rt-r-size-1 md:rt-r-size-3 rt-variant-solid rt-Button")
+    )?.props.size
+  ).toBe("1");
+  const responsive = radixThemesComponent(
+    button("rt-reset rt-BaseButton md:rt-r-size-3 rt-variant-solid rt-Button")
+  );
+  expect(responsive?.name).toBe("Button");
+  expect(responsive?.props).not.toHaveProperty("size");
 });
