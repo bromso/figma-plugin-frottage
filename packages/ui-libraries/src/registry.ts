@@ -2,6 +2,7 @@ import { antd } from "./antd";
 import { baseUi } from "./base-ui";
 import { bootstrap } from "./bootstrap";
 import { chakra } from "./chakra";
+import { mantine } from "./mantine";
 import { mui } from "./mui";
 import { radix } from "./radix";
 import { radixThemes } from "./radix-themes";
@@ -12,6 +13,7 @@ export const ADAPTERS: LibraryAdapter[] = [
   bootstrap,
   antd,
   chakra,
+  mantine,
   baseUi,
   radixThemes,
   radix,

@@ -278,3 +278,34 @@ test("a Radix Themes page's components are named with their props, and its palet
     light: "#3e63dd",
   });
 });
+
+test("a Mantine page's components are named with their props, and its palette is read", async ({
+  page,
+}) => {
+  const c = await capture(page, { path: "/mantine.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of ["Button", "Badge", "Checkbox", "Card", "Switch", "Tab"]) {
+    expect(found).toContainEqual({ name, library: "Mantine" });
+  }
+  const read = await page.evaluate(() =>
+    ["button", "checkbox", "group"].map((key) => {
+      const raw = document
+        .querySelector(`[data-test="${key}"]`)
+        ?.getAttribute("data-tracer-component");
+      return raw ? JSON.parse(raw) : null;
+    })
+  );
+  const [button, checkbox, group] = read;
+  expect(button).toMatchObject({ name: "Button", props: { variant: "filled", size: "sm" } });
+  expect(checkbox).toMatchObject({ name: "Checkbox", props: { checked: true } });
+  expect(group).toBeNull();
+  expect(c.tokens.library?.library).toBe("mantine");
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "blue/6",
+    kind: "scale",
+    light: "#228be6",
+  });
+});

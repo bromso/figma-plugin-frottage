@@ -78,12 +78,13 @@ test("MUI comes first on a page with both", () => {
   expect(detectLibrary(document)?.id).toBe("mui");
 });
 
-test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Base UI, Radix Themes and Radix, in that order", () => {
+test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, Base UI, Radix Themes and Radix, in that order", () => {
   expect(ADAPTERS.map((a) => a.id)).toEqual([
     "mui",
     "bootstrap",
     "antd",
     "chakra",
+    "mantine",
     "base-ui",
     "radix-themes",
     "radix",
@@ -100,6 +101,23 @@ test("the Radix Themes fixture page is Radix Themes", () => {
     "utf8"
   );
   expect(detectLibrary(document)?.id).toBe("radix-themes");
+});
+
+test("Mantine is found by id", () => {
+  expect(adapterById("mantine")?.label).toBe("Mantine");
+});
+
+test("the Mantine fixture page is Mantine", () => {
+  document.documentElement.setAttribute("data-mantine-color-scheme", "light");
+  try {
+    document.body.innerHTML = readFileSync(
+      join(import.meta.dir, "fixtures", "mantine.html"),
+      "utf8"
+    );
+    expect(detectLibrary(document)?.id).toBe("mantine");
+  } finally {
+    document.documentElement.removeAttribute("data-mantine-color-scheme");
+  }
 });
 
 test("Base UI is found by id", () => {

@@ -129,6 +129,34 @@ describe("readLibrary", () => {
       light: "#2563eb",
     });
   });
+  test("readLibrary reads a Mantine page's colours from <html>", () => {
+    const roots =
+      '<button class="mantine-Button-root"></button><div class="mantine-Badge-root"></div><div class="mantine-Card-root"></div>';
+    const doc = page(undefined, roots);
+    doc.documentElement.setAttribute("data-mantine-color-scheme", "light");
+    const blue = ["#e7f5ff", "#d0ebff", "#a5d8ff", "#74c0fc", "#4dabf7", "#339af0", "#228be6"];
+    const scale = Object.fromEntries(
+      [...blue, "#1c7ed6", "#1971c2", "#1864ab"].map((v, i) => [`--mantine-color-blue-${i}`, v])
+    );
+    const found = readLibrary(
+      doc,
+      {
+        ...scale,
+        "--mantine-color-body": "#fff",
+        "--mantine-primary-color-filled": "#228be6",
+        "--mantine-spacing-md": "1rem",
+      },
+      isColor
+    );
+    expect(found?.library).toBe("mantine");
+    expect(found?.label).toBe("Mantine");
+    expect(found?.colors).toContainEqual({ name: "blue/6", kind: "scale", light: "#228be6" });
+    expect(found?.colors).toContainEqual({
+      name: "primary/filled",
+      kind: "semantic",
+      light: "#228be6",
+    });
+  });
   test("a Base UI page has no theme of its own: the probe's attribute is used, else none", () => {
     const baseUi =
       '<span data-unchecked></span><div data-activation-direction="none"></div><div data-progressing></div>';

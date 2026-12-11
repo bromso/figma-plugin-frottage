@@ -7,6 +7,13 @@ export { chakra } from "./chakra";
 export { chakraComponent } from "./chakra/classes";
 export * from "./flat-classes";
 export * from "./headless";
+export {
+  isMantine,
+  mantine,
+  mantineCodeProps,
+  mantineComponent,
+  mantineThemeFromCss,
+} from "./mantine";
 export { mui } from "./mui";
 export { muiComponent } from "./mui/classes";
 export * from "./palette";
