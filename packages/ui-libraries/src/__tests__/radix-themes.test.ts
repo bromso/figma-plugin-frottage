@@ -44,6 +44,73 @@ test("the adapter is named radix-themes and names the element itself", () => {
   expect(radixThemes.themeFromCss).toBe(radixThemesThemeFromCss);
 });
 
+test("the primitives list the internal parts and none of the table's names", () => {
+  for (const part of [
+    "Table.Root",
+    "Table.Header",
+    "Table.Body",
+    "Table.Row",
+    "Table.Cell",
+    "Table.RowHeaderCell",
+    "Table.ColumnHeaderCell",
+    "DataList.Root",
+    "DataList.Item",
+    "DataList.Label",
+    "DataList.Value",
+    "ScrollArea",
+    "ScrollAreaScrollbar",
+    "ScrollAreaThumb",
+    "VisuallyHidden",
+    "Popper",
+    "Tabs",
+    "TabsList",
+    "TabsContent",
+    "ToggleGroup",
+    "CheckboxGroup",
+    "RadioGroup",
+    "NavigationMenu",
+    "NavigationMenuList",
+    "NavigationMenuItem",
+    "SwitchThumb",
+    "AvatarFallback",
+    "SliderTrack",
+    "SliderRange",
+    "SliderThumb",
+    "Callout.Icon",
+    "ProgressIndicator",
+    "Separator",
+    "Skeleton",
+    "AspectRatio",
+    "ThemeRoot",
+  ]) {
+    expect(RADIX_THEMES_PRIMITIVES).toContain(part);
+  }
+  for (const row of [
+    "Button",
+    "IconButton",
+    "Badge",
+    "Card",
+    "Callout",
+    "TextField",
+    "TextArea",
+    "Select",
+    "Checkbox",
+    "Radio",
+    "Switch",
+    "Slider",
+    "Progress",
+    "Tab",
+    "TabNavLink",
+    "SegmentedControlItem",
+    "CheckboxCard",
+    "RadioCard",
+    "Avatar",
+    "Spinner",
+  ]) {
+    expect(RADIX_THEMES_PRIMITIVES).not.toContain(row);
+  }
+});
+
 test("Button", () => {
   expect(name("button")).toEqual({
     name: "Button",

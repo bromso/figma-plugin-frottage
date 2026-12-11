@@ -105,7 +105,7 @@ const TABLE: FlatRow[] = [
   { name: "Spinner", base: ["rt-Spinner"], props: [sizes("1", "2", "3")] },
 ];
 
-// Code names that are never components on a Radix Themes page: layout, text and the theme root.
+// Code names that are never components on a Radix Themes page: layout, text, the theme root and the internal parts of its components.
 export const RADIX_THEMES_PRIMITIVES: readonly string[] = [
   "Box",
   "Flex",
@@ -124,6 +124,42 @@ export const RADIX_THEMES_PRIMITIVES: readonly string[] = [
   "Inset",
   "Theme",
   "ThemeImpl",
+  "Table.Root",
+  "Table.Header",
+  "Table.Body",
+  "Table.Row",
+  "Table.Cell",
+  "Table.RowHeaderCell",
+  "Table.ColumnHeaderCell",
+  "DataList.Root",
+  "DataList.Item",
+  "DataList.Label",
+  "DataList.Value",
+  "ScrollArea",
+  "ScrollAreaScrollbar",
+  "ScrollAreaThumb",
+  "VisuallyHidden",
+  "Popper",
+  "Tabs",
+  "TabsList",
+  "TabsContent",
+  "ToggleGroup",
+  "CheckboxGroup",
+  "RadioGroup",
+  "NavigationMenu",
+  "NavigationMenuList",
+  "NavigationMenuItem",
+  "SwitchThumb",
+  "AvatarFallback",
+  "SliderTrack",
+  "SliderRange",
+  "SliderThumb",
+  "Callout.Icon",
+  "ProgressIndicator",
+  "Separator",
+  "Skeleton",
+  "AspectRatio",
+  "ThemeRoot",
 ];
 
 // The Themes table first; an element it has no row for is a Radix Primitive, named as Radix names it.

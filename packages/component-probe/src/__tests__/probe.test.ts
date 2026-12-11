@@ -1633,6 +1633,17 @@ describe("a Radix Themes page rendered by React", () => {
     expect(found(doc.querySelector("#b"))).toEqual(THEMES_BUTTON);
   });
 
+  test("a SwitchThumb fiber on rt-SwitchThumb and a Table.Cell fiber on rt-TableCell are no components", () => {
+    const doc = themes(
+      '<span class="rt-SwitchThumb" id="t"></span><table><tbody><tr><td class="rt-TableCell" id="c"></td></tr></tbody></table>'
+    );
+    chain(doc.querySelector("#t"), ["SwitchThumb", { checked: true }]);
+    chain(doc.querySelector("#c"), ["Table.Cell", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toBeNull();
+    expect(found(doc.querySelector("#c"))).toBeNull();
+  });
+
   test("a Themes Checkbox with data-state=checked is checked, with no state prop", () => {
     const doc = themes(
       '<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" id="c"></button>'

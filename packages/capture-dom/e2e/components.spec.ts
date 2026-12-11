@@ -254,19 +254,20 @@ test("a Radix Themes page's components are named with their props, and its palet
     name: f.component?.name,
     library: f.component?.library?.label,
   }));
-  for (const name of ["Button", "Checkbox", "Card", "Switch", "Tab"]) {
+  for (const name of ["Button", "Badge", "Checkbox", "Card", "Switch", "Tab"]) {
     expect(found).toContainEqual({ name, library: "Radix Themes" });
   }
   const read = await page.evaluate(() =>
-    ["button", "checkbox", "flex"].map((key) => {
+    ["button", "badge", "checkbox", "flex"].map((key) => {
       const raw = document
         .querySelector(`[data-test="${key}"]`)
         ?.getAttribute("data-tracer-component");
       return raw ? JSON.parse(raw) : null;
     })
   );
-  const [button, checkbox, flex] = read;
+  const [button, badge, checkbox, flex] = read;
   expect(button).toMatchObject({ name: "Button", props: { variant: "solid", size: "2" } });
+  expect(badge).toMatchObject({ name: "Badge", props: { color: "jade" } });
   expect(checkbox).toMatchObject({ name: "Checkbox", props: { checked: true } });
   expect(checkbox.props.state).toBeUndefined();
   expect(flex).toBeNull();
