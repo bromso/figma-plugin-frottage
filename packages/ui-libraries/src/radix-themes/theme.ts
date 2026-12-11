@@ -51,7 +51,7 @@ export function radixThemesThemeFromCss(
   };
   if (read("--accent-9") === null || read("--gray-9") === null) return null;
   const semantic: LibraryColor[] = [];
-  const scale: LibraryColor[] = [];
+  const palettes: LibraryColor[][] = [];
   const seen = new Set<string>();
   const push = (list: LibraryColor[], kind: LibraryColor["kind"], name: string, prop: string) => {
     const light = read(prop);
@@ -68,10 +68,18 @@ export function radixThemesThemeFromCss(
     push(semantic, "semantic", `color/${name}`, `--color-${name}`);
   }
   for (const palette of doc ? usedPalettes(doc) : []) {
+    const scale: LibraryColor[] = [];
     for (const step of [...STEPS, ...ALPHA]) {
       push(scale, "scale", `${palette}/${step}`, `--${palette}-${step}`);
     }
+    if (scale.length > 0) palettes.push(scale);
   }
-  const colors = [...semantic, ...scale].slice(0, MAX_LIBRARY_COLORS);
+  // Semantic colours first, then whole palettes while each fits under the cap.
+  // Stop at the first palette that does not fit, so the result is deterministic and never cuts a palette mid-way.
+  const colors = semantic.slice(0, MAX_LIBRARY_COLORS);
+  for (const scale of palettes) {
+    if (colors.length + scale.length > MAX_LIBRARY_COLORS) break;
+    colors.push(...scale);
+  }
   return { library: "radix-themes", label: "Radix Themes", colors };
 }

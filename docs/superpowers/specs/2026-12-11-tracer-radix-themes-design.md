@@ -159,6 +159,8 @@ This also changes Chakra's and MUI's output where their elements carry `data-sta
 - Nested `Theme` elements with a different accent: components carry their own `color` prop, but the palette is the root theme's.
 - Typography and layout aren't named.
 - A Themes site that strips `rt-*` classes isn't detected.
+- A Themes page that also uses shadcn (`data-slot`) names those elements through the Radix fallback (Checkbox, Tab), not by their marker; the Themes adapter isn't headless.
+- Under the 300-colour cap, a page using more than about ten accent colours keeps only the palettes that fit whole.
 
 ## Stages
 

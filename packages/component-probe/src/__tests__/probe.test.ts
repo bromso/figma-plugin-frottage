@@ -1644,6 +1644,17 @@ describe("a Radix Themes page rendered by React", () => {
     expect(found(doc.querySelector("#c"))).toBeNull();
   });
 
+  test("an AvatarImage fiber on rt-AvatarImage is no component, the Avatar root still is", () => {
+    const doc = themes(
+      '<span class="rt-reset rt-AvatarRoot rt-r-size-3 rt-variant-soft" id="a"><img class="rt-AvatarImage" id="i" alt=""></span>'
+    );
+    chain(doc.querySelector("#i"), ["AvatarImage", {}]);
+    chain(doc.querySelector("#a"), ["Avatar", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#i"))).toBeNull();
+    expect(found(doc.querySelector("#a"))?.name).toBe("Avatar");
+  });
+
   test("a Themes Checkbox with data-state=checked is checked, with no state prop", () => {
     const doc = themes(
       '<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" id="c"></button>'

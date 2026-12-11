@@ -73,6 +73,9 @@ test("the primitives list the internal parts and none of the table's names", () 
     "NavigationMenuItem",
     "SwitchThumb",
     "AvatarFallback",
+    "AvatarImage",
+    "SelectValue",
+    "SelectIcon",
     "SliderTrack",
     "SliderRange",
     "SliderThumb",
@@ -411,7 +414,31 @@ test("the cap holds", () => {
   const props = { ...PROPS };
   for (const n of names) Object.assign(props, scales(n));
   const theme = radixThemesThemeFromCss(props, isColor, doc);
-  expect(theme?.colors.length).toBe(MAX_LIBRARY_COLORS);
+  expect(theme?.colors.length).toBeLessThanOrEqual(MAX_LIBRARY_COLORS);
+});
+
+test("the cap keeps whole palettes and drops one that does not fit", () => {
+  const names = Array.from({ length: 14 }, (_, i) => `q${String.fromCharCode(97 + i)}`);
+  const html = names.map((n) => `<b data-accent-color="${n}"></b>`).join("");
+  const doc = page(
+    `<div class="radix-themes" data-is-root-theme="true" data-accent-color="indigo">${html}</div>`
+  );
+  const props = { ...PROPS };
+  for (const n of names) Object.assign(props, scales(n));
+  const theme = radixThemesThemeFromCss(props, isColor, doc);
+  const colors = theme?.colors ?? [];
+  expect(colors.length).toBeLessThanOrEqual(MAX_LIBRARY_COLORS);
+  const semantic = colors.filter((c) => c.kind === "semantic").length;
+  expect(semantic).toBeGreaterThan(50);
+  const perPalette = new Map<string, number>();
+  for (const c of colors) {
+    if (c.kind === "scale") {
+      const palette = c.name.split("/")[0];
+      perPalette.set(palette, (perPalette.get(palette) ?? 0) + 1);
+    }
+  }
+  expect(perPalette.size).toBeGreaterThan(0);
+  for (const count of perPalette.values()) expect(count).toBe(24);
 });
 
 test("only the base size is read, not a responsive one", () => {
