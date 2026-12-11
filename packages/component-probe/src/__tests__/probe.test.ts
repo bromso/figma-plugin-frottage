@@ -1335,6 +1335,75 @@ describe("a headless library's names against a page's data-slot", () => {
   });
 });
 
+describe("a headless library's names against the page's code", () => {
+  const adapter: LibraryAdapter = {
+    id: "test-headless-code",
+    label: "Test",
+    headless: true,
+    detect: () => true,
+    component: (el) =>
+      el.hasAttribute("data-x-tab")
+        ? { name: "Tab", props: { selected: el.hasAttribute("data-x-on") } }
+        : null,
+  };
+  beforeEach(() => {
+    ADAPTERS.unshift(adapter);
+  });
+  afterEach(() => {
+    const at = ADAPTERS.indexOf(adapter);
+    if (at >= 0) ADAPTERS.splice(at, 1);
+  });
+  const vue = (doc: Document, el: Element | null, ...names: string[]) => {
+    // Outermost first, each sharing the element.
+    let vnode: object | undefined;
+    for (const name of [...names].reverse()) {
+      vnode = { el, component: { type: { name }, props: { active: true }, subTree: vnode } };
+    }
+    const app = { _container: { _vnode: { children: [vnode] } } };
+    Object.assign(doc.querySelector("#app") as object, { __vue_app__: app });
+  };
+
+  test("a Vue part that is the element's nearest component gives way to the library", () => {
+    const doc = page('<div id="app"><button data-x-tab data-x-on data-state="on">T</button></div>');
+    vue(doc, doc.querySelector("button"), "TabsTriggerPart");
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toEqual({
+      source: "vue",
+      name: "Tab",
+      props: { selected: true },
+      library: { label: "Test", name: "Tab" },
+    });
+  });
+
+  test("a readable Vue wrapper outside a minified one keeps its name", () => {
+    const doc = page('<div id="app"><button data-x-tab data-x-on>T</button></div>');
+    vue(doc, doc.querySelector("button"), "FancyTab", "q");
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))).toMatchObject({
+      source: "vue",
+      name: "FancyTab",
+      library: { label: "Test", name: "Tab" },
+    });
+  });
+
+  test("a data-slot element under a readable wrapper above a minified one keeps today's name", () => {
+    const doc = page('<div id="app"></div><button data-slot="tabs-trigger" data-x-tab>T</button>');
+    const button = doc.querySelector("button");
+    // A minified asChild part yields, so the walk passes over it to the site's wrapper.
+    fiber(button, {
+      type: named("q"),
+      memoizedProps: { asChild: true },
+      return: { type: forwardRef("FancyTab"), memoizedProps: { tone: "warm" }, return: null },
+    });
+    probeComponents(doc);
+    expect(found(button)).toMatchObject({
+      source: "react",
+      name: "FancyTab",
+      props: { tone: "warm" },
+    });
+  });
+});
+
 describe("a Radix page", () => {
   const RADIX_ITEMS = '<span data-radix-collection-item=""></span>'.repeat(3);
 
@@ -1345,7 +1414,7 @@ describe("a Radix page", () => {
     );
     probeComponents(doc);
     const hit = found(doc.querySelector("#s"));
-    expect(hit).toMatchObject({ source: "marker", props: { checked: true } });
+    expect(hit).toMatchObject({ source: "marker", name: "Switch", props: { checked: true } });
     expect(hit.library).toBeUndefined();
   });
 
@@ -1359,6 +1428,164 @@ describe("a Radix page", () => {
       name: "Switch",
       props: { checked: true },
       library: { label: "Radix", name: "Switch" },
+    });
+  });
+});
+
+describe("a Radix page rendered by React", () => {
+  const RADIX_ITEMS = '<span data-radix-collection-item=""></span>'.repeat(3);
+  // The fibers above an element, nearest first, as Radix declares its parts (forwardRef with a
+  // displayName); a string is a minified function component.
+  const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+    let parent: object | null = null;
+    for (const [name, props] of [...fibers].reverse()) {
+      const type = /^[a-z]$/.test(name) ? named(name) : forwardRef(name);
+      parent = { type, memoizedProps: props, return: parent };
+    }
+    fiber(el, parent as object);
+  };
+  const TAB =
+    '<button type="button" role="tab" aria-selected="true" data-state="active" data-orientation="horizontal" data-radix-collection-item="" id="t"></button>';
+  const RADIX = { label: "Radix" };
+
+  test("a tab under RovingFocusGroupItem is Radix's Tab, without the code's props or data-state", () => {
+    const doc = page(RADIX_ITEMS + TAB);
+    chain(
+      doc.querySelector("#t"),
+      ["RovingFocusGroupItem", { asChild: true, active: true, focusable: true }],
+      ["TabsTrigger", { value: "a" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toEqual({
+      source: "react",
+      name: "Tab",
+      props: { selected: true, orientation: "horizontal" },
+      library: { ...RADIX, name: "Tab" },
+    });
+  });
+
+  test("Collapsible on an accordion item and CollapsibleTrigger on its trigger give Radix's names", () => {
+    const doc = page(
+      RADIX_ITEMS +
+        '<div data-state="open" data-orientation="vertical" id="item"><h3 data-orientation="vertical" data-state="open"><button type="button" aria-expanded="true" data-state="open" data-orientation="vertical" data-radix-collection-item="" id="trigger"></button></h3></div>'
+    );
+    chain(
+      doc.querySelector("#item"),
+      ["Collapsible", { open: true, disabled: false }],
+      ["AccordionItem", { value: "a" }]
+    );
+    chain(
+      doc.querySelector("#trigger"),
+      ["CollapsibleTrigger", { type: "button" }],
+      ["AccordionTrigger", {}]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#item"))).toEqual({
+      source: "react",
+      name: "AccordionItem",
+      props: { open: true, orientation: "vertical" },
+      library: { ...RADIX, name: "AccordionItem" },
+    });
+    expect(found(doc.querySelector("#trigger"))).toEqual({
+      source: "react",
+      name: "AccordionTrigger",
+      props: { open: true, orientation: "vertical" },
+      library: { ...RADIX, name: "AccordionTrigger" },
+    });
+  });
+
+  test("Popper and PopperAnchor on a Select trigger give Radix's Select", () => {
+    const doc = page(
+      RADIX_ITEMS +
+        '<button type="button" role="combobox" aria-expanded="true" aria-autocomplete="none" data-state="open" id="s"></button>'
+    );
+    chain(
+      doc.querySelector("#s"),
+      ["PopperAnchor", { asChild: true }],
+      ["SelectTrigger", { disabled: false }],
+      ["Popper", { dir: "ltr" }],
+      ["Select", { open: true }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "react",
+      name: "Select",
+      props: { open: true },
+      library: { ...RADIX, name: "Select" },
+    });
+  });
+
+  test("a Toggle's code props and data-state are dropped; a data-variant is kept", () => {
+    const doc = page(
+      RADIX_ITEMS +
+        '<button type="button" aria-pressed="true" data-state="on" id="a"></button>' +
+        '<button type="button" aria-pressed="true" data-state="on" data-variant="outline" id="b"></button>'
+    );
+    for (const id of ["#a", "#b"]) {
+      chain(doc.querySelector(id), [
+        "Toggle",
+        { pressed: true, defaultPressed: false, size: "lg" },
+      ]);
+    }
+    probeComponents(doc);
+    expect(found(doc.querySelector("#a"))).toEqual({
+      source: "react",
+      name: "Toggle",
+      props: { pressed: true },
+      library: { ...RADIX, name: "Toggle" },
+    });
+    expect(found(doc.querySelector("#b"))).toEqual({
+      source: "react",
+      name: "Toggle",
+      props: { pressed: true, variant: "outline" },
+      library: { ...RADIX, name: "Toggle" },
+    });
+  });
+
+  test("a minified nearest code name on a Radix element is kept as codeName", () => {
+    const doc = page(RADIX_ITEMS + TAB);
+    chain(doc.querySelector("#t"), ["q", { active: true }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toEqual({
+      source: "react",
+      name: "Tab",
+      props: { selected: true, orientation: "horizontal" },
+      codeName: "q",
+      library: { ...RADIX, name: "Tab" },
+    });
+  });
+
+  test("a shadcn tabs trigger over Radix's fibers is named by its data-slot", () => {
+    const doc = page(
+      RADIX_ITEMS +
+        '<button type="button" role="tab" aria-selected="true" data-state="active" data-orientation="horizontal" data-radix-collection-item="" data-slot="tabs-trigger" data-variant="line" id="t"></button>'
+    );
+    chain(
+      doc.querySelector("#t"),
+      ["RovingFocusGroupItem", { asChild: true, active: true, focusable: true }],
+      ["TabsTrigger", { value: "a" }],
+      ["TabsTrigger", { className: "x" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toEqual({
+      source: "react",
+      name: "Tabs trigger",
+      props: { variant: "line", selected: true, orientation: "horizontal" },
+    });
+  });
+
+  test("a readable site wrapper above a minified Base UI fiber keeps its name and props", () => {
+    const doc = page(
+      '<span role="checkbox" data-unchecked></span>'.repeat(3) +
+        '<span role="checkbox" data-checked id="c"></span>'
+    );
+    chain(doc.querySelector("#c"), ["q", { checked: true }], ["FancyCheckbox", { variant: "x" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#c"))).toEqual({
+      source: "react",
+      name: "FancyCheckbox",
+      props: { variant: "x", checked: true },
+      library: { label: "Base UI", name: "Checkbox" },
     });
   });
 });

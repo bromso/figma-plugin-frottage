@@ -71,7 +71,8 @@ function firstHost(fiber: Fiber): unknown {
 // stays Button), except that a trigger or an `asChild` one yields to any other; a minified name
 // nothing on the element can replace is passed over for the next one up. On an element only a UI
 // library's classes name (no `data-slot`), a minified name is kept only if no readable one shares
-// the element further up: a readable name beats the library's, which beats a minified one.
+// the element further up: a readable name beats the library's, which beats a minified one. Each
+// component found is marked `nearest` when the walk reached it without passing over a minified one.
 function componentOf(
   el: Element,
   claimed: Set<Fiber>,
@@ -81,6 +82,8 @@ function componentOf(
   let yielding: CodeComponent | null = null;
   // A minified component on a library-named element, kept unless a readable one is found above.
   let minified: CodeComponent | null = null;
+  // Whether the walk has passed over a minified component: anything found after it isn't nearest.
+  let passed = false;
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH; depth++, fiber = fiber.return) {
     const name = componentName(fiber.type);
@@ -92,12 +95,15 @@ function componentOf(
     if (root !== el) break;
     claimed.add(fiber);
     if (fiber.alternate) claimed.add(fiber.alternate);
+    const nearest = !passed;
+    if (isMinified(name)) passed = true;
     if (!namesElement(name, el, marked)) continue;
     const props = fiber.memoizedProps;
     const component: CodeComponent = {
       source: "react",
       name,
       props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
+      nearest,
     };
     if (yields(component)) {
       if (!minified) yielding ??= component;

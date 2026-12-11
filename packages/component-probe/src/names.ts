@@ -52,4 +52,7 @@ export type CodeComponent = {
   source: "react" | "vue";
   name: string;
   props: Record<string, unknown>;
+  // Reached from the element without passing over a minified component: the element's own
+  // component, not a readable wrapper found above one.
+  nearest?: boolean;
 };

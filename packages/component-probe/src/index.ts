@@ -60,7 +60,8 @@ function libraryFind(lib: LibraryAdapter, el: Element): LibraryFind | null {
 }
 
 // A readable code name wins over a `data-slot` or library name, a minified one loses to them (the
-// adapters keep a minified one only on an element one of them names). The code's props are
+// adapters keep a minified one only on an element one of them names), except where a headless
+// library names the element and the code is its nearest component (`fromHeadless`, `fromSlot`). The code's props are
 // filtered first; the markers' and the library's fill only the keys they lack. A minified
 // component the library's name replaces is one of the page's internals (a data grid's cell, a
 // transition wrapper), so its props are dropped and only the markers' and the library's remain.
@@ -75,6 +76,41 @@ function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): Fo
     return { source: code.source, name: rename, props, codeName: code.name, ...library };
   }
   return { source: code.source, name: code.name, props, ...library };
+}
+
+// The markers' props a site sets (variant, size). Their `state` is dropped where a headless
+// library names the element: its data-state is the library's own state attribute, and the
+// library's states already say it.
+function siteMarkerProps(el: Element): Record<string, string> {
+  return Object.fromEntries(Object.entries(markerProps(el)).filter(([key]) => key !== "state"));
+}
+
+// An element a headless library names, whose nearest component is the library's own part (it
+// declares a readable name on every part, which says how the library is built, not what the
+// element is): the library's name and states, the markers' variant and size filling the keys
+// they lack. The code's props are the part's internals and are dropped; a minified code name is
+// kept as `codeName`. A readable component found above a minified one is a site's own wrapper
+// and goes through `fromCode`, keeping its name.
+function fromHeadless(code: CodeComponent, el: Element, lib: LibraryFind): FoundComponent {
+  const props = keepProps(lib.props, siteMarkerProps(el));
+  const codeName = isMinified(code.name) ? { codeName: code.name } : {};
+  const library = { label: lib.label, name: lib.name };
+  return { source: code.source, name: lib.name, props, ...codeName, library };
+}
+
+// A `data-slot` element a headless library would have named, whose nearest component is that
+// library's part: the marker's name, even over a readable code name; the markers' variant and
+// size, filled with the library's states. The code's props and the markers' `state` are dropped,
+// and a minified code name is kept as `codeName`.
+function fromSlot(
+  code: CodeComponent,
+  el: Element,
+  name: string,
+  lib: LibraryFind
+): FoundComponent {
+  const props = keepProps(siteMarkerProps(el), lib.props);
+  const codeName = isMinified(code.name) ? { codeName: code.name } : {};
+  return { source: code.source, name, props, ...codeName };
 }
 
 // A library that keeps its props in its own component's fiber (`codeProps`) names the element
@@ -141,8 +177,9 @@ export function probeComponents(doc: Document): number {
     if (!lib) return null;
     // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
     if (lib.headless === true && el.hasAttribute("data-slot")) {
-      // Remember that the library would have named it: the marker pass then names it whatever
-      // else the page's code and library name.
+      // Remember that the library would have named it: the marker then names it over the
+      // library's own part (`fromSlot`), and the marker pass names it whatever else the page's
+      // code and library name.
       try {
         const hit = libraryFind(lib, el);
         if (hit) yielded.set(el, hit);
@@ -175,8 +212,15 @@ export function probeComponents(doc: Document): number {
     try {
       let component: FoundComponent;
       if (fromLibrary && lib?.codeProps) component = fromLibraryCode(lib, code, el, fromLibrary);
-      else if (code) component = fromCode(code, el, fromLibrary);
-      else if (fromLibrary) {
+      else if (code) {
+        const slot = yielded.get(el);
+        const slotName = slot ? markerName(el) : null;
+        if (code.nearest && fromLibrary && lib?.headless === true) {
+          component = fromHeadless(code, el, fromLibrary);
+        } else if (code.nearest && slot && slotName) {
+          component = fromSlot(code, el, slotName, slot);
+        } else component = fromCode(code, el, fromLibrary);
+      } else if (fromLibrary) {
         const { label, name, props } = fromLibrary;
         component = { source: "library", name, props, library: { label, name } };
       } else {
