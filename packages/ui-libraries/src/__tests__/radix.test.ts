@@ -72,6 +72,30 @@ test("Slider", () => {
   expect(name("slider-thumb")).toBeNull();
 });
 
+test("a container holding a slider is not a Slider", () => {
+  const slider = el("slider").outerHTML;
+  const rows = {
+    "accordion-root": `<div data-orientation="vertical">${slider}</div>`,
+    "accordion-item": `<div data-state="open" data-orientation="vertical"><h3 data-orientation="vertical" data-state="open"><button type="button" aria-expanded="true" data-state="open" data-orientation="vertical" data-radix-collection-item=""></button></h3><div data-state="open" role="region" data-orientation="vertical">${slider}</div></div>`,
+    "tabs-root": `<div dir="ltr" data-orientation="horizontal"><div role="tablist" aria-orientation="horizontal" data-orientation="horizontal"></div><div data-state="active" data-orientation="horizontal" role="tabpanel">${slider}</div></div>`,
+  };
+  for (const [key, html] of Object.entries(rows)) {
+    document.body.innerHTML = html;
+    expect({ key, hit: radixComponent(first())?.name ?? null }).not.toEqual({ key, hit: "Slider" });
+    // The slider inside is still one.
+    expect(radixComponent(document.querySelector('[data-test="slider"]') as Element)?.name).toBe(
+      "Slider"
+    );
+  }
+  document.body.innerHTML = rows["accordion-item"];
+  expect(radixComponent(first())?.name).toBe("AccordionItem");
+});
+
+test("an invalid checkbox", () => {
+  document.body.innerHTML = `<button role="checkbox" data-state="unchecked" aria-invalid="true"></button>`;
+  expect(radixComponent(first())).toEqual({ name: "Checkbox", props: { invalid: true } });
+});
+
 test("Progress", () => {
   expect(name("progress")).toEqual({ name: "Progress", props: { progressing: true } });
   expect(name("progress-indicator")).toBeNull();

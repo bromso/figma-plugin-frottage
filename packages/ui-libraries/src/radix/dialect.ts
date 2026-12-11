@@ -10,8 +10,12 @@ export const RADIX_DIALECT: HeadlessDialect = {
     // The row requires role=tab, which leaves out the docs site's data-state nav links.
     Tab: "[data-state=active],[data-state=inactive]",
     Select: "[aria-autocomplete=none]:is([data-state=open],[data-state=closed])",
-    // The root has no role; its thumb is the only role=slider collection item.
-    Slider: "[data-orientation]:not([role]):has([role=slider][data-radix-collection-item])",
+    // The root has no role and always writes aria-disabled; its thumb, the only role=slider
+    // collection item, sits in a wrapper span that is the root's child. Held to that depth so an
+    // accordion or tabs container holding a slider isn't one. (happy-dom reads `:has(> * > x)` as
+    // `:has(> *)`, so the unit tests lean on aria-disabled; the e2e checks the depth in Chromium.)
+    Slider:
+      "[data-orientation][aria-disabled]:not([role]):has(> * > [role=slider][data-radix-collection-item])",
     Progress: "[data-state=loading],[data-state=complete],[data-state=indeterminate]",
     // Relies on Radix's default h3 header: an asChild header with another tag goes unnamed.
     AccordionItem:
