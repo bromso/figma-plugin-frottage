@@ -4,9 +4,18 @@ import { bootstrap } from "./bootstrap";
 import { chakra } from "./chakra";
 import { mui } from "./mui";
 import { radix } from "./radix";
+import { radixThemes } from "./radix-themes";
 import type { LibraryAdapter } from "./types";
 
-export const ADAPTERS: LibraryAdapter[] = [mui, bootstrap, antd, chakra, baseUi, radix];
+export const ADAPTERS: LibraryAdapter[] = [
+  mui,
+  bootstrap,
+  antd,
+  chakra,
+  baseUi,
+  radixThemes,
+  radix,
+];
 
 export function detectLibrary(doc: Document): LibraryAdapter | null {
   for (const adapter of ADAPTERS) {

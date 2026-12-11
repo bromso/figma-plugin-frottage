@@ -47,6 +47,15 @@ describe("componentOf", () => {
     };
     expect(componentOf(tagged(JSON.stringify(box)))).toEqual(box as never);
   });
+  test("reads a Radix Themes component with its variant, size and colour", () => {
+    const button = {
+      source: "react",
+      name: "Button",
+      props: { variant: "solid", size: "2", color: "accent" },
+      library: { label: "Radix Themes", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
   test("keeps only the library's known fields", () => {
     const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
     expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({

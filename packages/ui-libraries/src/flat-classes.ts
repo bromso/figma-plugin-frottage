@@ -1,3 +1,4 @@
+import { MAX_LIBRARY_TEXT } from "@repo/capture-schema/component-rules";
 import type { LibraryComponent } from "./types";
 
 export type FlatProp =
@@ -8,7 +9,9 @@ export type FlatProp =
   // Sets `key` when no earlier entry has. It goes last among a key's entries.
   | { key: string; fallback: string | true }
   // The element having attribute `attr` (with value `equals`, if given) sets `key` to true.
-  | { key: string; attr: string; equals?: string };
+  | { key: string; attr: string; equals?: string }
+  // The element's attribute `attrValue` sets `key` to its trimmed value; an empty value gives `empty`, if given.
+  | { key: string; attrValue: string; empty?: string };
 export type FlatRow = { base: string[]; name: string; props: FlatProp[] };
 
 function captured(classes: string[], template: string, values: readonly string[]): string | null {
@@ -54,6 +57,13 @@ export function flatComponent(el: Element, rows: readonly FlatRow[]): LibraryCom
         (p.equals === undefined || el.getAttribute(p.attr) === p.equals)
       ) {
         props[p.key] = true;
+      }
+    } else if ("attrValue" in p) {
+      const raw = el.getAttribute(p.attrValue);
+      if (raw !== null && raw.length <= MAX_LIBRARY_TEXT) {
+        const v = raw.trim();
+        if (v) props[p.key] = v;
+        else if (p.empty !== undefined) props[p.key] = p.empty;
       }
     } else if (p.when.some((w) => hasClass(classes, w))) {
       props[p.key] = p.value;

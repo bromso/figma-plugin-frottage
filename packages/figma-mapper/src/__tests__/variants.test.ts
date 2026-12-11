@@ -357,6 +357,22 @@ describe("names from a UI library", () => {
     expect(p.report.warnings).toContain("2 components named by Radix.");
   });
 
+  test("Radix Themes' components are counted under Radix Themes' name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Radix Themes", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix Themes.");
+  });
+
   test("a Radix Toggle's pressed state is a Pressed property of the Toggle set", () => {
     const found = (pressed: boolean) => ({
       source: "library" as const,
