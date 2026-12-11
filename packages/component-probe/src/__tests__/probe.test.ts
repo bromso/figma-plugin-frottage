@@ -1233,7 +1233,10 @@ describe("a headless library's names against a page's data-slot", () => {
     ADAPTERS.unshift(current);
   };
   afterEach(() => {
-    ADAPTERS.splice(ADAPTERS.indexOf(current), 1);
+    // A test that never called use() has no adapter of its own to remove (splice(-1) would drop the
+    // registry's last one).
+    const at = ADAPTERS.indexOf(current);
+    if (at >= 0) ADAPTERS.splice(at, 1);
   });
 
   test("a data-slot names the element on a headless library's page", () => {
@@ -1329,6 +1332,34 @@ describe("a headless library's names against a page's data-slot", () => {
     const hit = found(doc.querySelector("button"));
     expect(hit.name).toBe("Tabs trigger");
     expect(hit.library).toBeUndefined();
+  });
+});
+
+describe("a Radix page", () => {
+  const RADIX_ITEMS = '<span data-radix-collection-item=""></span>'.repeat(3);
+
+  test("on a Radix page a data-slot switch is named by its marker, checked from the library", () => {
+    const doc = page(
+      RADIX_ITEMS +
+        '<button type="button" role="switch" data-state="checked" data-slot="switch" id="s"></button>'
+    );
+    probeComponents(doc);
+    const hit = found(doc.querySelector("#s"));
+    expect(hit).toMatchObject({ source: "marker", props: { checked: true } });
+    expect(hit.library).toBeUndefined();
+  });
+
+  test("on a Radix page the same switch without a data-slot is Switch from Radix", () => {
+    const doc = page(
+      RADIX_ITEMS + '<button type="button" role="switch" data-state="checked" id="s"></button>'
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "library",
+      name: "Switch",
+      props: { checked: true },
+      library: { label: "Radix", name: "Switch" },
+    });
   });
 });
 

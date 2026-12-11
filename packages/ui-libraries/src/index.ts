@@ -10,5 +10,6 @@ export * from "./headless";
 export { mui } from "./mui";
 export { muiComponent } from "./mui/classes";
 export * from "./palette";
+export { isRadix, radix, radixComponent } from "./radix";
 export * from "./registry";
 export * from "./types";

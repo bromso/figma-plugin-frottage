@@ -173,3 +173,25 @@ test("a Base UI page's widgets are named by their role and state attributes", as
     checked: true,
   });
 });
+
+test("a Radix page's widgets are named by their data-state attributes", async ({ page }) => {
+  const c = await capture(page, { path: "/radix.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of [
+    "Checkbox",
+    "Switch",
+    "Radio",
+    "Tab",
+    "Select",
+    "Slider",
+    "Progress",
+    "AccordionItem",
+    "AccordionTrigger",
+    "Toggle",
+  ]) {
+    expect(found).toContainEqual({ name, library: "Radix" });
+  }
+});

@@ -3,9 +3,10 @@ import { baseUi } from "./base-ui";
 import { bootstrap } from "./bootstrap";
 import { chakra } from "./chakra";
 import { mui } from "./mui";
+import { radix } from "./radix";
 import type { LibraryAdapter } from "./types";
 
-export const ADAPTERS: LibraryAdapter[] = [mui, bootstrap, antd, chakra, baseUi];
+export const ADAPTERS: LibraryAdapter[] = [mui, bootstrap, antd, chakra, baseUi, radix];
 
 export function detectLibrary(doc: Document): LibraryAdapter | null {
   for (const adapter of ADAPTERS) {
