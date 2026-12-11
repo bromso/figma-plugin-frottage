@@ -17,8 +17,8 @@ import {
 // per row, data-* and aria attributes as measured, classes and children cut; the fiber chains below
 // are the measured ones (nearest first), trimmed to the fibers that matter.
 // Derived from measured rows (not measured on their own): the loading Button (data-loading="true"
-// added), the Button rendered as an `a`, the indeterminate Checkbox, the selected ListboxItem, the
-// open AccordionItem (data-open="true") and the vertical Slider. Built inline, not measured: the
+// added), the Button rendered as an `a`, the indeterminate Checkbox, the open
+// AccordionItem (data-open="true") and the vertical Slider. Built inline, not measured: the
 // wrong-tag elements, the NextUI and site-wrapper chains, and the detection and theme pages.
 const FIXTURE = readFileSync(join(import.meta.dir, "fixtures", "heroui.html"), "utf8");
 
@@ -81,14 +81,6 @@ test("Button: props from its fiber, loading and disabled from attributes", () =>
   expect(named("button-anchor", [f("Button")])).toEqual({ name: "Button", props: {} });
 });
 
-test("Kbd: named inside a Button", () => {
-  expect(both("kbd-1", [f("Kbd"), f("Button", { variant: "bordered" })])).toEqual({
-    name: "Kbd",
-    props: {},
-    code: {},
-  });
-});
-
 test("Chip: props from its fiber, disabled from its fiber's isDisabled", () => {
   expect(both("chip-1", [f("Chip", { color: "default", size: "sm", variant: "flat" })])).toEqual({
     name: "Chip",
@@ -105,14 +97,6 @@ test("Tab: selected from data-selected, no variant, color or size", () => {
   const chain = [f("Tab"), site("P"), site("X")];
   expect(both("tab-1", chain)).toEqual({ name: "Tab", props: { selected: true }, code: {} });
   expect(named("tab-2", chain)).toEqual({ name: "Tab", props: {} });
-});
-
-test("Snippet: size from its fiber", () => {
-  expect(both("snippet-3", [f("Snippet", { size: "sm" }), ...APP])).toEqual({
-    name: "Snippet",
-    props: {},
-    code: { variant: "flat", size: "sm", color: "default" },
-  });
 });
 
 test("Spinner: its own colour, not the Button's around it", () => {
@@ -298,17 +282,15 @@ test("AccordionItem: open from data-open; variant from its Accordion", () => {
   expect(herouiCodeProps("AccordionItem", shadow)).toEqual({ variant: "shadow" });
 });
 
-test("ListboxItem: colour from its fiber, selected from data-selected", () => {
-  const chain = [f("ListboxItem", { color: "danger" }), site("ListboxWrapper")];
-  expect(both("listbox-item-4", chain)).toEqual({
-    name: "ListboxItem",
-    props: {},
-    code: { variant: "solid", color: "danger" },
-  });
-  expect(named("listbox-item-selected", [f("ListboxItem")])).toEqual({
-    name: "ListboxItem",
-    props: { selected: true },
-  });
+// Cut to keep the probe within its budget: Snippet, Kbd and ListboxItem are no rows.
+
+test("Snippet, Kbd and ListboxItem fibers name nothing", () => {
+  const cut = page('<div id="s"></div><kbd id="k"></kbd><li id="l"></li>');
+  const at = (id: string) => cut.getElementById(id) as Element;
+  expect(herouiCodeComponent([f("Snippet", { size: "sm" })], at("s"))).toBeNull();
+  expect(herouiCodeComponent([f("Kbd")], at("k"))).toBeNull();
+  expect(herouiCodeComponent([f("ListboxItem", { color: "danger" })], at("l"))).toBeNull();
+  expect(herouiCodeProps("ListboxItem", [f("ListboxItem")])).toBeUndefined();
 });
 
 // Code names.
@@ -336,7 +318,7 @@ test("a site component inside a HeroUI one is not named after it", () => {
 
 test("Review Focus 3: a Tooltip fiber, or a Button fiber on a div, gives no name", () => {
   expect(named("button-4", [f("Tooltip"), f("Button")])).toBeNull();
-  expect(named("snippet-1", [f("Button"), f("Snippet")])).toBeNull();
+  expect(named("chip-2", [f("Button"), f("Chip")])).toBeNull();
   expect(named("chip-1", [f("PopoverTrigger"), f("Button")])).toBeNull();
   expect(named("chip-1", [site("App")])).toBeNull();
   expect(named("chip-1", [])).toBeNull();

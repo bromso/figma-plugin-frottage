@@ -72,9 +72,6 @@ export const HEROUI_ROWS: Record<string, HeroRow> = {
     group: "Accordion",
   },
   Card: { tags: ["div", "button"], defaults: { radius: "lg" }, fiberDisabled: true },
-  Snippet: field,
-  Kbd: { tags: ["kbd"], defaults: {} },
-  ListboxItem: { tags: LI, defaults: { variant: "solid", color: "default" }, state: selected },
 };
 
 const CODE = /^(?:HeroUI|NextUI)\.([A-Za-z]+)$/;
