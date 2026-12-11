@@ -200,7 +200,7 @@ export function probeComponents(doc: Document): number {
       (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
       !inside(el, codeRoots)
     ) {
-      // A headless library's props (Base UI's checked, selected) fill what the markers lack.
+      // A headless library's props (checked, selected) fill what the markers lack.
       found.set(el, {
         source: "marker",
         name,
