@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const PACKAGES = ["component-probe", "capture-dom", "capture-schema", "figma-mapper"];
 const MUI_PATTERN =
-  /\bMUI\b|Mui[A-Z]|mui\.|\b[Bb]ootstrap\b|["']--bs-|Ant Design|\bantd\b|ant-btn|["'`]--ant-|Chakra UI|chakra-button|--chakra-|Base UI|data-activation-direction|data-base-ui|Radix|data-radix/;
+  /\bMUI\b|Mui[A-Z]|mui\.|\b[Bb]ootstrap\b|["']--bs-|Ant Design|\bantd\b|ant-btn|["'`]--ant-|Chakra UI|chakra-button|--chakra-|Base UI|data-activation-direction|data-base-ui|Radix|data-radix|Radix Themes|radix-themes|rt-[A-Z]/;
 const PACKAGES_DIR = join(import.meta.dir, "..", "..", "..");
 
 function sourceFiles(dir: string): string[] {

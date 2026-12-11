@@ -252,5 +252,35 @@ describe("readLibrary", () => {
       });
       expect(readLibrary(doc, {}, isColor)?.colors.map((c) => c.name)).toEqual(["colorPrimary"]);
     });
+    test("a Radix Themes page's palette is read from its root theme and includes the used scale", () => {
+      const doc = page(
+        undefined,
+        '<div class="radix-themes" data-is-root-theme="true" data-accent-color="indigo" data-gray-color="slate">' +
+          '<button class="rt-Button" data-accent-color=""></button><span class="rt-Badge" data-accent-color="jade"></span><div class="rt-Card"></div></div>'
+      );
+      const root = doc.querySelector(".radix-themes");
+      const view = doc.defaultView as unknown as { getComputedStyle: (el: Element) => unknown };
+      const original = view.getComputedStyle.bind(view);
+      view.getComputedStyle = (el: Element) =>
+        el === root
+          ? styleOf({
+              "--accent-9": "#3e63dd",
+              "--gray-9": "#8b8d98",
+              "--indigo-9": "#3e63dd",
+              "--jade-9": "#29a383",
+              "--slate-9": "#8b8d98",
+            })
+          : original(el);
+      const found = readLibrary(doc, {}, isColor);
+      expect(found?.library).toBe("radix-themes");
+      expect(found?.label).toBe("Radix Themes");
+      expect(found?.colors).toContainEqual({
+        name: "accent/9",
+        kind: "semantic",
+        light: "#3e63dd",
+      });
+      expect(found?.colors).toContainEqual({ name: "jade/9", kind: "scale", light: "#29a383" });
+      expect(found?.colors).toContainEqual({ name: "slate/9", kind: "scale", light: "#8b8d98" });
+    });
   });
 });

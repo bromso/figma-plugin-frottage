@@ -245,3 +245,35 @@ test("a container holding a Radix slider is not a Slider; the slider still is", 
   });
   expect(names).toEqual([null, "Slider", "Slider"]);
 });
+
+test("a Radix Themes page's components are named with their props, and its palette is read", async ({
+  page,
+}) => {
+  const c = await capture(page, { path: "/radix-themes.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of ["Button", "Checkbox", "Card", "Switch", "Tab"]) {
+    expect(found).toContainEqual({ name, library: "Radix Themes" });
+  }
+  const read = await page.evaluate(() =>
+    ["button", "checkbox", "flex"].map((key) => {
+      const raw = document
+        .querySelector(`[data-test="${key}"]`)
+        ?.getAttribute("data-tracer-component");
+      return raw ? JSON.parse(raw) : null;
+    })
+  );
+  const [button, checkbox, flex] = read;
+  expect(button).toMatchObject({ name: "Button", props: { variant: "solid", size: "2" } });
+  expect(checkbox).toMatchObject({ name: "Checkbox", props: { checked: true } });
+  expect(checkbox.props.state).toBeUndefined();
+  expect(flex).toBeNull();
+  expect(c.tokens.library?.library).toBe("radix-themes");
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "accent/9",
+    kind: "semantic",
+    light: "#3e63dd",
+  });
+});

@@ -79,8 +79,8 @@ function fromCode(code: CodeComponent, el: Element, lib: LibraryFind | null): Fo
 }
 
 // The markers' props a site sets (variant, size). Their `state` is dropped where a headless
-// library names the element: its data-state is the library's own state attribute, and the
-// library's states already say it.
+// library, or one that reads its props from code, names the element: its data-state is the
+// library's own state attribute, and the library's states already say it.
 function siteMarkerProps(el: Element): Record<string, string> {
   return Object.fromEntries(Object.entries(markerProps(el)).filter(([key]) => key !== "state"));
 }
@@ -116,7 +116,8 @@ function fromSlot(
 // A library that keeps its props in its own component's fiber (`codeProps`) names the element
 // itself: the code's readable name and its props are not used (a site's `PrimaryCTA` around the
 // library's Button is a Button), and a minified code name is kept only as `codeName`. The classes'
-// and attributes' props beat the fiber's, which beat the markers'.
+// and attributes' props beat the fiber's, which beat the markers' variant and size. The markers'
+// `state` is dropped: the element's data-state is the library's own, and its props already say it.
 function fromLibraryCode(
   lib: LibraryAdapter,
   code: CodeComponent | undefined,
@@ -125,7 +126,7 @@ function fromLibraryCode(
 ): FoundComponent {
   const { label, name } = find;
   const raw = codePropsOf(el, (fibers) => lib.codeProps?.(name, fibers));
-  const props = keepProps({ ...raw, ...find.props }, markerProps(el));
+  const props = keepProps({ ...raw, ...find.props }, siteMarkerProps(el));
   const codeName = code && isMinified(code.name) ? { codeName: code.name } : {};
   return { source: code?.source ?? "library", name, props, ...codeName, library: { label, name } };
 }

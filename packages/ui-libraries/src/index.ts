@@ -11,5 +11,11 @@ export { mui } from "./mui";
 export { muiComponent } from "./mui/classes";
 export * from "./palette";
 export { isRadix, radix, radixComponent } from "./radix";
+export {
+  isRadixThemes,
+  radixThemes,
+  radixThemesComponent,
+  radixThemesThemeFromCss,
+} from "./radix-themes";
 export * from "./registry";
 export * from "./types";

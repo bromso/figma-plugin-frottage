@@ -105,7 +105,7 @@ export function readLibrary(
   if (full?.themeElement && full.themeFromCss) {
     const el = safely(() => full.themeElement?.(doc));
     const fromElement = el
-      ? safely(() => full.themeFromCss?.(customProperties(el), isColor))
+      ? safely(() => full.themeFromCss?.(customProperties(el), isColor, doc))
       : undefined;
     const theme = fromElement ? validTheme(fromElement, isColor) : undefined;
     if (theme && theme.colors.length > 0) return theme;
@@ -113,6 +113,10 @@ export function readLibrary(
   }
   const fromProbe = fromAttribute(doc, isColor);
   if (fromProbe) return fromProbe;
-  const theme: LibraryTheme | null | undefined = full?.themeFromCss?.(cssCustomProperties, isColor);
+  const theme: LibraryTheme | null | undefined = full?.themeFromCss?.(
+    cssCustomProperties,
+    isColor,
+    doc
+  );
   return theme ? validTheme(theme, isColor) : undefined;
 }

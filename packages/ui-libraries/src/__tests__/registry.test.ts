@@ -78,15 +78,28 @@ test("MUI comes first on a page with both", () => {
   expect(detectLibrary(document)?.id).toBe("mui");
 });
 
-test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Base UI and Radix, in that order", () => {
+test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Base UI, Radix Themes and Radix, in that order", () => {
   expect(ADAPTERS.map((a) => a.id)).toEqual([
     "mui",
     "bootstrap",
     "antd",
     "chakra",
     "base-ui",
+    "radix-themes",
     "radix",
   ]);
+});
+
+test("Radix Themes is found by id", () => {
+  expect(adapterById("radix-themes")?.label).toBe("Radix Themes");
+});
+
+test("the Radix Themes fixture page is Radix Themes", () => {
+  document.body.innerHTML = readFileSync(
+    join(import.meta.dir, "fixtures", "radix-themes.html"),
+    "utf8"
+  );
+  expect(detectLibrary(document)?.id).toBe("radix-themes");
 });
 
 test("Base UI is found by id", () => {

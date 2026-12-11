@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radix Themes page</title>
+<style>
+body { font: 14px sans-serif; margin: 24px; }
+.radix-themes {
+  --accent-1: #fdfdfe; --accent-2: #f7f9ff; --accent-9: #3e63dd; --accent-10: #3358d4; --accent-11: #3a5bc7; --accent-12: #1f2d5c;
+  --accent-a9: #0034dcc1; --accent-contrast: #fff; --accent-surface: #f5f8ffcc;
+  --gray-1: #fcfcfd; --gray-2: #f9f9fb; --gray-9: #8b8d98; --gray-12: #1c2024; --gray-a9: #0009198e; --gray-contrast: #fff;
+  --indigo-9: #3e63dd; --slate-9: #8b8d98; --jade-9: #29a383;
+  --color-background: #fff; --color-panel-solid: #fff; --color-surface: #ffffffd9;
+}
+[role="progressbar"] { width: 200px; height: 8px; background: #ddd; }
+</style>
+</head>
+<body>
+<div data-is-root-theme="true" data-accent-color="indigo" data-gray-color="slate" data-has-background="true" data-panel-background="translucent" data-radius="medium" data-scaling="100%" class="radix-themes" data-test="root">
+<button data-accent-color="" style="width:100%" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-solid rt-r-mt-5 rt-Button" data-test="button">Copy Theme</button>
+<button data-disabled="true" data-accent-color="" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-classic rt-loading rt-Button" disabled="" data-test="button-loading"><span aria-hidden="true">Next</span><span class="rt-Flex rt-r-ai-center rt-r-jc-center rt-r-position-absolute rt-r-inset-0"><span class="rt-Spinner rt-r-size-2" data-test="spinner-in-button"><span class="rt-SpinnerLeaf"></span></span></span></button>
+<button data-accent-color="" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-classic rt-high-contrast rt-Button" data-test="button-high-contrast">Next <svg></svg></button>
+<button data-disabled="true" data-accent-color="" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-classic rt-Button" disabled="" data-test="button-disabled">Next</button>
+<button data-accent-color="gray" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-classic rt-Button" data-test="button-gray">Next</button>
+<button data-accent-color="jade" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-soft rt-Button" data-test="button-jade">Next</button>
+<a href="https://github.com/radix-ui/themes" aria-label="View GitHub" data-accent-color="gray" data-state="closed" class="rt-reset rt-BaseButton rt-r-size-3 rt-variant-ghost rt-IconButton" data-test="icon-button"><svg></svg></a>
+<span data-accent-color="jade" data-radius="full" class="rt-reset rt-Badge rt-r-size-1 rt-variant-soft rt-r-mx" data-test="badge">Active</span>
+<span data-accent-color="" class="rt-reset rt-Badge rt-r-size-1 rt-variant-solid" data-test="badge-inherited">New</span>
+<div style="width:400px" class="rt-reset rt-BaseCard rt-Card rt-r-size-4 rt-variant-surface" data-test="card"><h3 class="rt-Heading rt-r-size-6 rt-r-mb-5">Sign in</h3></div>
+<div data-accent-color="" class="rt-CalloutRoot rt-r-size-2 rt-variant-soft" data-test="callout"><div class="rt-CalloutIcon"><svg></svg></div><p class="rt-Text rt-r-size-2 rt-CalloutText">Please <a data-accent-color="" href="#" class="rt-Text rt-reset rt-Link rt-underline-auto" data-test="link">upgrade</a> to the new version.</p></div>
+<div class="rt-TextFieldRoot rt-r-size-2 rt-variant-surface" data-test="text-field"><input spellcheck="false" placeholder="Enter your email address" class="rt-reset rt-TextFieldInput" data-test="text-field-input"></div>
+<div class="rt-TextAreaRoot rt-r-size-2 rt-variant-classic" data-test="text-area"><textarea class="rt-reset rt-TextAreaInput" placeholder="Reply to comment"></textarea></div>
+<button class="rt-reset rt-SelectTrigger rt-r-size-2 rt-variant-classic" type="button" role="combobox" aria-expanded="false" aria-autocomplete="none" dir="ltr" data-state="closed" data-test="select"><span class="rt-SelectTriggerInner"><span>Apple</span></span></button>
+<button class="rt-reset rt-SelectTrigger rt-r-size-2 rt-variant-classic" type="button" role="combobox" aria-expanded="false" aria-autocomplete="none" dir="ltr" data-state="closed" data-placeholder="" data-test="select-placeholder"><span class="rt-SelectTriggerInner"><span>Choose a fruit…</span></span></button>
+<button class="rt-reset rt-SelectTrigger rt-r-size-2 rt-variant-classic" type="button" role="combobox" aria-expanded="true" aria-autocomplete="none" dir="ltr" data-state="open" data-test="select-open"><span class="rt-SelectTriggerInner"><span>Apple</span></span></button>
+<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" data-test="checkbox"><svg></svg></button>
+<button type="button" role="checkbox" aria-checked="false" data-state="unchecked" data-disabled="" disabled="" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" data-test="checkbox-disabled"></button>
+<input type="radio" class="rt-reset rt-BaseRadioRoot rt-RadioRoot rt-r-size-2 rt-variant-classic" name="radio-accent-classic" value="1" checked="" data-test="radio">
+<input type="radio" class="rt-reset rt-BaseRadioRoot rt-RadioRoot rt-r-size-2 rt-variant-classic" name="radio-accent-classic" value="2" data-test="radio-off">
+<button type="button" role="switch" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-SwitchRoot rt-r-size-2 rt-variant-classic" data-test="switch"><span data-state="checked" class="rt-SwitchThumb"></span></button>
+<span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="rt-SliderRoot rt-r-size-2 rt-variant-classic" data-test="slider"><span data-orientation="horizontal" class="rt-SliderTrack"><span data-orientation="horizontal" class="rt-SliderRange"></span></span><span><span role="slider" aria-valuemin="0" aria-valuemax="100" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="rt-SliderThumb" data-radix-collection-item="" aria-valuenow="33" data-test="slider-thumb"></span></span></span>
+<div aria-valuemax="100" aria-valuemin="0" aria-valuenow="33" role="progressbar" data-state="loading" data-value="33" data-max="100" class="rt-ProgressRoot rt-r-size-2 rt-variant-classic" data-test="progress"><div data-state="loading" class="rt-ProgressIndicator" data-test="progress-indicator"></div></div>
+<button type="button" role="tab" aria-selected="true" aria-controls="radix-_R_10_-content-colors" data-state="active" id="radix-_R_10_-trigger-colors" class="rt-reset rt-BaseTabListTrigger rt-TabsTrigger" tabindex="-1" data-orientation="horizontal" data-radix-collection-item="" data-test="tab"><span class="rt-BaseTabListTriggerInner rt-TabsTriggerInner" data-test="tab-inner">Theme colors</span></button>
+<button type="button" role="tab" aria-selected="false" data-state="inactive" class="rt-reset rt-BaseTabListTrigger rt-TabsTrigger" tabindex="-1" data-orientation="horizontal" data-radix-collection-item="" data-test="tab-inactive"><span class="rt-BaseTabListTriggerInner rt-TabsTriggerInner">Typography</span></button>
+<a data-active="" aria-current="page" class="rt-reset rt-BaseTabListTrigger rt-TabNavLink" data-radix-collection-item="" href="?tab-nav=account" data-test="tab-nav-link"><span class="rt-BaseTabListTriggerInner rt-TabNavLinkInner">Account</span></a>
+<a class="rt-reset rt-BaseTabListTrigger rt-TabNavLink" data-radix-collection-item="" href="?tab-nav=documents" data-test="tab-nav-link-inactive"><span class="rt-BaseTabListTriggerInner rt-TabNavLinkInner">Documents</span></a>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="rt-reset rt-SegmentedControlItem" tabindex="-1" data-radix-collection-item="" data-test="segmented-item"><span class="rt-SegmentedControlItemLabel">Inbox</span></button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="rt-reset rt-SegmentedControlItem" tabindex="-1" data-radix-collection-item="" data-test="segmented-item-off"><span class="rt-SegmentedControlItemLabel">Drafts</span></button>
+<label class="rt-BaseCard rt-CheckboxCardsItem" data-test="checkbox-card">Next.js<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="1" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxCardCheckbox rt-r-size-2 rt-variant-surface" tabindex="-1" data-radix-collection-item="" data-test="checkbox-card-checkbox"><svg></svg></button></label>
+<button type="button" role="radio" aria-checked="true" data-state="checked" value="1" class="rt-reset rt-BaseCard rt-RadioCardsItem" tabindex="-1" data-radix-collection-item="" data-test="radio-card">Next.js</button>
+<span data-accent-color="" class="rt-reset rt-AvatarRoot rt-r-size-3 rt-variant-solid" data-test="avatar"><img class="rt-AvatarImage" src="data:," data-test="avatar-image"></span>
+<span class="rt-Spinner rt-r-size-2" data-test="spinner"><span class="rt-SpinnerLeaf"></span></span>
+<div class="rt-Flex rt-r-ai-center rt-r-gap-3" data-test="flex"><span>x</span></div>
+<a data-accent-color="gray" class="rt-Text rt-reset rt-Link rt-r-size-2 rt-underline-auto" href="/themes/docs" data-test="text-link">Documentation</a>
+<section data-demo="accordion"><div data-orientation="vertical" data-test="accordion-root"><div data-state="open" data-orientation="vertical" data-test="accordion-item-open"><h3 data-orientation="vertical" data-state="open" data-test="accordion-header"><button type="button" aria-controls="radix-_R_2gmav_" aria-expanded="true" data-state="open" data-orientation="vertical" id="radix-_R_gmav_" data-radix-collection-item="" data-test="accordion-trigger-open"><svg aria-hidden="true"></svg></button></h3><div data-state="open" id="radix-_R_2gmav_" role="region" aria-labelledby="radix-_R_gmav_" data-orientation="vertical" data-test="accordion-region"><div></div></div></div><div data-state="closed" data-orientation="vertical" data-test="accordion-item-closed"><h3 data-orientation="vertical" data-state="closed"><button type="button" aria-expanded="false" data-state="closed" data-orientation="vertical" id="radix-_R_10mav_" data-radix-collection-item="" data-test="accordion-trigger-closed"><svg aria-hidden="true"></svg></button></h3><div data-state="closed" id="radix-_R_30mav_" hidden="" role="region" aria-labelledby="radix-_R_10mav_" data-orientation="vertical"></div></div><div data-state="closed" data-orientation="vertical"><h3 data-orientation="vertical" data-state="closed"><button type="button" aria-expanded="false" data-state="closed" data-orientation="vertical" id="radix-_R_1gmav_" data-radix-collection-item=""><svg aria-hidden="true"></svg></button></h3><div data-state="closed" id="radix-_R_3gmav_" hidden="" role="region" aria-labelledby="radix-_R_1gmav_" data-orientation="vertical"></div></div></div></section>
+</div>
+</body>
+</html>

@@ -1590,6 +1590,64 @@ describe("a Radix page rendered by React", () => {
   });
 });
 
+describe("a Radix Themes page rendered by React", () => {
+  // The theme root and three rt- classes make the page a Themes page.
+  const themes = (html: string) =>
+    page(
+      `<div class="radix-themes" data-is-root-theme="true" data-accent-color="indigo"><span class="rt-Text"></span><span class="rt-Text"></span><span class="rt-Text"></span>${html}</div>`
+    );
+  const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+    let parent: object | null = null;
+    for (const [name, props] of [...fibers].reverse()) {
+      parent = { type: named(name), memoizedProps: props, return: parent };
+    }
+    fiber(el, parent as object);
+  };
+  const BUTTON =
+    '<button data-accent-color="" class="rt-reset rt-BaseButton rt-r-size-2 rt-variant-solid rt-Button" id="b">Go</button>';
+  const THEMES_BUTTON = {
+    source: "react",
+    name: "Button",
+    props: { variant: "solid", size: "2", color: "accent" },
+    library: { label: "Radix Themes", name: "Button" },
+  };
+
+  test("a Flex fiber on an rt-Flex is no component; a BaseButton fiber on an rt-Button is Button", () => {
+    const doc = themes(`<div class="rt-Flex rt-r-gap-3" id="f">${BUTTON}</div>`);
+    chain(doc.querySelector("#f"), ["Flex", { gap: "3" }]);
+    chain(doc.querySelector("#b"), ["BaseButton", { size: "2" }], ["Button", { size: "2" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#f"))).toBeNull();
+    expect(found(doc.querySelector("#b"))).toEqual(THEMES_BUTTON);
+  });
+
+  test("a site's PrimaryCTA above BaseButton on an rt-Button is still Button", () => {
+    const doc = themes(BUTTON);
+    chain(
+      doc.querySelector("#b"),
+      ["BaseButton", { size: "2" }],
+      ["Button", { size: "2" }],
+      ["PrimaryCTA", { tone: "loud" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(THEMES_BUTTON);
+  });
+
+  test("a Themes Checkbox with data-state=checked is checked, with no state prop", () => {
+    const doc = themes(
+      '<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" id="c"></button>'
+    );
+    chain(doc.querySelector("#c"), ["Checkbox", { defaultChecked: true }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#c"))).toEqual({
+      source: "react",
+      name: "Checkbox",
+      props: { variant: "classic", size: "2", checked: true },
+      library: { label: "Radix Themes", name: "Checkbox" },
+    });
+  });
+});
+
 describe("keepProps", () => {
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({
