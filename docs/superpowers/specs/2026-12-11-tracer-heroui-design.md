@@ -134,3 +134,24 @@ True when `<html>`'s computed style has `--heroui-primary` or `--nextui-primary`
 - File layout inside `heroui/`.
 - Exact fixture markup and how the tests describe fibers.
 - The full per-row defaults table, from HeroUI v2's docs.
+
+## Built (2026-12-11)
+
+- To keep HeroUI within its ~4 KB budget, the Snippet, Kbd and ListboxItem rows were cut (the planned cut order); probe bundle 41580 → 45487 bytes, limit 49152 unchanged. Reverting commit f0a21e5 brings them back.
+- The adapter reads its palette through `themeElement` (`<html>`), because the capture's root-variable filter keeps only colour and length values and HeroUI's are bare HSL components.
+
+## Real-page check (2026-12-11, branch build, v2.heroui.com, dark scheme as served, mapped without Figma)
+
+| Page | Components named by HeroUI | Sets (props) |
+|---|---|---|
+| button | 3 | Button ×28 (Variant, Size, Color, IconOnly, Disabled, Radius), Tab (Selected), Chip (Color) |
+| checkbox | 4 | Checkbox ×17 (Size, Color, Checked, Disabled, Radius, Indeterminate), Chip, Button, Tab |
+| input | 4 | Input ×19 (Variant, Size, Color, Disabled, Radius, Invalid), Button, Chip, Tab |
+| tabs | 6 | Tab (Selected), Radio (Checked), Chip, Button, Card, Input |
+| pagination | 4 | PaginationItem ×20 (Variant, Size, Color, Selected — from the Pagination group), Button, Chip, Tab |
+| accordion | 5 | AccordionItem ×6 (Variant, Open, Disabled), Avatar (Color), Button, Chip, Tab |
+| chip | 4 | Chip ×25 (Variant, Size, Color, Radius, Disabled), Avatar (Size), Button, Tab |
+
+- The captured palette holds all 91 colours (21 semantic + 7 whole scales); the mapper keeps 26–34 variables per page.
+- No `HeroUI.*` internal (Spacer, Link, Code, Tooltip, TabPanel, Navbar*, Table*) became a component.
+- The docs site's own code names (`App`, `Base`, `LoadableComponent`, `APITable`, `CodeBlock`) and one shadcn marker come through as before; they are the site's, not HeroUI's.
