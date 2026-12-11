@@ -478,6 +478,21 @@ test("theme: one prefix per page, HeroUI first", () => {
   expect(herouiThemeFromCss(props, isColor)?.colors.map((c) => c.name)).toEqual(["color/primary"]);
 });
 
+// The prefix is chosen as detection chooses it: by which primary is HSL, not which is set.
+test("theme: a --heroui-primary that is no HSL leaves the palette to --nextui-*", () => {
+  const props = {
+    "--heroui-primary": "12px",
+    "--heroui-background": "0 0% 0%",
+    "--nextui-primary": "212 100% 46%",
+    "--nextui-background": "0 0% 100%",
+  };
+  const theme = herouiThemeFromCss(props, isColor);
+  expect(theme?.colors).toEqual([
+    { name: "color/background", kind: "semantic", light: "hsl(0 0% 100%)" },
+    { name: "color/primary", kind: "semantic", light: "hsl(212 100% 46%)" },
+  ]);
+});
+
 test("theme: without either prefix's primary the result is null", () => {
   expect(herouiThemeFromCss({ "--heroui-background": "0 0% 100%" }, isColor)).toBeNull();
   expect(herouiThemeFromCss({ "--heroui-primary": "12px" }, isColor)).toBeNull();

@@ -156,6 +156,16 @@ function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
   }
 }
 
+// On the page of a library that names its components in its code, whether the element's nearest
+// named component is one of the library's primitives: its `data-slot` then marks a part of that
+// primitive, a plain layer like the primitive itself. A library that names in classes keeps the
+// marker rules there: its primitives are layout names a site's own `data-slot` element may sit in.
+function partOfPrimitive(lib: LibraryAdapter | null, el: Element): boolean {
+  if (!lib?.codeComponent || !lib.primitives) return false;
+  const nearest = namedFibers(el)[0];
+  return nearest !== undefined && isPrimitive(lib, nearest.name);
+}
+
 function inside(el: Element, roots: Set<Element>): boolean {
   for (let up = el.parentElement; up; up = up.parentElement) if (roots.has(up)) return true;
   return false;
@@ -260,14 +270,16 @@ export function probeComponents(doc: Document): number {
   // A `data-slot` alone names a component only on a page whose code names none, or where the code
   // or the library names one the same: Astro's static Button joins the islands' Button, while Nuxt
   // UI's parts (`Wrapper`, `Label`, `Title`) stay layers. Inside a found component's root element
-  // a `data-slot` marks a part of it (UButton's label span), never a component of its own.
+  // a `data-slot` marks a part of it (UButton's label span), never a component of its own; so does
+  // one whose nearest named component is a library primitive, which is a layer and no root.
   const codeRoots = new Set(found.keys());
   for (const el of marked) {
     const name = markerName(el);
     if (
       name &&
       (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
-      !inside(el, codeRoots)
+      !inside(el, codeRoots) &&
+      !partOfPrimitive(lib, el)
     ) {
       // A headless library's props (checked, selected) fill what the markers lack.
       found.set(el, {

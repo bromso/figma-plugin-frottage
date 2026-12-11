@@ -27,8 +27,9 @@ export function herouiThemeFromCss(
   props: Record<string, string>,
   isColor: IsColor
 ): LibraryTheme | null {
+  // The prefix whose primary is a colour, as detection decides it.
   const set = props["--heroui-primary"];
-  const prefix = typeof set === "string" && set.trim() ? "heroui" : "nextui";
+  const prefix = typeof set === "string" && HSL.test(set.trim()) ? "heroui" : "nextui";
   // Only HSL components become a colour, so radius, opacity and font-size values never do.
   const read = (token: string): string | null => {
     const raw = props[`--${prefix}-${token}`];

@@ -1837,6 +1837,47 @@ describe("a HeroUI page rendered by React", () => {
     });
   });
 
+  // HeroUI writes generic data-slot values (base, input) on its parts: a part whose nearest named
+  // fiber is a HeroUI primitive is a plain layer, never a marker component, even where a row or
+  // the site's own code names a component the same.
+  test("the data-slot parts of HeroUI primitives are no marker components", () => {
+    const doc = heroPage(
+      '<div data-slot="base" id="in"><input data-slot="input" id="in-input"></div>' +
+        '<div data-slot="base" id="date"><div data-slot="input" id="date-input"></div></div>' +
+        '<div data-slot="base" id="tabs"></div>' +
+        '<div data-slot="base" id="site"></div>'
+    );
+    const rooted = (rootId: string, innerId: string, name: string) => {
+      const root = doc.querySelector(`#${rootId}`) as Element;
+      const inner = doc.querySelector(`#${innerId}`) as Element;
+      const component: Record<string, unknown> = {
+        type: named(name),
+        memoizedProps: {},
+        return: null,
+      };
+      const host = { type: "div", stateNode: root, return: component };
+      component.child = host;
+      Object.assign(root, { __reactFiber$x: host });
+      Object.assign(inner, {
+        __reactFiber$x: { type: inner.tagName.toLowerCase(), stateNode: inner, return: host },
+      });
+    };
+    rooted("in", "in-input", "HeroUI.Input");
+    rooted("date", "date-input", "HeroUI.DateInput");
+    chain(doc.querySelector("#tabs"), ["HeroUI.Tabs", {}]);
+    chain(doc.querySelector("#site"), ["Base", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#in"))).toMatchObject({
+      name: "Input",
+      library: { label: "HeroUI", name: "Input" },
+    });
+    expect(found(doc.querySelector("#in-input"))).toBeNull();
+    expect(found(doc.querySelector("#date"))).toBeNull();
+    expect(found(doc.querySelector("#date-input"))).toBeNull();
+    expect(found(doc.querySelector("#tabs"))).toBeNull();
+    expect(found(doc.querySelector("#site"))).toEqual({ source: "react", name: "Base", props: {} });
+  });
+
   // Review Focus 4: HeroUI's variables alone, on a page Radix's markers make a Radix page.
   test("a theme-only page with Radix markers is not HeroUI's", () => {
     const radix = '<button data-radix-collection-item=""></button>'.repeat(3);

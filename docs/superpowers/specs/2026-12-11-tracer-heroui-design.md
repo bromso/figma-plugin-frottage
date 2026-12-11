@@ -154,4 +154,4 @@ True when `<html>`'s computed style has `--heroui-primary` or `--nextui-primary`
 
 - The captured palette holds all 91 colours (21 semantic + 7 whole scales); the mapper keeps 26–34 variables per page.
 - No `HeroUI.*` internal (Spacer, Link, Code, Tooltip, TabPanel, Navbar*, Table*) became a component.
-- The docs site's own code names (`App`, `Base`, `LoadableComponent`, `APITable`, `CodeBlock`) and one shadcn marker come through as before; they are the site's, not HeroUI's.
+- The other names on these pages (`App`, `Base`, `LoadableComponent`, `APITable`, `CodeBlock`, one shadcn marker) are the docs site's own code, not HeroUI's.
