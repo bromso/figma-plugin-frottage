@@ -55,7 +55,7 @@ refuse "$components" "$fflate" fflate
 # 24576 → 28672, 2026-12-10: Chakra UI's class table, recipe-prop reader and theme (~5.3 KB);
 # the table is already one row per component, so the limit was raised; bundle 26084
 # 28672 → 32768, 2026-12-10: Base UI's role and state table and detector (~3.8 KB); bundle 29862
-# 32768 → 49152, 2026-12-11: Radix Themes' class table and theme (~4.1 KB), sized for Mantine, HeroUI and DaisyUI too; bundle 36644
+# 32768 → 49152, 2026-12-11: Radix Themes' class table and theme (~4.7 KB), sized for Mantine, HeroUI and DaisyUI too; bundle 37193
 limit "$components" 49152
 
 echo "Bundle boundaries hold"

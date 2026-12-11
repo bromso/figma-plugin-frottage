@@ -182,3 +182,36 @@ This branch is stacked on `feat/ui-libraries-radix` (#102), which sits on Base U
 - File layout inside `radix-themes/`.
 - Exact fixture markup (from the live site).
 - How the `fromLibraryCode` route is opted into (see Routing).
+
+## Real-page check (2026-12-11)
+
+Captured radix-ui.com/themes/playground and the Badge and Button docs pages with the branch's probe and walker. Then mapped them without Figma.
+
+**Component sets on the playground (16):**
+- **Button** (29 variants): variant (solid, classic, soft, surface, outline, ghost), size 1–4, color (accent, gray), highContrast.
+- **IconButton** (26 variants).
+- **Badge** (10 variants): variant, size, color (accent, gray, jade), radius (full).
+- **Checkbox, Radio and Switch:** variant, checked, disabled.
+- **Tab, TabNavLink and SegmentedControlItem:** selected.
+- **Select, TextField, TextArea, Progress, Callout, Slider and Card:** variant (Card also size, Slider also disabled).
+- **Avatar, Spinner, CheckboxCard and RadioCard:** captured with their props, as single components.
+- **The docs pages:** Badge shows colours orange, blue, green, indigo, cyan, crimson and gray, and radius none, large and full. Button shows colours accent, indigo, cyan, orange, crimson and gray.
+- The inline Badge, TabNavLink and Slider reach the capture on the real page. The earlier e2e gap was the fixture, which had no Themes CSS.
+
+**Palette:**
+- The playground gives 127 colours: 55 semantic plus the indigo, slate and jade scales.
+- The Badge page gives 223 and the Button page 175, with the scales those pages use.
+- In the mapped plan, most of these merge with the site's own variables of the same value. 15–16 remain marked "Radix Themes", as the mapper does for the other libraries.
+
+**Internal names added to `RADIX_THEMES_PRIMITIVES`** (found becoming components on the first run):
+- Table.Root/Header/Body/Row/Cell/RowHeaderCell/ColumnHeaderCell;
+- DataList.Root/Item/Label/Value;
+- ScrollArea, ScrollAreaScrollbar, ScrollAreaThumb, VisuallyHidden, Popper;
+- Tabs, TabsList, TabsContent, ToggleGroup, CheckboxGroup, RadioGroup;
+- NavigationMenu, NavigationMenuList, NavigationMenuItem;
+- SwitchThumb, AvatarFallback, SliderTrack, SliderRange, SliderThumb, Callout.Icon, ProgressIndicator;
+- Separator, Skeleton, AspectRatio, ThemeRoot.
+
+After the fix, the playground has 16 sets, all of them table rows.
+
+**Known limit confirmed:** a Checkbox inside a CheckboxCard is named by the Radix fallback with no variant (`Variant=default`).
