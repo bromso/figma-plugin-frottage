@@ -2,8 +2,10 @@ import { type FlatProp, type FlatRow, flatComponent } from "../flat-classes";
 import type { LibraryComponent } from "../types";
 
 // `code` lists the fiber names whose props are this component's own (`@mantine/core/` left off);
-// `colored` marks a component that takes a `color` prop, so its colour defaults to the theme's primary.
-type MantineRow = FlatRow & { code: string[]; colored: boolean };
+// `colored` marks a component that takes a `color` prop, so its colour defaults to the theme's primary;
+// `colorFrom` the fibers above its own whose `color` it uses when its own sets none.
+type MantineRow = FlatRow & { code: string[]; colored: boolean; colorFrom?: string[] };
+const core = (names: string[]) => names.map((c) => `@mantine/core/${c}`);
 
 // Variant, size and orientation are the part's own `data-*` values; states are Mantine's `data-*` flags.
 const variant: FlatProp = { key: "variant", attrValue: "data-variant" };
@@ -30,7 +32,7 @@ const row = (
   base: [`mantine-${part}`],
   props,
   colored,
-  code: code.map((c) => `@mantine/core/${c}`),
+  code: core(code),
 });
 
 // A row matches only on its own base class, so building blocks (UnstyledButton, InputWrapper,
@@ -68,7 +70,17 @@ const TABLE: MantineRow[] = [
   row("Card", [orientation]),
   row("Avatar", vs, true),
   row("Loader", [size], true),
-  row("PaginationControl", [selected, disabled], true, ["PaginationControl"], "Pagination-control"),
+  // Pagination sets the colour on its root, above PaginationItems, Box and Group.
+  {
+    ...row(
+      "PaginationControl",
+      [selected, disabled],
+      true,
+      ["PaginationControl"],
+      "Pagination-control"
+    ),
+    colorFrom: core(["Pagination", "PaginationRoot"]),
+  },
   row("NavLink", [variant, selected, flag("expanded", "data-expanded"), disabled], true),
   row("Notification", [], true),
   row("ThemeIcon", vs, true),
@@ -84,10 +96,14 @@ export const MANTINE_ROWS: FlatRow[] = TABLE.map(({ name, base, props }) => ({
   props,
 }));
 
-export type MantineCode = { code: readonly string[]; colored: boolean };
+export type MantineCode = {
+  code: readonly string[];
+  colored: boolean;
+  colorFrom: readonly string[];
+};
 
 export const MANTINE_CODE: Record<string, MantineCode> = Object.fromEntries(
-  TABLE.map(({ name, code, colored }) => [name, { code, colored }])
+  TABLE.map(({ name, code, colored, colorFrom = [] }) => [name, { code, colored, colorFrom }])
 );
 
 // Every `@mantine/…` code name: on a Mantine page none is a component unless the table names the element.

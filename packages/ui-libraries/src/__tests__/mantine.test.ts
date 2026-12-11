@@ -354,13 +354,6 @@ test("each row reads its measured own fiber", () => {
     mantineCodeProps("Tab", [f("Box", {}), f("UnstyledButton", {}), f("TabsTab", { color: "red" })])
   ).toEqual({});
   expect(
-    mantineCodeProps("PaginationControl", [
-      f("Box", {}),
-      f("UnstyledButton", {}),
-      f("PaginationControl", { radius: "xl" }),
-    ])
-  ).toEqual({ color: "primary", radius: "xl" });
-  expect(
     mantineCodeProps("Slider", [
       f("Box", {}),
       f("SliderRoot", { radius: "xl" }),
@@ -402,6 +395,42 @@ test("each row reads its measured own fiber", () => {
 
 // Detection (Review Focus 4).
 
+test("Pagination control: colour from the Pagination root when its own fiber sets none", () => {
+  // As measured: PaginationItems, Box and Group sit between the control and the Pagination root.
+  const chain = (root: object, control: object = {}) => [
+    f("Box", {}),
+    f("UnstyledButton", {}),
+    f("PaginationControl", control),
+    f("PaginationItems", {}),
+    f("Box", {}),
+    f("Group", {}),
+    f("PaginationRoot", root),
+    f("Pagination", {}),
+  ];
+  expect(mantineCodeProps("PaginationControl", chain({ color: "teal" }))).toEqual({
+    color: "teal",
+  });
+  expect(mantineCodeProps("PaginationControl", chain({}, { radius: "xl" }))).toEqual({
+    color: "primary",
+    radius: "xl",
+  });
+  expect(mantineCodeProps("PaginationControl", chain({ color: "var(--x)" }))).toEqual({});
+  expect(mantineCodeProps("PaginationControl", chain({ color: "teal" }, { color: "red" }))).toEqual(
+    { color: "red" }
+  );
+  // The root's radius is not the control's.
+  expect(mantineCodeProps("PaginationControl", chain({ radius: "xl" }))).toEqual({
+    color: "primary",
+  });
+  expect(
+    mantineCodeProps("PaginationControl", [
+      f("PaginationControl", {}),
+      f("Group", {}),
+      f("Pagination", { color: "grape" }),
+    ])
+  ).toEqual({ color: "grape" });
+});
+
 test("a Mantine page is detected", () => {
   expect(isMantine(fixture)).toBe(true);
 });
@@ -415,6 +444,17 @@ test("two root-class elements are not enough", () => {
       )
     )
   ).toBe(false);
+});
+
+test("exactly three root-class elements are enough", () => {
+  expect(
+    isMantine(
+      page(
+        '<button class="mantine-Button-root"></button><div class="mantine-Badge-root"></div><kbd class="mantine-Kbd-root"></kbd>',
+        "light"
+      )
+    )
+  ).toBe(true);
 });
 
 test("a Mantine 6-like page (no data-mantine-color-scheme) is not detected", () => {
