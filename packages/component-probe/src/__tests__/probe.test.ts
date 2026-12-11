@@ -1735,6 +1735,19 @@ describe("a Mantine page rendered by React", () => {
     probeComponents(doc);
     expect(found(doc.querySelector("#h"))).toBeNull();
   });
+
+  // See "Known limits" in docs/superpowers/specs/2026-12-11-tracer-mantine-design.md.
+  test("a site component whose root is a Mantine layout component stays unnamed (known limit)", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}],
+      ["PricingCard", { plan: "pro" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toBeNull();
+  });
 });
 
 describe("keepProps", () => {
