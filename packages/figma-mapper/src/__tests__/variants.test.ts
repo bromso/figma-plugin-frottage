@@ -341,6 +341,64 @@ describe("names from a UI library", () => {
     expect(p.report.warnings).toContain("2 components named by Base UI.");
   });
 
+  test("Radix's components are counted under Radix's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Radix", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Checkbox") }),
+      button("b", { variant: "outline" }, { found: named("Checkbox") }),
+      button("c", { variant: "outline" }, { found: named("Switch") }),
+      button("d", { variant: "outline" }, { found: named("Switch") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix.");
+  });
+
+  test("a Radix Toggle's pressed state is a Pressed property of the Toggle set", () => {
+    const found = (pressed: boolean) => ({
+      source: "library" as const,
+      name: "Toggle",
+      codeName: "q",
+      library: { label: "Radix", name: "Toggle" },
+      props: { pressed },
+    });
+    const p = plan([
+      button("a", { pressed: true }, { found: found(true) }),
+      button("b", { pressed: false }, { found: found(false), bg: red }),
+    ]);
+    expect(variantNames(p, "Toggle")).toEqual(["Pressed=true", "Pressed=false"]);
+    expect(p.report.warnings).toContain("1 component named by Radix.");
+  });
+
+  test("a Radix Tab set from the probe's shape has Selected and Orientation only", () => {
+    // As the probe writes a Radix part on a React page: the code's source, Radix's name and states.
+    const found = (name: string) => ({
+      source: "react" as const,
+      name,
+      library: { label: "Radix", name },
+    });
+    const p = plan([
+      button("a", { selected: true, orientation: "horizontal" }, { found: found("Tab") }),
+      button("b", { orientation: "vertical" }, { found: found("Tab"), bg: red }),
+      button("c", { open: true, orientation: "vertical" }, { found: found("AccordionItem") }),
+      button("d", { orientation: "vertical" }, { found: found("AccordionItem") }),
+    ]);
+    const keys = new Set(
+      mains(p)
+        .filter((m) => m.component?.set?.name === "Tab")
+        .flatMap((m) => m.component?.set?.values.map(([key]) => key) ?? [])
+    );
+    expect([...keys]).toEqual(["Selected", "Orientation"]);
+    expect(variantNames(p, "Tab")).toEqual([
+      "Selected=true, Orientation=horizontal",
+      "Selected=false, Orientation=vertical",
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix.");
+  });
+
   test("a Base UI Checkbox's checked state is a Checked property of the Checkbox set", () => {
     const found = (checked: boolean) => ({
       source: "library" as const,

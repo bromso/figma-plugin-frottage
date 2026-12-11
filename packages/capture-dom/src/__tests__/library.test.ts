@@ -135,6 +135,11 @@ describe("readLibrary", () => {
     expect(readLibrary(page(undefined, baseUi), {}, isColor)).toBeUndefined();
     expect(read(THEME)).toEqual(THEME as never);
   });
+  test("a Radix page has no theme of its own: the probe's attribute is used, else none", () => {
+    const radix = '<button data-radix-collection-item=""></button>'.repeat(3);
+    expect(readLibrary(page(undefined, radix), {}, isColor)).toBeUndefined();
+    expect(read(THEME)).toEqual(THEME as never);
+  });
   test("a page no adapter detects has none", () => {
     expect(
       readLibrary(page(undefined, "<p>hi</p>"), { "--mui-palette-primary-main": "#fff" }, isColor)

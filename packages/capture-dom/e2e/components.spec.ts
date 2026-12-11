@@ -173,3 +173,75 @@ test("a Base UI page's widgets are named by their role and state attributes", as
     checked: true,
   });
 });
+
+test("a Radix page's widgets are named by their data-state attributes", async ({ page }) => {
+  const c = await capture(page, { path: "/radix.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of [
+    "Checkbox",
+    "Switch",
+    "Radio",
+    "Tab",
+    "Select",
+    "Slider",
+    "Progress",
+    "AccordionItem",
+    "AccordionTrigger",
+    "Toggle",
+  ]) {
+    expect(found).toContainEqual({ name, library: "Radix" });
+  }
+});
+
+// What the probe wrote on each `data-test` element, after a capture.
+const tagged = (page: Page, keys: string[]) =>
+  page.evaluate(
+    (keys) =>
+      keys.map((key) => {
+        const raw = document
+          .querySelector(`[data-test="${key}"]`)
+          ?.getAttribute("data-tracer-component");
+        return { key, library: raw ? (JSON.parse(raw).library?.label ?? null) : null };
+      }),
+    keys
+  );
+
+test("a Radix page's look-alikes are not named by Radix", async ({ page }) => {
+  await capture(page, { path: "/radix.html" });
+  const keys = [
+    "nav-link-active",
+    "nav-link-inactive",
+    "collapsible-root",
+    "collapsible-trigger",
+    "navigation-menu-trigger",
+    "bare-checkbox",
+  ];
+  expect(await tagged(page, keys)).toEqual(keys.map((key) => ({ key, library: null })));
+});
+
+test("a container holding a Radix slider is not a Slider; the slider still is", async ({
+  page,
+}) => {
+  await page.goto("/radix.html");
+  await page.evaluate(() => {
+    const slider = document.querySelector('[data-test="slider"]')?.outerHTML ?? "";
+    // aria-disabled as the slider root writes it, so only the thumb's depth tells them apart.
+    const box = document.createElement("section");
+    box.innerHTML = `<div data-orientation="vertical" aria-disabled="false" data-test="holder">${slider.replace('data-test="slider"', 'data-test="inner-slider"')}</div>`;
+    document.body.append(box);
+  });
+  await page.addScriptTag({ content: probe });
+  const names = await page.evaluate(() => {
+    (globalThis as unknown as Hooks).__tracerProbe(document);
+    return ["holder", "inner-slider", "slider"].map((key) => {
+      const raw = document
+        .querySelector(`[data-test="${key}"]`)
+        ?.getAttribute("data-tracer-component");
+      return raw ? JSON.parse(raw).name : null;
+    });
+  });
+  expect(names).toEqual([null, "Slider", "Slider"]);
+});

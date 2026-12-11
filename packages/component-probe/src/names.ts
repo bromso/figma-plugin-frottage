@@ -1,4 +1,4 @@
-// Which code names count. Pass-through wrappers (Radix's `Primitive.*`, slots, providers,
+// Which code names count. Pass-through wrappers (a headless kit's `Primitive.*`, slots, providers,
 // presences, portals, collections, Reka's `PrimitiveSlot` and `*Impl` parts, Next's `__next_*` boundaries, Motion's
 // `motion.*`, VueUse's reusable templates, CSS-in-JS styled wrappers named `Styled(tag)`,
 // `styled.tag` or `chakra(tag)`) are never components: the walk goes on to the component they wrap.
@@ -29,7 +29,7 @@ export function isPassThrough(name: string): boolean {
 
 // A component that yields its element to any other named component there, but stands when it is
 // the only one: a trigger (`TooltipTrigger`, `PopoverTrigger`), which usually wraps the real
-// component, and one given `asChild`, which renders its child's element as its own (Radix's
+// component, and one given `asChild`, which renders its child's element as its own (a headless kit's
 // `PopperAnchor` around Nuxt's `UButton`; alone, shadcn's `<Button asChild variant="outline">`
 // around a link is the Button).
 export function yields(component: CodeComponent): boolean {
@@ -52,4 +52,7 @@ export type CodeComponent = {
   source: "react" | "vue";
   name: string;
   props: Record<string, unknown>;
+  // Reached from the element without passing over a minified component: the element's own
+  // component, not a readable wrapper found above one.
+  nearest?: boolean;
 };
