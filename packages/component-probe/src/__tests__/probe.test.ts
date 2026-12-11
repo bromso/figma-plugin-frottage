@@ -1670,6 +1670,73 @@ describe("a Radix Themes page rendered by React", () => {
   });
 });
 
+describe("a Mantine page rendered by React", () => {
+  // The colour-scheme attribute on <html> and three root classes make the page a Mantine page.
+  const mantinePage = (html: string) => {
+    const doc = page(
+      `<div class="mantine-Text-root"></div><div class="mantine-Group-root"></div><div class="mantine-Stack-root"></div>${html}`
+    );
+    doc.documentElement.setAttribute("data-mantine-color-scheme", "light");
+    return doc;
+  };
+  const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+    let parent: object | null = null;
+    for (const [name, props] of [...fibers].reverse()) {
+      parent = { type: named(name), memoizedProps: props, return: parent };
+    }
+    fiber(el, parent as object);
+  };
+  const BUTTON =
+    '<button class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root" data-variant="light" type="button" id="b">Buy</button>';
+  const MANTINE_BUTTON = {
+    source: "react",
+    name: "Button",
+    props: { variant: "light", color: "grape" },
+    library: { label: "Mantine", name: "Button" },
+  };
+  const BUTTON_FIBERS: Array<[string, Record<string, unknown>]> = [
+    ["@mantine/core/Box", { variant: "light" }],
+    ["@mantine/core/UnstyledButton", { variant: "light" }],
+    ["@mantine/core/Button", { color: "grape", variant: "light" }],
+  ];
+
+  test("a @mantine/core/Button fiber with color grape on a light Button gives its variant and colour", () => {
+    const doc = mantinePage(BUTTON);
+    chain(doc.querySelector("#b"), ...BUTTON_FIBERS);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(MANTINE_BUTTON);
+  });
+
+  test("a site's BuyButton above the Mantine Button is still Button", () => {
+    const doc = mantinePage(BUTTON);
+    chain(doc.querySelector("#b"), ...BUTTON_FIBERS, ["BuyButton", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(MANTINE_BUTTON);
+  });
+
+  test("a @mantine/* fiber on an element the table doesn't name is no component; a site's PricingCard is", () => {
+    const doc = mantinePage('<div id="c"></div><div id="p"></div>');
+    chain(doc.querySelector("#c"), ["@mantine/code-highlight/CodeHighlightControl", {}]);
+    chain(doc.querySelector("#p"), ["PricingCard", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#c"))).toBeNull();
+    expect(found(doc.querySelector("#p"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // "@mantine/code-highlight/CodeHighlightControl" is 44 characters, past the 40 a name may have,
+  // so it is dropped before the primitives rule sees it; a shorter @mantine/* name tests the rule.
+  test("a @mantine/* fiber with a usable name on an element the table doesn't name is no component", () => {
+    const doc = mantinePage('<div id="h"></div>');
+    chain(doc.querySelector("#h"), ["@mantine/code-highlight/CodeHighlight", { language: "tsx" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#h"))).toBeNull();
+  });
+});
+
 describe("keepProps", () => {
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({

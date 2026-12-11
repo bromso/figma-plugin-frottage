@@ -56,6 +56,15 @@ describe("componentOf", () => {
     };
     expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
   });
+  test("reads a Mantine component with its variant, size and colour", () => {
+    const button = {
+      source: "react",
+      name: "Button",
+      props: { variant: "light", size: "sm", color: "grape" },
+      library: { label: "Mantine", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
   test("keeps only the library's known fields", () => {
     const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
     expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({
