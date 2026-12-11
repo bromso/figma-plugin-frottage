@@ -320,11 +320,16 @@ test("NextUI.Button names a Button the same way", () => {
   });
 });
 
-test("a site wrapper nearer than the HeroUI fiber keeps the HeroUI name", () => {
-  expect(named("button-2", [site("BuyButton"), f("Button")])).toEqual({
+test("a site wrapper above the HeroUI fiber keeps the HeroUI name", () => {
+  expect(named("button-2", [f("Button"), site("BuyButton")])).toEqual({
     name: "Button",
     props: {},
   });
+});
+
+test("a site component inside a HeroUI one is not named after it", () => {
+  expect(named("card-1", [site("MySection"), f("Card")])).toBeNull();
+  expect(named("button-2", [site("BuyButton"), f("Button")])).toBeNull();
 });
 
 test("Review Focus 3: a Tooltip fiber, or a Button fiber on a div, gives no name", () => {
