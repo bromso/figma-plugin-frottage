@@ -39,6 +39,7 @@ export type LibraryAdapter = {
   // The library is headless: an element with a `data-slot` marker belongs to the site's own components.
   headless?: true;
   // Code names that are this library's layout or text primitives: on its pages they are never components.
+  // An entry ending in `*` matches a prefix: `"@lib/*"` covers every name starting `@lib/`.
   primitives?: readonly string[];
   // The props the library's own component fibers hold for an element it names `name`. `fibers` are
   // the named, non-pass-through fibers above the element, nearest first, within the walk's bound.

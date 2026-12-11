@@ -133,7 +133,13 @@ function fromLibraryCode(
 
 function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
   try {
-    return lib?.primitives?.includes(name) === true;
+    return (
+      lib?.primitives?.some((entry) =>
+        entry.endsWith("*")
+          ? name.length >= entry.length && name.startsWith(entry.slice(0, -1))
+          : entry === name
+      ) === true
+    );
   } catch {
     return false;
   }

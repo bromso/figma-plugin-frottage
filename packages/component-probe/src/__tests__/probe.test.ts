@@ -1763,3 +1763,42 @@ describe("names", () => {
     expect(isPassThrough("chakra(button)")).toBe(true);
   });
 });
+
+describe("a library's primitives", () => {
+  const adapter = (primitives: readonly string[]): LibraryAdapter => ({
+    id: "test-prefix-lib",
+    label: "Lib",
+    detect: (doc) => doc.querySelector(".lib-btn") !== null,
+    primitives,
+    component: () => null,
+  });
+  const probeWith = (primitives: readonly string[], codeName: string) => {
+    const testAdapter = adapter(primitives);
+    ADAPTERS.unshift(testAdapter);
+    try {
+      const doc = page('<button class="lib-btn">Go</button><div>s</div>');
+      fiber(doc.querySelector("div"), {
+        type: named(codeName),
+        memoizedProps: { gap: 4 },
+        return: null,
+      });
+      probeComponents(doc);
+      return found(doc.querySelector("div"));
+    } finally {
+      ADAPTERS.splice(ADAPTERS.indexOf(testAdapter), 1);
+    }
+  };
+
+  test("a prefix primitive keeps a matching code name a layer", () => {
+    expect(probeWith(["@lib/*"], "@lib/core/Group")).toBeNull();
+  });
+
+  test("a prefix primitive leaves other names", () => {
+    expect(probeWith(["@lib/*"], "PricingCard")?.name).toBe("PricingCard");
+  });
+
+  test("an exact primitive still matches exactly", () => {
+    expect(probeWith(["Flex"], "Flex")).toBeNull();
+    expect(probeWith(["Flex"], "FlexItem")?.name).toBe("FlexItem");
+  });
+});
