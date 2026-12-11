@@ -309,3 +309,47 @@ test("a Mantine page's components are named with their props, and its palette is
     light: "#228be6",
   });
 });
+
+test("a HeroUI page's components are named from their fibers with their props, and its palette is read", async ({
+  page,
+}) => {
+  const c = await capture(page, { path: "/heroui.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of ["Button", "Chip", "Checkbox", "Card", "Switch", "Tab"]) {
+    expect(found).toContainEqual({ name, library: "HeroUI" });
+  }
+  const read = await page.evaluate(() =>
+    ["button", "button-loading", "checkbox", "tab", "card-body", "tooltip"].map((key) => {
+      const raw = document
+        .querySelector(`[data-test="${key}"]`)
+        ?.getAttribute("data-tracer-component");
+      return raw ? JSON.parse(raw) : null;
+    })
+  );
+  const [button, loading, checkbox, tab, cardBody, tooltip] = read;
+  // The site's BuyButton above the HeroUI Button leaves it a Button.
+  expect(button).toMatchObject({
+    name: "Button",
+    props: { variant: "flat", size: "sm", color: "default" },
+    library: { label: "HeroUI", name: "Button" },
+  });
+  expect(loading).toMatchObject({ name: "Button", props: { loading: true, color: "primary" } });
+  expect(checkbox).toMatchObject({ name: "Checkbox", props: { checked: true } });
+  expect(tab).toMatchObject({ name: "Tab", props: { selected: true } });
+  expect(cardBody).toBeNull();
+  expect(tooltip).toBeNull();
+  expect(c.tokens.library?.library).toBe("heroui");
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "color/primary",
+    kind: "semantic",
+    light: "hsl(212.02 100% 46.67%)",
+  });
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "primary/500",
+    kind: "scale",
+    light: "hsl(212.02 100% 46.67%)",
+  });
+});

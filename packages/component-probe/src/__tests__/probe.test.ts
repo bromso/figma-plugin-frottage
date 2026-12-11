@@ -1750,6 +1750,103 @@ describe("a Mantine page rendered by React", () => {
   });
 });
 
+describe("a HeroUI page rendered by React", () => {
+  // HeroUI's primary colour on <html> and three tap-highlight-transparent elements make the page a
+  // HeroUI page; its elements carry no component classes, so only its fibers name them.
+  const PRIMARY = "--heroui-primary: 212.02 100% 46.67%";
+  const TAPS = '<button class="tap-highlight-transparent"></button>'.repeat(3);
+  const heroPage = (html: string, taps = TAPS) => {
+    const doc = page(`${taps}${html}`);
+    doc.documentElement.setAttribute("style", PRIMARY);
+    return doc;
+  };
+  const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+    let parent: object | null = null;
+    for (const [name, props] of [...fibers].reverse()) {
+      parent = { type: named(name), memoizedProps: props, return: parent };
+    }
+    fiber(el, parent as object);
+  };
+  const BUTTON = '<button type="button" data-react-aria-pressable="true" id="b">Buy</button>';
+  const HEROUI_BUTTON = {
+    source: "react",
+    name: "Button",
+    props: { variant: "flat", size: "sm", color: "default", radius: "full" },
+    library: { label: "HeroUI", name: "Button" },
+  };
+  const BUTTON_FIBER: [string, Record<string, unknown>] = [
+    "HeroUI.Button",
+    { radius: "full", size: "sm", variant: "flat" },
+  ];
+
+  test("a HeroUI.Button fiber on a button gives its variant, size, colour and radius", () => {
+    const doc = heroPage(BUTTON);
+    chain(doc.querySelector("#b"), BUTTON_FIBER);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(HEROUI_BUTTON);
+  });
+
+  // Review Focus 2.
+  test("a site's BuyButton above the HeroUI Button is still Button, attributed to HeroUI", () => {
+    const doc = heroPage(BUTTON);
+    chain(doc.querySelector("#b"), BUTTON_FIBER, ["BuyButton", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(HEROUI_BUTTON);
+  });
+
+  // Review Focus 1: a Card's inner wrapper shares its nearest named fiber but isn't its root host.
+  test("the inner div of a Card is not named; the Card's root is", () => {
+    const doc = heroPage('<div id="card"><div id="body">Pro</div></div>');
+    const card = doc.querySelector("#card") as Element;
+    const body = doc.querySelector("#body") as Element;
+    const cardFiber: Record<string, unknown> = {
+      type: named("HeroUI.Card"),
+      memoizedProps: { radius: "sm" },
+      return: null,
+    };
+    const cardHost = { type: "div", stateNode: card, return: cardFiber };
+    cardFiber.child = cardHost;
+    Object.assign(card, { __reactFiber$x: cardHost });
+    Object.assign(body, { __reactFiber$x: { type: "div", stateNode: body, return: cardHost } });
+    probeComponents(doc);
+    expect(found(card)).toEqual({
+      source: "react",
+      name: "Card",
+      props: { radius: "sm" },
+      library: { label: "HeroUI", name: "Card" },
+    });
+    expect(found(body)).toBeNull();
+  });
+
+  test("a HeroUI Tooltip, Link or Spacer fiber is no component; a site's PricingCard is", () => {
+    const doc = heroPage(
+      '<div id="t"></div><a id="l" href="#"></a><span id="s"></span><div id="p"></div>'
+    );
+    chain(doc.querySelector("#t"), ["HeroUI.Tooltip", { content: "Hi" }]);
+    chain(doc.querySelector("#l"), ["HeroUI.Link", { color: "primary" }]);
+    chain(doc.querySelector("#s"), ["HeroUI.Spacer", { x: 4 }]);
+    chain(doc.querySelector("#p"), ["PricingCard", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toBeNull();
+    expect(found(doc.querySelector("#l"))).toBeNull();
+    expect(found(doc.querySelector("#s"))).toBeNull();
+    expect(found(doc.querySelector("#p"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // Review Focus 4: HeroUI's variables alone, on a page Radix's markers make a Radix page.
+  test("a theme-only page with Radix markers is not HeroUI's", () => {
+    const radix = '<button data-radix-collection-item=""></button>'.repeat(3);
+    const doc = heroPage(BUTTON, radix);
+    chain(doc.querySelector("#b"), BUTTON_FIBER);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))?.library).toBeUndefined();
+  });
+});
+
 describe("a UI library that names components in its code", () => {
   // A library whose elements carry no classes: only its own fibers say which component it is.
   const hookAdapter: LibraryAdapter = {

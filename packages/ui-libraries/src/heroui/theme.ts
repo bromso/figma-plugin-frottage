@@ -19,6 +19,9 @@ const SEMANTIC = [
 const SCALES = [...BRANDS, "foreground"];
 const STEPS = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
 
+// HeroUI's variables sit on <html>.
+export const herouiThemeElement = (doc: Document): Element | null => doc.documentElement;
+
 /** HeroUI's colours from <html>'s `--heroui-*` (else `--nextui-*`) properties; null without a colour primary. */
 export function herouiThemeFromCss(
   props: Record<string, string>,

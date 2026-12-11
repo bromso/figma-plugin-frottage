@@ -8,6 +8,7 @@ import {
   heroui,
   herouiCodeComponent,
   herouiCodeProps,
+  herouiThemeElement,
   herouiThemeFromCss,
   isHeroUI,
 } from "../heroui";
@@ -52,7 +53,8 @@ test("the adapter is named heroui and wires its parts", () => {
   expect(heroui.codeProps).toBe(herouiCodeProps);
   expect(heroui.primitives).toBe(HEROUI_PRIMITIVES);
   expect(heroui.themeFromCss).toBe(herouiThemeFromCss);
-  expect(heroui.themeElement).toBeUndefined();
+  expect(heroui.themeElement).toBe(herouiThemeElement);
+  expect(herouiThemeElement(fixture)).toBe(fixture.documentElement);
   expect(heroui.headless).toBeUndefined();
   expect(HEROUI_PRIMITIVES).toEqual(["HeroUI.*", "NextUI.*"]);
 });

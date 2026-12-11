@@ -3,9 +3,11 @@ import { herouiCodeComponent } from "./component";
 import { isHeroUI } from "./detect";
 import { herouiCodeProps } from "./props";
 import { HEROUI_PRIMITIVES } from "./rows";
-import { herouiThemeFromCss } from "./theme";
+import { herouiThemeElement, herouiThemeFromCss } from "./theme";
 
-// HeroUI writes no component classes: names come from its code (`codeComponent`) alone.
+// HeroUI writes no component classes: names come from its code (`codeComponent`) alone. Its theme
+// is read from <html> named as the theme element: the walk keeps only root variables that are
+// colours or lengths, and HeroUI's are bare HSL components.
 export const heroui: LibraryAdapter = {
   id: "heroui",
   label: "HeroUI",
@@ -14,7 +16,15 @@ export const heroui: LibraryAdapter = {
   codeComponent: herouiCodeComponent,
   codeProps: herouiCodeProps,
   primitives: HEROUI_PRIMITIVES,
+  themeElement: herouiThemeElement,
   themeFromCss: herouiThemeFromCss,
 };
 
-export { HEROUI_PRIMITIVES, herouiCodeComponent, herouiCodeProps, herouiThemeFromCss, isHeroUI };
+export {
+  HEROUI_PRIMITIVES,
+  herouiCodeComponent,
+  herouiCodeProps,
+  herouiThemeElement,
+  herouiThemeFromCss,
+  isHeroUI,
+};

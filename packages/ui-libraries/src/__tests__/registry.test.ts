@@ -78,13 +78,14 @@ test("MUI comes first on a page with both", () => {
   expect(detectLibrary(document)?.id).toBe("mui");
 });
 
-test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, Base UI, Radix Themes and Radix, in that order", () => {
+test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, HeroUI, Base UI, Radix Themes and Radix, in that order", () => {
   expect(ADAPTERS.map((a) => a.id)).toEqual([
     "mui",
     "bootstrap",
     "antd",
     "chakra",
     "mantine",
+    "heroui",
     "base-ui",
     "radix-themes",
     "radix",
@@ -118,6 +119,29 @@ test("the Mantine fixture page is Mantine", () => {
   } finally {
     document.documentElement.removeAttribute("data-mantine-color-scheme");
   }
+});
+
+test("HeroUI is found by id", () => {
+  expect(adapterById("heroui")?.label).toBe("HeroUI");
+});
+
+const HEROUI_PRIMARY = "--heroui-primary: 212.02 100% 46.67%";
+
+test("the HeroUI fixture page is HeroUI", () => {
+  document.documentElement.setAttribute("style", HEROUI_PRIMARY);
+  document.body.innerHTML = readFileSync(join(import.meta.dir, "fixtures", "heroui.html"), "utf8");
+  // The fixture cuts classes; HeroUI's Buttons and Tabs carry tap-highlight-transparent.
+  for (const el of document.querySelectorAll('[data-test^="button-"], [data-test^="tab-"]')) {
+    el.classList.add("tap-highlight-transparent");
+  }
+  expect(detectLibrary(document)?.id).toBe("heroui");
+});
+
+test("a page with HeroUI's variables, two tap-highlight-transparent elements and Radix's markers is Radix", () => {
+  document.documentElement.setAttribute("style", HEROUI_PRIMARY);
+  document.body.innerHTML =
+    '<button class="tap-highlight-transparent"></button>'.repeat(2) + RADIX_ITEMS;
+  expect(detectLibrary(document)?.id).toBe("radix");
 });
 
 test("Base UI is found by id", () => {
