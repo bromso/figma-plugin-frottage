@@ -2,10 +2,12 @@
 // the attribute too, so the value is held by hand (Zod stays out of the page script) to the
 // schema's bounds and the probe's privacy rule, and a value that fails anywhere is ignored whole.
 import type { CaptureComponent } from "@repo/capture-schema";
-import { ATTRIBUTE, keepKey, keepValue, MAX_PROPS } from "@repo/component-probe/attribute";
+import { ATTRIBUTE, keepProp, MAX_PROPS } from "@repo/component-probe/attribute";
 
-const SOURCES = new Set(["react", "vue", "marker"]);
+const SOURCES = new Set(["react", "vue", "marker", "library"]);
 const MAX_NAME = 40;
+// A UI library's display label, as the schema bounds it.
+const LABEL = /^[A-Za-z0-9 ]{1,20}$/;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -18,12 +20,18 @@ function propsOf(raw: unknown): CaptureComponent["props"] | undefined {
   if (keys.length > MAX_PROPS) return undefined;
   const props: CaptureComponent["props"] = {};
   for (const key of keys) {
-    // keepKey refuses an own `__proto__` from JSON.parse, which would reach the setter.
+    // keepProp refuses an own `__proto__` from JSON.parse, which would reach the setter.
     const value = raw[key];
-    if (!keepKey(key) || !keepValue(value)) return undefined;
+    if (!keepProp(key, value)) return undefined;
     props[key] = value;
   }
   return props;
+}
+
+// The UI library's label and name, or null for a value the schema would refuse.
+function libraryOf(raw: unknown): CaptureComponent["library"] | null {
+  if (!isRecord(raw) || typeof raw.label !== "string" || !LABEL.test(raw.label)) return null;
+  return isName(raw.name) ? { label: raw.label, name: raw.name } : null;
 }
 
 export function componentOf(el: Element): CaptureComponent | undefined {
@@ -39,11 +47,14 @@ export function componentOf(el: Element): CaptureComponent | undefined {
   const props = propsOf(raw.props);
   if (!props) return undefined;
   if (raw.codeName !== undefined && !isName(raw.codeName)) return undefined;
+  const library = raw.library === undefined ? undefined : libraryOf(raw.library);
+  if (library === null) return undefined;
   return {
     source: raw.source as CaptureComponent["source"],
     name: raw.name,
     props,
     ...(raw.codeName === undefined ? {} : { codeName: raw.codeName }),
+    ...(library === undefined ? {} : { library }),
   };
 }
 

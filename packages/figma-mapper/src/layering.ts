@@ -101,9 +101,12 @@ function spacingName(name: string): string {
 function placeOf(v: StagedVariable): { kind: PlanCollectionKind; name: string } | null {
   const switches = new Set(v.values.map((value) => JSON.stringify(value))).size > 1;
   if (v.collection === "theme" || switches) {
-    return { kind: "colorMode", name: v.type === "COLOR" ? colourName(v.name) : v.name };
+    // A UI library's name keeps its path: `primary/main` is `color/primary/main`.
+    const colour = v.library ? `color/${v.name}` : colourName(v.name);
+    return { kind: "colorMode", name: v.type === "COLOR" ? colour : v.name };
   }
-  if (v.type === "COLOR") return { kind: "palette", name: paletteName(v.name) };
+  if (v.type === "COLOR")
+    return { kind: "palette", name: v.library ? v.name : paletteName(v.name) };
   if (v.scopes.includes("GAP") || v.scopes.includes("WIDTH_HEIGHT")) {
     return { kind: "spacing", name: spacingName(v.name) };
   }

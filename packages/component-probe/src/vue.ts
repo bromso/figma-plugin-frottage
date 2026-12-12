@@ -3,7 +3,7 @@
 // name (`type.name || type.__name`) and its props. When several components share one root
 // element, the outermost is kept (Nuxt's `UButton`, not the `ULink` and `ULinkBase` inside it),
 // the opposite of React, where the walk goes up from the element and the nearest is kept.
-import { type CodeComponent, namesElement, usableName, yields } from "./names";
+import { type CodeComponent, isMinified, namesElement, usableName, yields } from "./names";
 
 type VNode = {
   el?: unknown;
@@ -38,21 +38,30 @@ function takes(current: CodeComponent | undefined, next: CodeComponent): boolean
 }
 
 // Records one vnode's component, if it names its root element, and gives the vnodes below it.
-function visit(vnode: VNode, found: Map<Element, CodeComponent>): unknown[] {
+function visit(
+  vnode: VNode,
+  found: Map<Element, CodeComponent>,
+  marked: (el: Element) => boolean
+): unknown[] {
   const next: unknown[] = [];
   const component = vnode.component;
   if (component) {
     const type = component.type;
     const name = usableName(type?.name) ?? usableName(type?.__name);
     const el = vnode.el;
-    if (name && !BUILT_IN.has(name) && isElement(el) && namesElement(name, el)) {
+    // The walk goes outer to inner, so a minified component on an element already found lies
+    // between that one and the element: the one found is no longer the element's nearest.
+    const current = isElement(el) ? found.get(el) : undefined;
+    if (current && name && isMinified(name)) current.nearest = false;
+    if (name && !BUILT_IN.has(name) && isElement(el) && namesElement(name, el, marked)) {
       const props = component.props;
       const candidate: CodeComponent = {
         source: "vue",
         name,
         props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
+        nearest: true,
       };
-      if (takes(found.get(el), candidate)) found.set(el, candidate);
+      if (takes(current, candidate)) found.set(el, candidate);
     }
     next.push(component.subTree);
   }
@@ -61,7 +70,10 @@ function visit(vnode: VNode, found: Map<Element, CodeComponent>): unknown[] {
   return next;
 }
 
-export function findVue(doc: Document): Map<Element, CodeComponent> {
+export function findVue(
+  doc: Document,
+  marked: (el: Element) => boolean
+): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   for (const host of doc.querySelectorAll("*")) {
     let start: VNode | undefined;
@@ -79,7 +91,7 @@ export function findVue(doc: Document): Map<Element, CodeComponent> {
       // still counts.
       try {
         // Pushed in reverse so the walk goes in document order.
-        stack.push(...visit(vnode as VNode, found).reverse());
+        stack.push(...visit(vnode as VNode, found, marked).reverse());
       } catch {}
     }
   }

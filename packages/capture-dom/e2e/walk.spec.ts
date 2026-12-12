@@ -1765,6 +1765,7 @@ test("authored aliases and calculations are kept, and stylesheet themes read", a
   await page.addStyleTag({
     content: `
       :root { --radius: 8px; --radius-sm: calc(var(--radius) - 2px); --accent: var(--brand); }
+      :root { --background: #ffffff; }
       .dark { --background: oklch(14.5% 0 0); --url: url(x.png); }
       @media (prefers-color-scheme: dark) { :root { --surface: #111111; } }
     `,

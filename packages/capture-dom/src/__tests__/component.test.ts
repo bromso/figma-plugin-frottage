@@ -13,10 +13,93 @@ const BUTTON = { source: "react", name: "Button", props: { variant: "outline", s
 const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, i]));
 
 describe("componentOf", () => {
+  test("reads a boolean placeholder state and ignores placeholder text", () => {
+    const select = {
+      source: "library",
+      name: "Select",
+      props: { placeholder: true },
+      library: { label: "Radix", name: "Select" },
+    };
+    expect(componentOf(tagged(JSON.stringify(select)))).toEqual(select as never);
+    const worded = { ...select, props: { placeholder: "Search" } };
+    expect(componentOf(tagged(JSON.stringify(worded)))).toBeUndefined();
+  });
   test("reads the probe's attribute into the node's component", () => {
     expect(componentOf(tagged(JSON.stringify(BUTTON)))).toEqual(BUTTON as never);
     const renamed = { ...BUTTON, codeName: "o", props: { disabled: true, level: 2 } };
     expect(componentOf(tagged(JSON.stringify(renamed)))).toEqual(renamed as never);
+  });
+  test("reads a library component and a code component's library", () => {
+    const chip = {
+      source: "library",
+      name: "Chip",
+      props: { variant: "filled" },
+      library: { label: "MUI", name: "Chip" },
+    };
+    expect(componentOf(tagged(JSON.stringify(chip)))).toEqual(chip as never);
+    const coded = { ...BUTTON, codeName: "o", library: { label: "MUI", name: "Button" } };
+    expect(componentOf(tagged(JSON.stringify(coded)))).toEqual(coded as never);
+  });
+  test("reads a Base UI component with its checked state", () => {
+    const box = {
+      source: "library",
+      name: "Checkbox",
+      props: { checked: true },
+      library: { label: "Base UI", name: "Checkbox" },
+    };
+    expect(componentOf(tagged(JSON.stringify(box)))).toEqual(box as never);
+  });
+  test("reads a Radix component with its checked state", () => {
+    const box = {
+      source: "library",
+      name: "Checkbox",
+      props: { checked: true },
+      library: { label: "Radix", name: "Checkbox" },
+    };
+    expect(componentOf(tagged(JSON.stringify(box)))).toEqual(box as never);
+  });
+  test("reads a Radix Themes component with its variant, size and colour", () => {
+    const button = {
+      source: "react",
+      name: "Button",
+      props: { variant: "solid", size: "2", color: "accent" },
+      library: { label: "Radix Themes", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
+  test("reads a Mantine component with its variant, size and colour", () => {
+    const button = {
+      source: "react",
+      name: "Button",
+      props: { variant: "light", size: "sm", color: "grape" },
+      library: { label: "Mantine", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
+  test("reads a HeroUI component with its variant, size, colour, radius and state", () => {
+    const button = {
+      source: "react",
+      name: "Button",
+      props: { variant: "flat", size: "sm", color: "default", radius: "full", loading: true },
+      library: { label: "HeroUI", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
+  test("reads a DaisyUI component with its style, colour, size and shape", () => {
+    const button = {
+      source: "library",
+      name: "Button",
+      props: { variant: "outline", color: "primary", size: "sm", shape: "circle", active: true },
+      library: { label: "DaisyUI", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
+  test("keeps only the library's known fields", () => {
+    const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
+    expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({
+      label: "MUI",
+      name: "Chip",
+    });
   });
   test("an element without it has none", () => {
     expect(componentOf(tagged(null))).toBeUndefined();
@@ -34,6 +117,17 @@ describe("componentOf", () => {
     ["an empty name", JSON.stringify({ ...BUTTON, name: "" })],
     ["a 41-character name", JSON.stringify({ ...BUTTON, name: "B".repeat(41) })],
     ["a 41-character code name", JSON.stringify({ ...BUTTON, codeName: "o".repeat(41) })],
+    ["a library label with <", JSON.stringify({ ...BUTTON, library: { label: "<b>", name: "B" } })],
+    [
+      "a 21-character library label",
+      JSON.stringify({ ...BUTTON, library: { label: "A".repeat(21), name: "B" } }),
+    ],
+    ["an empty library name", JSON.stringify({ ...BUTTON, library: { label: "MUI", name: "" } })],
+    [
+      "a 41-character library name",
+      JSON.stringify({ ...BUTTON, library: { label: "MUI", name: "B".repeat(41) } }),
+    ],
+    ["a library as a string", JSON.stringify({ ...BUTTON, library: "MUI" })],
     ["17 props", JSON.stringify({ ...BUTTON, props: props(17) })],
     ["props as an array", JSON.stringify({ ...BUTTON, props: [] })],
     ["no props", JSON.stringify({ source: "react", name: "Button" })],

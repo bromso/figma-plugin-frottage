@@ -461,6 +461,10 @@ describe("component", () => {
     expect(refused({ n: -10_001 })).toBe(true);
     expect(refused({ n: 19_801_231 })).toBe(true);
     expect(refused({ n: 10_000, d: -2.5, variant: "outline", disabled: false })).toBe(false);
+    expect(refused({ placeholder: true })).toBe(false);
+    expect(refused({ placeholder: false })).toBe(false);
+    expect(refused({ placeholder: "Search" })).toBe(true);
+    expect(refused({ asChild: true })).toBe(true);
   });
   test("an older capture without it parses unchanged", () => {
     const result = parseCapture(minimalCapture());
@@ -536,4 +540,119 @@ describe("accessibility facts", () => {
   test("an older capture without them parses unchanged", () => {
     expect(parseCapture(minimalCapture()).ok).toBe(true);
   });
+});
+
+describe("library tokens and components", () => {
+  const colour = (name: string, kind: "semantic" | "scale" = "semantic") => ({
+    name,
+    kind,
+    light: "#ffffff",
+    dark: "#000000",
+  });
+  const withLibrary = (colors: unknown) => ({
+    ...minimalCapture(),
+    tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib", colors } },
+  });
+
+  test("a library's colours parse like the schema does", async () => {
+    const { captureSchema } = await import("../index");
+    const input = withLibrary([
+      colour("primary/main"),
+      { ...colour("grey/500", "scale"), dark: undefined },
+    ]);
+    const result = parseCapture(input);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.capture).toEqual(captureSchema.parse(input));
+  });
+
+  test("at most 300 colours, and a name with a space drops the theme, by both paths", async () => {
+    const { captureSchema } = await import("../index");
+    const many = (n: number) => Array.from({ length: n }, (_, i) => colour(`c${i}`));
+    for (const [colors, ok] of [
+      [many(300), true],
+      [many(301), false],
+      [[colour("a b")], false],
+      [[colour("a//b")], false],
+      [[{ ...colour("a"), kind: "other" }], false],
+    ] as const) {
+      const input = withLibrary(colors);
+      const kept = (library: unknown) => library !== undefined;
+      const parsed = parseCapture(input);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) expect(kept(parsed.capture.tokens.library)).toBe(ok);
+      expect(kept(captureSchema.parse(input).tokens.library)).toBe(ok);
+    }
+  });
+
+  test("a library colour named body-bg or primary-bg-subtle parses", () => {
+    const result = parseCapture(
+      withLibrary([colour("body-bg"), colour("primary-bg-subtle"), colour("gray/100", "scale")])
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.capture.tokens.library?.colors).toHaveLength(3);
+  });
+
+  test("a library colour name with a leading, trailing or doubled hyphen is invalid", async () => {
+    const { captureSchema } = await import("../index");
+    for (const name of ["-a", "a-", "a--b"]) {
+      const input = withLibrary([colour(name)]);
+      const result = parseCapture(input);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.capture.tokens.library).toBeUndefined();
+      expect(captureSchema.parse(input).tokens.library).toBeUndefined();
+    }
+  });
+
+  test("an invalid library theme leaves the rest of the capture", () => {
+    const input = withLibrary([colour("bad name")]);
+    (input.tokens.cssCustomProperties as Record<string, string>)["--x"] = "1";
+    const result = parseCapture(input);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.capture.tokens.library).toBeUndefined();
+      expect(result.capture.tokens.cssCustomProperties).toEqual({ "--x": "1" });
+    }
+  });
+
+  test("a library component parses, and an older capture without these fields is unchanged", async () => {
+    const { captureSchema } = await import("../index");
+    const c = minimalCapture() as any;
+    c.root.component = {
+      source: "library",
+      name: "Button",
+      props: {},
+      library: { label: "Lib", name: "Button" },
+    };
+    const result = parseCapture(c);
+    expect(result.ok).toBe(true);
+    expect(captureSchema.safeParse(c).success).toBe(true);
+    c.root.component.library = { label: "bad!", name: "Button" };
+    expect(parseCapture(c).ok).toBe(false);
+    expect(captureSchema.safeParse(c).success).toBe(false);
+    const plain = minimalCapture();
+    expect(parseCapture(plain).ok).toBe(true);
+  });
+});
+
+test("an oversized list of invalid library colours drops the theme by its length, not element by element", () => {
+  const input = {
+    ...minimalCapture(),
+    tokens: {
+      cssCustomProperties: {},
+      library: {
+        library: "lib",
+        label: "Lib",
+        colors: Array.from({ length: 100_000 }, () => ({})),
+      },
+    },
+  };
+  const result = parseCapture(input);
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.capture.tokens.library).toBeUndefined();
+  const missing = parseCapture({
+    ...input,
+    tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib" } },
+  });
+  expect(missing.ok).toBe(true);
+  if (missing.ok) expect(missing.capture.tokens.library).toBeUndefined();
 });

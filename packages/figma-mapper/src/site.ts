@@ -1,5 +1,13 @@
 import type { CaptureComponent } from "@repo/capture-schema";
-import { buildForest, hugged, ownLook, placement, rootSize, type Tree } from "./components";
+import {
+  buildForest,
+  hugged,
+  ownLook,
+  placement,
+  rootSize,
+  type Tree,
+  uncoloured,
+} from "./components";
 import type { PlanOp } from "./plan";
 
 /** One device frame of one page of a site, as the site merge holds it before components. */
@@ -49,10 +57,16 @@ type Signed = {
 function sign(
   ops: PlanOp[],
   tags: Map<string, string>,
+  named: Map<string, CaptureComponent>,
   intern: (text: string) => number
 ): Map<string, Signed> {
   const out = new Map<string, Signed>();
   const nodes = buildForest(ops);
+  // A named component's set compares its texts' colours, so a part holding one does too.
+  const inNamed = new Set<Tree>();
+  for (const node of nodes) {
+    if (named.has(node.op.id) || (node.parent && inNamed.has(node.parent))) inNamed.add(node);
+  }
   // Children come after their parents, so backwards signs each child first.
   for (let i = nodes.length - 1; i >= 0; i--) {
     const node = nodes[i] as Tree;
@@ -60,12 +74,14 @@ function sign(
     const places = node.children.map((c) => placement(c, node));
     const below = kids.map((k, n) => `${places[n]}${k.signature}`).join(",");
     const sizelessBelow = kids.map((k, n) => `${places[n]}${k.sizeless}`).join(",");
+    // A text's colour may differ between pages: the current page's nav link is its own colour.
+    const op = inNamed.has(node) ? node.op : uncoloured(node.op);
     out.set(node.op.id, {
       node,
       index: i,
-      signature: intern(`${ownLook(node.op, hugged(node.op))}|${below}`),
-      rootSignature: intern(`${ownLook(node.op, rootSize(node))}|${below}`),
-      sizeless: intern(`${ownLook(node.op, ["w", "h"])}|${sizelessBelow}`),
+      signature: intern(`${ownLook(op, hugged(node.op))}|${below}`),
+      rootSignature: intern(`${ownLook(op, rootSize(node))}|${below}`),
+      sizeless: intern(`${ownLook(op, ["w", "h"])}|${sizelessBelow}`),
       layers: 1 + kids.reduce((n, k) => n + k.layers, 0),
       holdsMain: tags.get(node.op.id) === "main" || kids.some((k) => k.holdsMain),
     });
@@ -97,7 +113,7 @@ export function findSiteParts(entries: SiteEntry[]): {
     }
     return n;
   };
-  const signed = entries.map((e) => sign(e.ops, e.tags, intern));
+  const signed = entries.map((e) => sign(e.ops, e.tags, e.named, intern));
   interned.clear();
   const signedOf = (o: Occurrence) =>
     (signed[o.entry] as Map<string, Signed>).get(o.node.op.id) as Signed;

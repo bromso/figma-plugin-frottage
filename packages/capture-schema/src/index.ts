@@ -16,6 +16,7 @@ export {
   captureSchema,
   type ElementNode,
   type ImageNode,
+  MAX_LIBRARY_COLORS,
   type PageLanguage,
   type PlaceholderNode,
   SCHEMA_VERSION,

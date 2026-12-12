@@ -1,6 +1,6 @@
 {
   "name": "@repo/capture-dom",
-  "version": "0.21.3",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@repo/capture-schema": "workspace:*",
-    "@repo/component-probe": "workspace:*"
+    "@repo/component-probe": "workspace:*",
+    "@repo/ui-libraries": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

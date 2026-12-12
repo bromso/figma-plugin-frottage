@@ -93,7 +93,7 @@ Measured in the owner's import of Mainline (file WKMRHVJvJL3JhWVzKHcnKt, 6 pages
 **Non-goals:**
 - The Responsive frame keeps plain layers for now.
 - Single-page imports: a part that repeats within one page is today's structural pass, unchanged.
-- Matching parts that differ in look between pages (a per-page highlighted nav link styled differently).
+- Matching parts that differ in look between pages, other than a text's colour (allowed since 2026-12-12, for a nav link coloured as the current page; see 2026-12-12-tracer-site-header-current-link-design.md).
 
 **Anti-goals:**
 - An import that looks different from the page.

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Base UI page</title>
+<style>body { font: 14px sans-serif; margin: 24px; } [role="progressbar"] { width: 200px; height: 8px; background: #ddd; }</style>
+</head>
+<body>
+<section data-demo="checkbox"><label><span data-checked role="checkbox" aria-checked="true"><span data-checked><svg></svg></span></span><input type="checkbox" aria-hidden="true" checked></label></section>
+<section data-demo="tabs"><div data-orientation="horizontal" data-activation-direction="none"><div data-orientation="horizontal" data-activation-direction="none" role="tablist"><button type="button" data-active data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" role="tab" aria-selected="true" data-composite-item-active></button><button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" role="tab" aria-selected="false"></button><button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" role="tab" aria-selected="false"></button><span data-orientation="horizontal" data-activation-direction="none" role="presentation"></span></div><div><div data-orientation="horizontal" data-activation-direction="none" role="tabpanel" data-index="0"><p></p></div></div></div></section>
+<section data-demo="progress"><div data-progressing aria-valuemax="100" aria-valuemin="0" aria-valuenow="42" aria-valuetext="42%" role="progressbar"><span data-progressing role="presentation"></span><span data-progressing aria-hidden="true"></span><div data-progressing><div data-progressing></div></div><span role="presentation"></span></div></section>
+<section data-demo="accordion"><div data-orientation="vertical"><div data-orientation="vertical" data-hidden data-index="0" data-closed><h3 data-orientation="vertical" data-hidden data-index="0" data-closed><button type="button" data-orientation="vertical" data-hidden data-index="0" aria-expanded="false"><svg></svg></button></h3></div><div data-orientation="vertical" data-hidden data-index="1" data-closed><h3 data-orientation="vertical" data-hidden data-index="1" data-closed><button type="button" data-orientation="vertical" data-hidden data-index="1" aria-expanded="false"><svg></svg></button></h3></div><div data-orientation="vertical" data-hidden data-index="2" data-closed><h3 data-orientation="vertical" data-hidden data-index="2" data-closed><button type="button" data-orientation="vertical" data-hidden data-index="2" aria-expanded="false"><svg></svg></button></h3></div></div></section>
+</body>
+</html>

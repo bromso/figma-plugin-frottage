@@ -560,6 +560,8 @@ export type PlanVariable<K extends string = PlanCollectionKind> = {
   scopes: string[];
   /** The custom property behind it, as `--card`. */
   cssVar?: string;
+  /** The display label of the UI library whose theme named it. */
+  library?: string;
 };
 
 /** Shadows worth an effect style; each shadow's color binds to the variable in `colorKeys`. */

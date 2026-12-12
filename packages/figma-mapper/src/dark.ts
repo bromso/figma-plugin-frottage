@@ -30,7 +30,7 @@ const near = (a: Rgba, b: Rgba) =>
   Math.abs(a.a - b.a) <= EPSILON;
 
 /** Each capture node's key, by node id. */
-function keysOf(root: CaptureNode): Map<string, string> {
+export function keysOf(root: CaptureNode): Map<string, string> {
   const out = new Map<string, string>();
   const stack: CaptureNode[] = [root];
   for (let node = stack.pop(); node; node = stack.pop()) {

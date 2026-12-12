@@ -15,6 +15,7 @@ import type {
   PlanTextStyle,
   PlanTokens,
   SpacingKeys,
+  StagedVariable,
 } from "./plan";
 import { bindTextStyles } from "./styles-tokens";
 
@@ -447,6 +448,15 @@ export function collectionName(url: string): string {
   }
 }
 
+/** The report line for the colours a UI library's theme named: every kept variable that carries it. */
+function libraryColourLine(kept: StagedVariable[]): string | null {
+  const named = kept.filter((v) => v.library && v.type === "COLOR");
+  const label = named[0]?.library;
+  if (!label) return null;
+  const n = named.length;
+  return `${n} colour${n === 1 ? "" : "s"} named from ${label}'s theme.`;
+}
+
 /**
  * Proposes the page's tokens, and marks the runs and paints in `ops` that use them. With `layers`,
  * colors, lengths and text styles bind to the final Theme of the layered collections instead, and
@@ -456,7 +466,8 @@ export function extractTokens(
   capture: Capture,
   ops: PlanOp[],
   options: PlanOptions,
-  report?: Pick<ImportReport, "raw" | "themeModes" | "warnings">
+  report?: Pick<ImportReport, "raw" | "themeModes" | "warnings">,
+  twins?: Map<string, PlanOp>
 ): PlanTokens {
   const collection = collectionName(capture.source.url);
   if (!options.tokens) return { textStyles: [], colors: [], spacing: [], collection };
@@ -471,6 +482,7 @@ export function extractTokens(
       props: capture.tokens.cssCustomProperties,
       keep,
       floor,
+      twins,
     });
     const { raw } = bound;
     // Reads keys, not refs: every binding moves to its final Theme token.
@@ -479,6 +491,8 @@ export function extractTokens(
       report.raw = raw;
       report.themeModes = layers.modes;
       report.warnings.push(...catalogue.notes, ...bound.warnings);
+      const line = libraryColourLine(bound.layers.variables);
+      if (line) report.warnings.push(line);
     }
     return {
       textStyles,

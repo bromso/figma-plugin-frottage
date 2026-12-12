@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HeroUI page</title>
+<!-- HeroUI v2's elements as measured on v2.heroui.com on 2026-12-11 (opening tags and data-*
+     attributes from packages/ui-libraries/src/__tests__/fixtures/heroui.html), with the
+     tap-highlight-transparent class HeroUI's Buttons and Tabs carry, light-theme variables in
+     HeroUI's HSL-component form on :root (the primary as measured, the rest illustrative), and
+     the fibers React would leave, attached by the script below. -->
+<style>
+:root {
+  --heroui-background: 0 0% 100%; --heroui-foreground: 201.82 24.44% 8.82%;
+  --heroui-divider: 0 0% 6.67%; --heroui-focus: 212.02 100% 46.67%; --heroui-overlay: 0 0% 0%;
+  --heroui-content1: 0 0% 100%; --heroui-content2: 240 4.76% 95.88%;
+  --heroui-content3: 240 5.88% 90%; --heroui-content4: 240 4.88% 83.92%;
+  --heroui-default: 240 5.03% 64.9%; --heroui-default-foreground: 0 0% 0%;
+  --heroui-primary: 212.02 100% 46.67%; --heroui-primary-foreground: 0 0% 100%;
+  --heroui-secondary: 270 66.67% 47.06%; --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-success: 146.79 79.76% 44.12%; --heroui-success-foreground: 0 0% 0%;
+  --heroui-warning: 37.03 91.27% 55.1%; --heroui-warning-foreground: 0 0% 0%;
+  --heroui-danger: 339.2 90.36% 51.18%; --heroui-danger-foreground: 0 0% 100%;
+  --heroui-primary-50: 212.5 92.31% 94.9%; --heroui-primary-100: 211.84 92.45% 89.61%;
+  --heroui-primary-200: 211.84 92.45% 79.22%; --heroui-primary-300: 212.24 92.45% 68.82%;
+  --heroui-primary-400: 212.14 92.45% 58.43%; --heroui-primary-500: 212.02 100% 46.67%;
+  --heroui-primary-600: 212.14 100% 38.43%; --heroui-primary-700: 212.24 100% 28.82%;
+  --heroui-primary-800: 211.84 100% 19.22%; --heroui-primary-900: 211.84 100% 9.61%;
+  --heroui-radius-medium: 12px; --heroui-disabled-opacity: .5;
+}
+body { font: 14px sans-serif; margin: 24px; }
+button, label, span, div[data-test] { display: inline-block; min-width: 40px; min-height: 20px; margin: 4px; }
+</style>
+</head>
+<body>
+<button class="tap-highlight-transparent" data-test="button" type="button" tabindex="0" data-react-aria-pressable="true">Get started</button>
+<button class="tap-highlight-transparent" data-test="button-loading" type="button" tabindex="0" data-react-aria-pressable="true" data-loading="true" aria-label="Quick search">Search</button>
+<div data-test="chip">New</div>
+<button class="tap-highlight-transparent" data-test="tab" data-key="cli" data-selected="true" data-slot="tab" tabindex="0" data-react-aria-pressable="true" aria-selected="true" role="tab" type="button">CLI</button>
+<button class="tap-highlight-transparent" data-test="tab-2" data-key="pnpm" data-slot="tab" tabindex="-1" data-react-aria-pressable="true" aria-selected="false" role="tab" type="button">pnpm</button>
+<label data-test="switch" data-selected="true">Automatic updates</label>
+<label data-test="checkbox" data-selected="true">Remember me</label>
+<div data-test="card" tabindex="-1"><div data-test="card-body">Pro plan</div></div>
+<div data-test="tooltip">Tip</div>
+<script>
+  // The components React would leave above each element, nearest first: HeroUI's forwardRefs carry
+  // a `HeroUI.*` displayName. A site's BuyButton wraps the first Button.
+  const component = (name) => Object.assign(() => null, { displayName: name });
+  const chain = (...fibers) => {
+    let parent = null;
+    for (const [name, props] of fibers.reverse()) {
+      parent = { type: component(name), memoizedProps: props, return: parent };
+    }
+    return parent;
+  };
+  const at = (key) => document.querySelector(`[data-test="${key}"]`);
+  const host = (el, parent) => {
+    const fiber = { type: el.localName, stateNode: el, return: parent };
+    el.__reactFiber$e2e = fiber;
+    return fiber;
+  };
+  host(at("button"), chain(["HeroUI.Button", { variant: "flat", size: "sm" }], ["BuyButton", { plan: "pro" }]));
+  host(at("button-loading"), chain(["HeroUI.Button", { variant: "bordered", color: "primary" }]));
+  host(at("chip"), chain(["HeroUI.Chip", { color: "success", variant: "flat", size: "sm" }]));
+  host(at("tab"), chain(["HeroUI.Tab", {}]));
+  host(at("tab-2"), chain(["HeroUI.Tab", {}]));
+  host(at("switch"), chain(["HeroUI.Switch", { isSelected: true }]));
+  host(at("checkbox"), chain(["HeroUI.Checkbox", {}]));
+  host(at("tooltip"), chain(["HeroUI.Tooltip", { content: "Tip" }]));
+  // A Card whose inner div shares its fiber: React links the Card to its first element.
+  const card = chain(["HeroUI.Card", { radius: "lg" }]);
+  card.child = host(at("card"), card);
+  host(at("card-body"), card.child);
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html data-theme="light" style="color-scheme: light">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chakra v2 real-page theme rules</title>
+    <style>
+      :host, :root, [data-theme] { --chakra-colors-chakra-body-text: #1A202C; --chakra-colors-chakra-body-bg: #FFFFFF; --chakra-colors-gray-500: #718096; }
+      .chakra-ui-light :host:not([data-theme]), .chakra-ui-light :root:not([data-theme]), .chakra-ui-light [data-theme]:not([data-theme]), [data-theme="light"] :host:not([data-theme]), [data-theme="light"] :root:not([data-theme]), [data-theme="light"] [data-theme]:not([data-theme]), :host[data-theme="light"], :root[data-theme="light"], [data-theme][data-theme="light"] { --chakra-colors-chakra-body-text: #1A202C; --chakra-colors-chakra-body-bg: #FFFFFF; }
+      .chakra-ui-dark :host:not([data-theme]), .chakra-ui-dark :root:not([data-theme]), .chakra-ui-dark [data-theme]:not([data-theme]), [data-theme="dark"] :host:not([data-theme]), [data-theme="dark"] :root:not([data-theme]), [data-theme="dark"] [data-theme]:not([data-theme]), :host[data-theme="dark"], :root[data-theme="dark"], [data-theme][data-theme="dark"] { --chakra-colors-chakra-body-text: rgba(255, 255, 255, 0.92); --chakra-colors-chakra-body-bg: #1A202C; }
+      body{margin:20px}
+      .panel{display:block;width:200px;height:40px;background:var(--chakra-colors-chakra-body-bg)}
+      .para{margin:0;color:var(--chakra-colors-chakra-body-text)}
+    </style>
+  </head>
+  <body class="chakra-ui-light"><div class="panel"><p class="para">Hello</p></div></body>
+</html>

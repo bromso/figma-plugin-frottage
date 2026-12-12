@@ -14,6 +14,7 @@ import {
   rewraps,
   rootSize,
   type Tree,
+  uncoloured,
 } from "./components";
 import type { StatePatches } from "./hover";
 import type { PlanComponentProperty, PlanOp, PlanPaint, PlanPropertyValues } from "./plan";
@@ -675,7 +676,9 @@ function buildSet(
   switches: (key: string) => boolean,
   /** Room left for size variables, shared by every set; absent when no size may differ. */
   sizing: { rangeAt: number[]; left: number; inputs: number } | undefined,
-  forced: string[] = []
+  forced: string[] = [],
+  /** A site's part: its texts' colours may differ between pages, as text overrides. */
+  site = false
 ): Built {
   const axes = axesOf(sides, decides, forced);
   const { kept } = axes;
@@ -693,9 +696,10 @@ function buildSet(
   }
 
   // Each variant's main entry, and the others that look like it.
-  const cross = newLooks((op) => bound(op, switches));
+  const norm = (op: PlanOp) => bound(site ? uncoloured(op) : op, switches);
+  const cross = newLooks(norm);
   const crossLook = (part: Part, bare: boolean) => rootLook(part.main, cross, bare);
-  const sizeless = newLooks((op) => bound(op, switches), true);
+  const sizeless = newLooks(norm, true);
   type Variant = { name: string; parts: Part[]; slot: number[] | undefined; sized: SizeAt[] };
   const variants: Variant[] = [];
   for (const [variantName, parts] of byVariant) {
@@ -809,7 +813,8 @@ function buildSet(
     const icon = iconOf(main);
     const iconAt = icon ? main.children.indexOf(icon) : -1;
     const showIcon = icon !== undefined && members.some((m) => !iconOf(m));
-    const found = labels.size > 1 ? labelOf(main) : undefined;
+    // A site part's texts that differ are text overrides, colour and all: it has no Label.
+    const found = !site && labels.size > 1 ? labelOf(main) : undefined;
     // A text in the slot is the instance's own, not a property.
     const label = found && slot && within(found.path, slot) ? undefined : found;
     const entry = winner.side.entry;
@@ -1405,6 +1410,10 @@ export type SharedSets = {
   /** Named components made without variant properties, in page order. */
   plain: string[];
   fromMarkers: number;
+  /** Per UI library label, the sets its own names gave. */
+  fromLibrary: Map<string, number>;
+  /** A readable code name a UI library names differently, with the library's label and name. */
+  libraryNamed: { from: string; label: string; name: string }[];
   renamed: { from: string; to: string }[];
   notJoined: Map<string, number>;
   /** The sizes the mains bind to Breakpoint variables. */
@@ -1467,6 +1476,8 @@ export function shareVariantSets(
   const notJoined = new Map<string, number>();
   const renamed = new Map<string, { from: string; to: string }>();
   let fromMarkers = 0;
+  const fromLibrary = new Map<string, number>();
+  const libraryNamed = new Map<string, { from: string; label: string; name: string }>();
   const budget = sizing && { rangeAt: sizing.rangeAt, left: sizing.room, inputs: inputs.length };
   const sizes: SizeNeed[] = [];
   for (const { name, perEntry } of qualifying) {
@@ -1478,7 +1489,16 @@ export function shareVariantSets(
     const decides = (side: Side) => decidesAt[side.entry] === true;
     // A site part that differs by device has a variant per device, one per frame.
     const forced = siteNames?.has(name) ? ["device"] : [];
-    const built = buildSet(name, sides, decides, icons, switches, budget, forced);
+    const built = buildSet(
+      name,
+      sides,
+      decides,
+      icons,
+      switches,
+      budget,
+      forced,
+      siteNames?.has(name)
+    );
     sizes.push(...built.sizes);
     variants.push(...built.variants);
     for (const [i, c] of built.variants.entries()) owners.set(c, built.owners[i] as number);
@@ -1497,8 +1517,21 @@ export function shareVariantSets(
 
     if (built.notJoined > 0) notJoined.set(name, built.notJoined);
     const fromSite = siteNames?.has(name) === true;
-    if (!fromSite && found.every((f) => f.source === "marker" || f.codeName)) fromMarkers++;
-    for (const { codeName } of found) {
+    // A library's own name is the library's to report, not a marker's or a data-slot's.
+    const named = (f: FoundComponent) => f.library !== undefined && f.name === f.library.name;
+    const label = found[0]?.library?.label;
+    if (!fromSite && label && found.every((f) => named(f) && f.library?.label === label)) {
+      fromLibrary.set(label, (fromLibrary.get(label) ?? 0) + 1);
+    } else if (!fromSite && found.every((f) => f.source === "marker" || f.codeName)) {
+      fromMarkers++;
+    }
+    for (const f of found) {
+      if (f.library && f.name !== f.library.name) {
+        const { label: l, name: n } = f.library;
+        libraryNamed.set(`${f.name}\0${n}`, { from: f.name, label: l, name: n });
+      }
+    }
+    for (const { codeName } of found.filter((f) => !named(f))) {
       if (codeName) renamed.set(`${codeName}\0${name}`, { from: codeName, to: name });
     }
   }
@@ -1544,6 +1577,8 @@ export function shareVariantSets(
     sets: sets.filter((set) => set.properties.length > 0).map(({ first: _, ...set }) => set),
     plain: sets.filter((set) => set.properties.length === 0).map((set) => set.name),
     fromMarkers,
+    fromLibrary,
+    libraryNamed: [...libraryNamed.values()],
     renamed: [...renamed.values()],
     notJoined,
     sizes,
@@ -1566,7 +1601,16 @@ export function extractVariantSets(
   /** Name each instance text's captured id, for a capture with a language. */
   sources = false
 ): Omit<SharedSets, "definitions" | "pages" | "sizes"> & { ops: PlanOp[] } {
-  const none = { ops, sets: [], plain: [], fromMarkers: 0, renamed: [], notJoined: new Map() };
+  const none = {
+    ops,
+    sets: [],
+    plain: [],
+    fromMarkers: 0,
+    fromLibrary: new Map<string, number>(),
+    libraryNamed: [],
+    renamed: [],
+    notJoined: new Map<string, number>(),
+  };
   if (named.size === 0) return none;
   const shared = shareVariantSets([{ ops, named, hovers, sources }]);
   if (!shared) return none;
@@ -1576,7 +1620,8 @@ export function extractVariantSets(
 
 /** The report's lines for a page's sets: each set, markers, names replaced, looks that differ. */
 export function componentLines(
-  found: Pick<SharedSets, "sets" | "fromMarkers" | "renamed" | "notJoined">
+  found: Pick<SharedSets, "sets" | "fromMarkers" | "renamed" | "notJoined"> &
+    Partial<Pick<SharedSets, "fromLibrary" | "libraryNamed">>
 ): string[] {
   const lines: string[] = [];
   for (const set of found.sets) {
@@ -1590,6 +1635,12 @@ export function componentLines(
   if (found.fromMarkers > 0) {
     const n = found.fromMarkers;
     lines.push(`${n} component${n === 1 ? "" : "s"} named by shadcn markers.`);
+  }
+  for (const [label, n] of found.fromLibrary ?? []) {
+    lines.push(`${n} component${n === 1 ? "" : "s"} named by ${label}.`);
+  }
+  for (const { from, label, name } of found.libraryNamed ?? []) {
+    lines.push(`A component named "${from}" in the code is ${label}'s ${name}.`);
   }
   for (const { from, to } of found.renamed) {
     lines.push(`A component named "${from}" in the code was named ${to} from its data-slot.`);

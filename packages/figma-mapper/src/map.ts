@@ -1,7 +1,7 @@
 import type { Capture, CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import { addA11y } from "./a11y";
 import { extractComponents, MAX_HOVER_PATCHES } from "./components";
-import { DARK_OPTIONS, pairTheme } from "./dark";
+import { DARK_OPTIONS, keysOf, pairTheme } from "./dark";
 import { mapFilters } from "./filters";
 import { matchFont } from "./fonts";
 import { type StatePatches, statePatches } from "./hover";
@@ -876,7 +876,26 @@ export function mapCaptureParts(
 
   report.nodes = ops.length;
   report.substitutedFonts = [...substituted].map(([from, to]) => ({ from, to }));
-  const tokens = extractTokens(capture, ops, options, report);
+  // The page in its other theme, planned once: binding reads it to break a Light tie between
+  // theme roles, and the dark pass below lays it on the ops.
+  const darkPair = options.darkPair;
+  const darkPlan =
+    darkPair && options.tokens && options.layers
+      ? mapCaptureParts(darkPair, available, DARK_OPTIONS(options)).plan
+      : undefined;
+  let twins: Map<string, PlanOp> | undefined;
+  if (darkPlan) {
+    const darkByKey = new Map<string, PlanOp>();
+    for (const op of darkPlan.ops) if (op.nodeKey !== undefined) darkByKey.set(op.nodeKey, op);
+    const lightKeys = keysOf(capture.root);
+    twins = new Map();
+    for (const op of ops) {
+      const key = lightKeys.get(op.id);
+      const twin = key === undefined ? undefined : darkByKey.get(key);
+      if (twin) twins.set(op.id, twin);
+    }
+  }
+  const tokens = extractTokens(capture, ops, options, report, twins);
   for (const op of ops) {
     delete op.refs;
     if (op.op === "text") for (const r of op.runs) delete r.refs;
@@ -895,7 +914,7 @@ export function mapCaptureParts(
       options.darkPair,
       tokens.layers,
       // With their element keys, which a finished plan drops.
-      (dark) => mapCaptureParts(dark, available, DARK_OPTIONS(options)).plan,
+      (dark) => darkPlan ?? mapCaptureParts(dark, available, DARK_OPTIONS(options)).plan,
       warn
     );
     pairStates = states;
