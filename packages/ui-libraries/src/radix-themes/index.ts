@@ -1,5 +1,5 @@
 import type { LibraryAdapter } from "../types";
-import { RADIX_THEMES_PRIMITIVES, radixThemesComponent } from "./classes";
+import { RADIX_THEMES_INTERNALS, RADIX_THEMES_PRIMITIVES, radixThemesComponent } from "./classes";
 import { isRadixThemes } from "./detect";
 import { radixThemesThemeElement, radixThemesThemeFromCss } from "./theme";
 
@@ -13,6 +13,7 @@ export const radixThemes: LibraryAdapter = {
   // names (`BaseButton`, `Toggle`) of the code under it.
   codeProps: () => undefined,
   primitives: RADIX_THEMES_PRIMITIVES,
+  internals: RADIX_THEMES_INTERNALS,
   themeElement: radixThemesThemeElement,
   themeFromCss: radixThemesThemeFromCss,
 };

@@ -142,10 +142,11 @@ function fromLibraryCode(
   return { source: code?.source ?? "library", name, props, ...codeName, library: { label, name } };
 }
 
-function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
+// Whether a list of code names holds the name: exactly, or by an entry's prefix ending in `*`.
+function listed(list: readonly string[] | undefined, name: string): boolean {
   try {
     return (
-      lib?.primitives?.some((entry) =>
+      list?.some((entry) =>
         entry.endsWith("*")
           ? name.length >= entry.length && name.startsWith(entry.slice(0, -1))
           : entry === name
@@ -154,6 +155,16 @@ function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
   } catch {
     return false;
   }
+}
+
+// A wrapper's name around the component it wraps, `Outer(Inner)` (a `WithProps(...)` HOC).
+const WRAPPED = /^[^()]+\((.+)\)$/;
+
+// A library's primitive, or a wrapper around one.
+function isPrimitive(lib: LibraryAdapter | null, name: string): boolean {
+  if (listed(lib?.primitives, name)) return true;
+  const inner = WRAPPED.exec(name)?.[1];
+  return inner !== undefined && isPrimitive(lib, inner);
 }
 
 // On the page of a library that names its components in its code, whether the element's nearest
@@ -222,8 +233,19 @@ export function probeComponents(doc: Document): number {
     return hit;
   };
   const named: Marked = (el) => el.hasAttribute("data-slot") || libraryAt(el) !== null;
-  // A library's primitive is passed over to the site's own component above it on the element.
-  const react = safely((d, m) => findReact(d, m, (name) => isPrimitive(lib, name)), doc, named);
+  // A library's primitive is passed over to the site's own component above it on the element,
+  // but not to the library's own internal that renders the primitive.
+  const react = safely(
+    (d, m) =>
+      findReact(
+        d,
+        m,
+        (name) => isPrimitive(lib, name),
+        (name) => !listed(lib?.internals, name)
+      ),
+    doc,
+    named
+  );
   const vue = safely(findVue, doc, named);
   const found = new Map<Element, FoundComponent>();
   const codeNames = new Set<string>();

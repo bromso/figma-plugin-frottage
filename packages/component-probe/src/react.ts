@@ -81,14 +81,18 @@ function rootOf(fiber: Fiber, el: Element): unknown {
 // component found is marked `nearest` when the walk reached it without passing over a minified one.
 // A name `skip` says to pass over (a UI library's layout primitive) on an element nothing `marked`
 // is passed over like a wrapper: unclaimed, not counted toward `nearest`, the walk going on to the
-// site's own component above it. When no other component is found, the first one rooted on the element is
-// still returned, so a caller can tell an element some component is rooted on from one with none;
-// a yielding component yields to it as to any other named one.
+// site's own component above it. A readable name reached that way must look like a JSX component
+// (an uppercase first letter, not an object-map helper such as MDX's `code`) and be one `past`
+// allows (not the library's own internal rendering the primitive); otherwise the walk ends there.
+// When no other component is found, the first skipped one rooted on the element is still
+// returned, so a caller can tell an element some component is rooted on from one with none; a
+// yielding component yields to it as to any other named one.
 function componentOf(
   el: Element,
   claimed: Set<Fiber>,
   marked: (el: Element) => boolean,
-  skip: (name: string) => boolean
+  skip: (name: string) => boolean,
+  past: (name: string) => boolean
 ): CodeComponent | null {
   // A yielding component found first is kept only if no other named one shares the element.
   let yielding: CodeComponent | null = null;
@@ -98,14 +102,18 @@ function componentOf(
   let passed = false;
   // The first skipped component rooted on the element, kept unless a non-yielding one is found.
   let skipped: CodeComponent | null = null;
+  // Whether the walk has passed over a skipped component.
+  let skippedAny = false;
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH; depth++, fiber = fiber.return) {
     const name = componentName(fiber.type);
     if (name === null || isPassThrough(name)) continue;
     if (skip(name) && !marked(el)) {
       if (!skipped && rootOf(fiber, el) === el) skipped = codeComponent(name, fiber, !passed);
+      skippedAny = true;
       continue;
     }
+    if (skippedAny && !isMinified(name) && !(JSX_NAME.test(name) && past(name))) break;
     if (claimed.has(fiber)) break;
     if (rootOf(fiber, el) !== el) break;
     claimed.add(fiber);
@@ -136,10 +144,14 @@ function codeComponent(name: string, fiber: Fiber, nearest: boolean): CodeCompon
   };
 }
 
+// How a JSX component's name starts.
+const JSX_NAME = /^[A-Z]/;
+
 export function findReact(
   doc: Document,
   marked: (el: Element) => boolean,
-  skip: (name: string) => boolean = () => false
+  skip: (name: string) => boolean = () => false,
+  past: (name: string) => boolean = () => true
 ): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   // A component and its alternate (React's other copy of the same fiber) are one component.
@@ -147,7 +159,7 @@ export function findReact(
   for (const el of doc.querySelectorAll("*")) {
     // A page object that throws on reading skips its element only.
     try {
-      const component = componentOf(el, claimed, marked, skip);
+      const component = componentOf(el, claimed, marked, skip, past);
       if (component) found.set(el, component);
     } catch {}
   }

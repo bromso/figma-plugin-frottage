@@ -165,6 +165,30 @@ export const RADIX_THEMES_PRIMITIVES: readonly string[] = [
   "ThemeRoot",
 ];
 
+// Themes' own components, from the display names in @radix-ui/themes 3.3.0's source: every
+// namespaced part (several render Text, Heading, Grid, Theme or ScrollArea as their root, like
+// `Callout.Text`) and the unnamespaced ones that render a primitive as their root.
+export const RADIX_THEMES_INTERNALS: readonly string[] = [
+  "AlertDialog.*",
+  "Callout.*",
+  "CheckboxCards.*",
+  "CheckboxGroup.*",
+  "ContextMenu.*",
+  "Dialog.*",
+  "DropdownMenu.*",
+  "HoverCard.*",
+  "Popover.*",
+  "RadioCards.*",
+  "RadioGroup.*",
+  "SegmentedControl.*",
+  "Select.*",
+  "TabNav.*",
+  "Tabs.*",
+  "TextField.*",
+  "Spinner",
+  "Tooltip",
+];
+
 // The Themes table first; an element it has no row for is a Radix Primitive, named as Radix names it.
 export function radixThemesComponent(el: Element): LibraryComponent | null {
   return flatComponent(el, TABLE) ?? radixComponent(el);
