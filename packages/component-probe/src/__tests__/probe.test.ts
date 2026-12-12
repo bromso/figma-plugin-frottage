@@ -1530,6 +1530,22 @@ describe("a Radix page", () => {
   });
 });
 
+describe("a Radix Select showing its placeholder", () => {
+  test("is Radix's Select with placeholder: true", () => {
+    const doc = page(
+      '<span data-radix-collection-item=""></span>'.repeat(3) +
+        '<button type="button" role="combobox" aria-autocomplete="none" data-state="closed" data-placeholder="" id="s"></button>'
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "library",
+      name: "Select",
+      props: { placeholder: true },
+      library: { label: "Radix", name: "Select" },
+    });
+  });
+});
+
 describe("a Radix page rendered by React", () => {
   const RADIX_ITEMS = '<span data-radix-collection-item=""></span>'.repeat(3);
   // The fibers above an element, nearest first, as Radix declares its parts (forwardRef with a
@@ -2300,6 +2316,12 @@ describe("a UI library that names components in its code", () => {
 });
 
 describe("keepProps", () => {
+  test("keeps a boolean placeholder state, never placeholder text or asChild", () => {
+    expect(keepProps({ placeholder: true })).toEqual({ placeholder: true });
+    expect(keepProps({ placeholder: false })).toEqual({ placeholder: false });
+    expect(keepProps({ placeholder: "Search", asChild: true })).toEqual({});
+  });
+
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({
       variant: "outline",
@@ -2429,5 +2451,115 @@ describe("a library's primitives", () => {
   test("an exact primitive still matches exactly", () => {
     expect(probeWith(["Flex"], "Flex")).toBeNull();
     expect(probeWith(["Flex"], "FlexItem")?.name).toBe("FlexItem");
+  });
+});
+
+describe("a page with Base UI and Radix", () => {
+  const BASE_UI = "<span data-unchecked></span>".repeat(3);
+  const RADIX = '<span data-radix-collection-item=""></span>'.repeat(3);
+  const tab = (slot: string) =>
+    `<button role="tab" data-state="active" data-orientation="horizontal" data-radix-collection-item ${slot} id="t"></button>`;
+  const radixFibers = (el: Element | null) =>
+    fiber(el, {
+      type: forwardRef("RovingFocusGroupItem"),
+      memoizedProps: { asChild: true, active: true, focusable: true },
+      return: { type: forwardRef("TabsTrigger"), memoizedProps: { value: "a" } },
+    });
+  // A site's `Preview` around a demo whose own fibers are anonymous.
+  const preview = (demo: string) => {
+    const doc = page(`${BASE_UI}${RADIX}<div id="p">${demo}</div>`);
+    const p = doc.querySelector("#p");
+    const outer = { type: named("Preview"), memoizedProps: {} };
+    fiber(p, outer);
+    const inner = p?.firstElementChild ?? null;
+    fiber(inner, { type: named(""), memoizedProps: {}, return: outer });
+    return doc;
+  };
+
+  test("a Radix tab with a data-slot is named by its marker, not RovingFocusGroupItem", () => {
+    const doc = page(BASE_UI + RADIX + tab('data-slot="tabs-trigger"'));
+    radixFibers(doc.querySelector("#t"));
+    probeComponents(doc);
+    const hit = found(doc.querySelector("#t"));
+    expect(hit).toMatchObject({ source: "react", name: "Tabs trigger" });
+    expect(hit.props.selected).toBe(true);
+  });
+
+  test("a Radix tab without a data-slot is Radix's Tab", () => {
+    const doc = page(BASE_UI + RADIX + tab(""));
+    radixFibers(doc.querySelector("#t"));
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toMatchObject({
+      source: "react",
+      name: "Tab",
+      library: { label: "Radix", name: "Tab" },
+    });
+  });
+
+  test("a Base UI switch inside a site's Preview is named by its marker", () => {
+    const doc = preview('<button role="switch" data-checked data-slot="switch" id="s"></button>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "marker",
+      name: "Switch",
+      props: { checked: true },
+    });
+    expect(found(doc.querySelector("#p")).name).toBe("Preview");
+  });
+
+  test("a data-slot part no headless library names stays part of the Preview", () => {
+    const doc = preview('<span data-slot="switch-thumb" id="s"></span>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toBeNull();
+  });
+
+  test("on a Base UI page without Radix, Radix's states name nothing", () => {
+    const doc = page(`${BASE_UI}<button role="switch" data-state="checked" id="r"></button>`);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#r"))).toBeNull();
+  });
+});
+
+describe("headless libraries beside a class-based primary", () => {
+  const MUI = '<div class="MuiPaper-root"></div>'.repeat(3);
+
+  test("a Base UI switch inside a site's root is named by its marker on an MUI page", () => {
+    const doc = page(
+      `${MUI}${"<span data-unchecked></span>".repeat(3)}<div id="p"><button role="switch" data-checked data-slot="switch" id="s"></button></div>`
+    );
+    const outer = { type: named("Preview"), memoizedProps: {} };
+    fiber(doc.querySelector("#p"), outer);
+    fiber(doc.querySelector("#s"), { type: named(""), memoizedProps: {}, return: outer });
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "marker",
+      name: "Switch",
+      props: { checked: true },
+    });
+    expect(found(doc.querySelector("#p")).name).toBe("Preview");
+  });
+
+  test("elements only Radix names don't vote on the MUI theme", () => {
+    // Three MUI chips under the outer theme, four Radix tabs under an inner one: were the tabs
+    // theme roots, the inner theme would win.
+    const tab = '<button role="tab" data-state="active" data-radix-collection-item=""></button>';
+    const doc = page(`${'<b class="MuiChip-root">x</b>'.repeat(3)}${tab.repeat(4)}`);
+    const outer = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#1976d2" } } } },
+    };
+    const inner = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#0b6bcb" } } } },
+      return: outer,
+    };
+    for (const b of doc.querySelectorAll("b"))
+      fiber(b, { type: named("App"), memoizedProps: {}, return: outer });
+    for (const t of doc.querySelectorAll("button"))
+      fiber(t, { type: named("Tabs"), memoizedProps: {}, return: inner });
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))?.library?.label).toBe("Radix");
+    const theme = JSON.parse(doc.documentElement.getAttribute(LIBRARY_ATTRIBUTE) ?? "null");
+    expect(theme.colors[0].light).toBe("#1976d2");
   });
 });

@@ -84,3 +84,11 @@ export function keepValue(value: unknown): value is string | number | boolean {
   if (typeof value === "number") return Number.isFinite(value) && Math.abs(value) <= MAX_NUMBER;
   return typeof value === "string" && PLAIN.test(value);
 }
+
+// A prop the file keeps. `placeholder` holds a field's words, except as a Select's yes/no state
+// (showing its placeholder), which is kept; every other key follows `keepKey`.
+export function keepProp(key: string, value: unknown): value is string | number | boolean {
+  return (
+    keepValue(value) && (keepKey(key) || (key === "placeholder" && typeof value === "boolean"))
+  );
+}

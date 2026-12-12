@@ -34,6 +34,18 @@ export function detectLibrary(doc: Document): LibraryAdapter | null {
   return null;
 }
 
+// The page's headless libraries other than its primary one, in registry order: each names the
+// parts written in its own dialect. A detector that throws counts as absent.
+export function detectHeadless(doc: Document, primary: LibraryAdapter | null): LibraryAdapter[] {
+  return ADAPTERS.filter((adapter) => {
+    try {
+      return adapter.headless === true && adapter !== primary && adapter.detect(doc);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function adapterById(id: string): LibraryAdapter | null {
   return ADAPTERS.find((a) => a.id === id) ?? null;
 }

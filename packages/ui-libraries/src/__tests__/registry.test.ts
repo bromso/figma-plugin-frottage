@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { ADAPTERS, adapterById, detectLibrary } from "../registry";
+import { ADAPTERS, adapterById, detectHeadless, detectLibrary } from "../registry";
 import type { LibraryAdapter } from "../types";
 
 const document = new Window().document as unknown as Document;
@@ -41,6 +41,16 @@ test("the first adapter whose detect returns true wins, and a throwing detect is
   expect(detectLibrary(document)).toBe(second);
   expect(adapterById("third")).toBe(third);
   expect(adapterById("nope")).toBeNull();
+});
+
+test("detectHeadless gives the other headless libraries on the page, not the primary", () => {
+  const baseUi = "<span data-unchecked></span>".repeat(3);
+  document.body.innerHTML = '<span data-radix-collection-item=""></span>'.repeat(3) + baseUi;
+  const primary = detectLibrary(document);
+  expect(primary?.id).toBe("base-ui");
+  expect(detectHeadless(document, primary).map((a) => a.id)).toEqual(["radix"]);
+  document.body.innerHTML = baseUi;
+  expect(detectHeadless(document, detectLibrary(document))).toEqual([]);
 });
 
 const root = (vars: string) => {
