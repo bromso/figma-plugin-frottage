@@ -157,6 +157,37 @@ describe("readLibrary", () => {
       light: "#228be6",
     });
   });
+  test("readLibrary reads a HeroUI page's colours from <html>'s HSL variables", () => {
+    const taps = '<button class="tap-highlight-transparent"></button>'.repeat(3);
+    const doc = page(undefined, taps);
+    const steps = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
+    const scale = steps.map((s, i) => `--heroui-primary-${s}: 212 100% ${95 - i * 9}%`);
+    doc.documentElement.setAttribute(
+      "style",
+      [
+        "--heroui-primary: 212.02 100% 46.67%",
+        "--heroui-background: 0 0% 100%",
+        "--heroui-radius-medium: 12px",
+        ...scale,
+      ].join("; ")
+    );
+    const hsl = (v: string) => isColor(v) || /^hsl\([^()]*\)$/.test(v);
+    // Bare HSL components are no token value, so the walk's root variables never hold them.
+    const found = readLibrary(doc, { "--heroui-radius-medium": "12px" }, hsl);
+    expect(found?.library).toBe("heroui");
+    expect(found?.label).toBe("HeroUI");
+    expect(found?.colors).toContainEqual({
+      name: "color/primary",
+      kind: "semantic",
+      light: "hsl(212.02 100% 46.67%)",
+    });
+    expect(found?.colors).toContainEqual({
+      name: "primary/500",
+      kind: "scale",
+      light: "hsl(212 100% 50%)",
+    });
+    expect(found?.colors.some((c) => c.name.includes("radius"))).toBe(false);
+  });
   test("a Base UI page has no theme of its own: the probe's attribute is used, else none", () => {
     const baseUi =
       '<span data-unchecked></span><div data-activation-direction="none"></div><div data-progressing></div>';

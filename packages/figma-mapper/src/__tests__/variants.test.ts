@@ -389,6 +389,21 @@ describe("names from a UI library", () => {
     expect(p.report.warnings).toContain("2 components named by Mantine.");
   });
 
+  test("HeroUI's components are counted under HeroUI's name", () => {
+    const named = (name: string) => ({
+      source: "react" as const,
+      name,
+      library: { label: "HeroUI", name },
+    });
+    const p = plan([
+      button("a", { variant: "flat" }, { found: named("Button") }),
+      button("b", { variant: "flat" }, { found: named("Button") }),
+      button("c", { variant: "flat" }, { found: named("Chip") }),
+      button("d", { variant: "flat" }, { found: named("Chip") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by HeroUI.");
+  });
+
   test("a Radix Toggle's pressed state is a Pressed property of the Toggle set", () => {
     const found = (pressed: boolean) => ({
       source: "library" as const,

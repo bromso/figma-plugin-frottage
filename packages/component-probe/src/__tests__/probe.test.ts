@@ -1750,6 +1750,243 @@ describe("a Mantine page rendered by React", () => {
   });
 });
 
+describe("a HeroUI page rendered by React", () => {
+  // HeroUI's primary colour on <html> and three tap-highlight-transparent elements make the page a
+  // HeroUI page; its elements carry no component classes, so only its fibers name them.
+  const PRIMARY = "--heroui-primary: 212.02 100% 46.67%";
+  const TAPS = '<button class="tap-highlight-transparent"></button>'.repeat(3);
+  const heroPage = (html: string, taps = TAPS) => {
+    const doc = page(`${taps}${html}`);
+    doc.documentElement.setAttribute("style", PRIMARY);
+    return doc;
+  };
+  const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+    let parent: object | null = null;
+    for (const [name, props] of [...fibers].reverse()) {
+      parent = { type: named(name), memoizedProps: props, return: parent };
+    }
+    fiber(el, parent as object);
+  };
+  const BUTTON = '<button type="button" data-react-aria-pressable="true" id="b">Buy</button>';
+  const HEROUI_BUTTON = {
+    source: "react",
+    name: "Button",
+    props: { variant: "flat", size: "sm", color: "default", radius: "full" },
+    library: { label: "HeroUI", name: "Button" },
+  };
+  const BUTTON_FIBER: [string, Record<string, unknown>] = [
+    "HeroUI.Button",
+    { radius: "full", size: "sm", variant: "flat" },
+  ];
+
+  test("a HeroUI.Button fiber on a button gives its variant, size, colour and radius", () => {
+    const doc = heroPage(BUTTON);
+    chain(doc.querySelector("#b"), BUTTON_FIBER);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(HEROUI_BUTTON);
+  });
+
+  // Review Focus 2.
+  test("a site's BuyButton above the HeroUI Button is still Button, attributed to HeroUI", () => {
+    const doc = heroPage(BUTTON);
+    chain(doc.querySelector("#b"), BUTTON_FIBER, ["BuyButton", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(HEROUI_BUTTON);
+  });
+
+  // Review Focus 1: a Card's inner wrapper shares its nearest named fiber but isn't its root host.
+  test("the inner div of a Card is not named; the Card's root is", () => {
+    const doc = heroPage('<div id="card"><div id="body">Pro</div></div>');
+    const card = doc.querySelector("#card") as Element;
+    const body = doc.querySelector("#body") as Element;
+    const cardFiber: Record<string, unknown> = {
+      type: named("HeroUI.Card"),
+      memoizedProps: { radius: "sm" },
+      return: null,
+    };
+    const cardHost = { type: "div", stateNode: card, return: cardFiber };
+    cardFiber.child = cardHost;
+    Object.assign(card, { __reactFiber$x: cardHost });
+    Object.assign(body, { __reactFiber$x: { type: "div", stateNode: body, return: cardHost } });
+    probeComponents(doc);
+    expect(found(card)).toEqual({
+      source: "react",
+      name: "Card",
+      props: { radius: "sm" },
+      library: { label: "HeroUI", name: "Card" },
+    });
+    expect(found(body)).toBeNull();
+  });
+
+  test("a HeroUI Tooltip, Link or Spacer fiber is no component; a site's PricingCard is", () => {
+    const doc = heroPage(
+      '<div id="t"></div><a id="l" href="#"></a><span id="s"></span><div id="p"></div>'
+    );
+    chain(doc.querySelector("#t"), ["HeroUI.Tooltip", { content: "Hi" }]);
+    chain(doc.querySelector("#l"), ["HeroUI.Link", { color: "primary" }]);
+    chain(doc.querySelector("#s"), ["HeroUI.Spacer", { x: 4 }]);
+    chain(doc.querySelector("#p"), ["PricingCard", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toBeNull();
+    expect(found(doc.querySelector("#l"))).toBeNull();
+    expect(found(doc.querySelector("#s"))).toBeNull();
+    expect(found(doc.querySelector("#p"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // HeroUI writes generic data-slot values (base, input) on its parts: a part whose nearest named
+  // fiber is a HeroUI primitive is a plain layer, never a marker component, even where a row or
+  // the site's own code names a component the same.
+  test("the data-slot parts of HeroUI primitives are no marker components", () => {
+    const doc = heroPage(
+      '<div data-slot="base" id="in"><input data-slot="input" id="in-input"></div>' +
+        '<div data-slot="base" id="date"><div data-slot="input" id="date-input"></div></div>' +
+        '<div data-slot="base" id="tabs"></div>' +
+        '<div data-slot="base" id="site"></div>'
+    );
+    const rooted = (rootId: string, innerId: string, name: string) => {
+      const root = doc.querySelector(`#${rootId}`) as Element;
+      const inner = doc.querySelector(`#${innerId}`) as Element;
+      const component: Record<string, unknown> = {
+        type: named(name),
+        memoizedProps: {},
+        return: null,
+      };
+      const host = { type: "div", stateNode: root, return: component };
+      component.child = host;
+      Object.assign(root, { __reactFiber$x: host });
+      Object.assign(inner, {
+        __reactFiber$x: { type: inner.tagName.toLowerCase(), stateNode: inner, return: host },
+      });
+    };
+    rooted("in", "in-input", "HeroUI.Input");
+    rooted("date", "date-input", "HeroUI.DateInput");
+    chain(doc.querySelector("#tabs"), ["HeroUI.Tabs", {}]);
+    chain(doc.querySelector("#site"), ["Base", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#in"))).toMatchObject({
+      name: "Input",
+      library: { label: "HeroUI", name: "Input" },
+    });
+    expect(found(doc.querySelector("#in-input"))).toBeNull();
+    expect(found(doc.querySelector("#date"))).toBeNull();
+    expect(found(doc.querySelector("#date-input"))).toBeNull();
+    expect(found(doc.querySelector("#tabs"))).toBeNull();
+    expect(found(doc.querySelector("#site"))).toEqual({ source: "react", name: "Base", props: {} });
+  });
+
+  // Review Focus 4: HeroUI's variables alone, on a page Radix's markers make a Radix page.
+  test("a theme-only page with Radix markers is not HeroUI's", () => {
+    const radix = '<button data-radix-collection-item=""></button>'.repeat(3);
+    const doc = heroPage(BUTTON, radix);
+    chain(doc.querySelector("#b"), BUTTON_FIBER);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))?.library).toBeUndefined();
+  });
+});
+
+describe("a UI library that names components in its code", () => {
+  // A library whose elements carry no classes: only its own fibers say which component it is.
+  const hookAdapter: LibraryAdapter = {
+    id: "test-code-lib",
+    label: "Lib",
+    detect: () => true,
+    component: () => null,
+    codeComponent: (fibers) =>
+      fibers[0]?.name === "Lib.Widget" ? { name: "Widget", props: {} } : null,
+    codeProps: () => ({ size: "lg" }),
+  };
+  afterEach(() => {
+    const at = ADAPTERS.indexOf(hookAdapter);
+    if (at >= 0) ADAPTERS.splice(at, 1);
+  });
+  // A Widget rendering a button with a span inside, as React links them: the Widget's `child` is
+  // the button's host fiber, which is the span's `return`.
+  const widgetPage = (above: object | null = null) => {
+    const doc = page("<button><span>Go</span></button>");
+    const button = doc.querySelector("button") as Element;
+    const span = doc.querySelector("span") as Element;
+    const widget: Record<string, unknown> = {
+      type: named("Lib.Widget"),
+      memoizedProps: { size: "lg" },
+      return: above,
+    };
+    const buttonHost = { type: "button", stateNode: button, return: widget };
+    widget.child = buttonHost;
+    Object.assign(button, { __reactFiber$x: buttonHost });
+    Object.assign(span, { __reactFiber$x: { type: "span", stateNode: span, return: buttonHost } });
+    return { doc, button, span };
+  };
+  const WIDGET = {
+    source: "react",
+    name: "Widget",
+    props: { size: "lg" },
+    library: { label: "Lib", name: "Widget" },
+  };
+
+  test("a library that names in code names the root host", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, button } = widgetPage();
+    probeComponents(doc);
+    expect(found(button)).toEqual(WIDGET);
+  });
+
+  test("an inner element of that component is not named", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, span } = widgetPage();
+    probeComponents(doc);
+    expect(found(span)).toBeNull();
+  });
+
+  test("a site wrapper above keeps the library name", () => {
+    ADAPTERS.unshift(hookAdapter);
+    const { doc, button } = widgetPage({
+      type: named("BuyWidget"),
+      memoizedProps: { plan: "pro" },
+      return: null,
+    });
+    probeComponents(doc);
+    expect(found(button)).toEqual(WIDGET);
+  });
+
+  test("an adapter without the hook is unchanged", () => {
+    // Registered last, the hook's adapter is present but the page is Mantine's.
+    ADAPTERS.push(hookAdapter);
+    const doc = page(
+      '<div class="mantine-Text-root"></div><div class="mantine-Group-root"></div><div class="mantine-Stack-root"></div><button class="mantine-Button-root" data-variant="light" id="b">Buy</button><div id="p"></div>'
+    );
+    doc.documentElement.setAttribute("data-mantine-color-scheme", "light");
+    const chain = (el: Element | null, ...fibers: Array<[string, Record<string, unknown>]>) => {
+      let parent: object | null = null;
+      for (const [name, props] of [...fibers].reverse()) {
+        parent = { type: named(name), memoizedProps: props, return: parent };
+      }
+      fiber(el, parent as object);
+    };
+    chain(
+      doc.querySelector("#b"),
+      ["@mantine/core/Button", { color: "grape", variant: "light" }],
+      ["BuyButton", { plan: "pro" }]
+    );
+    chain(doc.querySelector("#p"), ["Lib.Widget", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual({
+      source: "react",
+      name: "Button",
+      props: { variant: "light", color: "grape" },
+      library: { label: "Mantine", name: "Button" },
+    });
+    expect(found(doc.querySelector("#p"))).toEqual({
+      source: "react",
+      name: "Lib.Widget",
+      props: { plan: "pro" },
+    });
+  });
+});
+
 describe("keepProps", () => {
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({

@@ -8,6 +8,15 @@ export { chakraComponent } from "./chakra/classes";
 export * from "./flat-classes";
 export * from "./headless";
 export {
+  HEROUI_PRIMITIVES,
+  heroui,
+  herouiCodeComponent,
+  herouiCodeProps,
+  herouiThemeElement,
+  herouiThemeFromCss,
+  isHeroUI,
+} from "./heroui";
+export {
   isMantine,
   mantine,
   mantineCodeProps,
