@@ -25,6 +25,8 @@ On Mainline the header is the same on all six pages except one thing: the link f
 - `buildSet` uses it for site sets (`siteNames`) when comparing a variant's parts across entries, so other pages join the main. A text's own `colorKey` already never compared (`INNER`).
 - `overridesOf` was unchanged: a text whose runs differ from the main's gets a text override with its runs.
 - Within one page, the structural pass and named components (Button, Card) still compare colour.
+- **Texts inside a named component keep their colour in the site pass (fixed after review).** A named set compares colour, so a nav link that is a named component (a `data-slot` link) and is grey on one page stays plain layers. A header holding it can't be one component either. Before this fix, the site pass still claimed that header, and the report said "Site components: Header (2 pages)" while only one page had it. On Mainline the nav links carry no `data-slot`, measured 2026-12-12.
+- **A site part has no `Label` property (fixed after review).** Its first text used to become the Label, and the Label carries wording only. A first text whose wording and colour both differed then lost its colour. Every differing text is now a text override, as the parent spec says.
 
 ## Goals
 

@@ -813,7 +813,8 @@ function buildSet(
     const icon = iconOf(main);
     const iconAt = icon ? main.children.indexOf(icon) : -1;
     const showIcon = icon !== undefined && members.some((m) => !iconOf(m));
-    const found = labels.size > 1 ? labelOf(main) : undefined;
+    // A site part's texts that differ are text overrides, colour and all: it has no Label.
+    const found = !site && labels.size > 1 ? labelOf(main) : undefined;
     // A text in the slot is the instance's own, not a property.
     const label = found && slot && within(found.path, slot) ? undefined : found;
     const entry = winner.side.entry;
