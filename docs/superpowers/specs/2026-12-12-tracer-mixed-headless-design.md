@@ -1,0 +1,56 @@
+# Mixed headless libraries on one page
+
+Status: approved by the owner (2026-12-12, "yes, go with your pick").
+
+## Why
+
+shadcn's docs site (ui.shadcn.com) uses Radix for its own tabs and Base UI for the demos. Tracer should name both.
+
+## Measured (2026-12-12, branch feat/probe-walk-past-primitives)
+
+| Page | Detected | What goes wrong |
+|---|---|---|
+| /docs/components/tabs | Base UI (Radix also detects) | The site's 6 Radix tab triggers are named `RovingFocusGroupItem`, a Radix internal. The 18 Base UI demo triggers inside `Preview` are unnamed. |
+| /docs/components/switch | Base UI (Radix also detects) | The 6 Radix triggers are `RovingFocusGroupItem`. All 9 Base UI demo switches are unnamed. |
+| /blocks | Radix only | Correct: "Tabs trigger", "Toggle group item". |
+
+Two causes:
+
+1. `detectLibrary` returns the first adapter that matches, so the probe applies only Base UI's dialect. Radix parts fall back to their code name, which is an internal display name.
+2. The Base UI demo parts have anonymous fibers, so only their `data-slot` marker can name them. They sit inside the site's `Preview` root, and the marker pass treats a marker inside a found root as part of that component.
+
+## Design
+
+1. **Every headless library on the page applies.**
+   - `detectLibrary` stays as it is: it gives the page's primary library, used for the theme, primitives, internals, code props and the code hook.
+   - A new `detectHeadless(doc)` in the registry returns every other adapter with `headless: true` that detects, in registry order.
+   - In the probe, an element is offered to the primary library first, then to each extra headless library. The first that names it wins.
+   - The headless-only rules (`data-slot` yields; `fromHeadless` on a nearest code part) follow the library that named the element, not the primary one.
+   - A page with one library, or none, is unchanged.
+2. **An element a headless library would name is a component of its own.** In the marker pass, a `data-slot` element a headless library yielded is named even when it sits inside a found root. Other markers inside a found root stay parts, as today.
+
+## Approaches considered
+
+- **A (chosen): all headless libraries apply.** Generic, and it uses each library's own dialect.
+- **B: add Radix's internal names to a skip list.** This hides the bad name, but the tabs stay unnamed. Rejected.
+- **C: pick the library per element from distinctive attributes.** This does the same as A with more code. Rejected.
+
+## Non-goals
+
+- Two styled (class-based) libraries on one page.
+- Mixing themes: the theme still comes from the primary library only.
+- Vue: unchanged.
+
+## Constraints
+
+- The probe stays library-agnostic: no library name appears in `component-probe`.
+- Probe bundle at most 51200 bytes (`scripts/check-bundles.sh`). It is 49919 at the base.
+- The full local CI runs uncached before any push.
+
+## Left to the builder
+
+- Exact names, as long as the shape above holds.
+
+## Known risk (builder's call, recorded)
+
+- A page whose primary library is Chakra (Ark, which writes `data-state`) and that also carries real Radix parts gets Radix's dialect as an extra. Radix's role-gated rows could name an Ark part that Chakra's classes leave unnamed. Radix only counts as present with `data-radix-*` attributes or `radix-` references, so such pages are rare.
