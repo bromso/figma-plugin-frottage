@@ -97,6 +97,15 @@ function runLooks(runs: PlanRun[], inner: Set<string>): string[] {
   return looks.filter((look, i) => look !== looks[i - 1]);
 }
 
+/**
+ * A text with its colour left out, for comparing a site's parts across pages: a nav link coloured as
+ * the current page differs only there, and a text override carries the colour back.
+ */
+export function uncoloured(op: PlanOp): PlanOp {
+  if (op.op !== "text") return op;
+  return { ...op, runs: op.runs.map((r) => ({ ...r, color: { r: 0, g: 0, b: 0 }, opacity: 1 })) };
+}
+
 /** Everything in the op that compares, leaving out `skip` as well, and `inner` at any depth. */
 export function ownLook(op: PlanOp, skip: string[] = [], inner = INNER): string {
   const excluded = new Set([...PLACEMENT, ...(CONTENT[op.op] ?? []), ...skip]);
