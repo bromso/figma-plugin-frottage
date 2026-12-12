@@ -1911,11 +1911,16 @@ describe("a DaisyUI page", () => {
     expect(found(doc.querySelector("#b"))).toEqual({ source: "library", ...DAISYUI_BUTTON });
   });
 
-  test("a site's BuyButton fiber on the element still gives DaisyUI's Button: the class wins", () => {
+  test("a site's BuyButton fiber on a btn keeps its name, attributed to DaisyUI, with DaisyUI's props filling in", () => {
     const doc = daisyPage(BUTTON);
     fiber(doc.querySelector("#b"), { type: named("BuyButton"), memoizedProps: { plan: "pro" } });
     probeComponents(doc);
-    expect(found(doc.querySelector("#b"))).toEqual({ source: "react", ...DAISYUI_BUTTON });
+    expect(found(doc.querySelector("#b"))).toEqual({
+      source: "react",
+      ...DAISYUI_BUTTON,
+      name: "BuyButton",
+      props: { ...DAISYUI_BUTTON.props, plan: "pro" },
+    });
   });
 
   // Review Focus 3: a site's progress class on a div is not DaisyUI's Progress.

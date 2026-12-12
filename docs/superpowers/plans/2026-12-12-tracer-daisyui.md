@@ -21,7 +21,7 @@
 
   `link`, `stat`, `collapse` and `table` are **not** rows.
 - **Tags each row accepts:**
-  - Button: `button a input label div`;
+  - Button: `button a input label div summary`;
   - Badge and Kbd: `span div kbd`;
   - Card, Alert and Avatar: `div section article`;
   - Input: `input label`;

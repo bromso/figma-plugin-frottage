@@ -81,7 +81,7 @@ Classes measured (v5 unless marked):
 - **Table (`classes.ts`).** One `FlatRow` per row above, matched on its base class, in table order with Button first.
   - The shared families (colours, sizes, styles) are written once and reused.
   - **Tags (author's call).** Each row names only an element whose tag fits:
-    - Button: `button a input label div`;
+    - Button: `button a input label div summary`;
     - Badge, Kbd: `span div kbd`;
     - Card, Alert, Avatar: `div section article`;
     - Input: `input label`;
@@ -137,7 +137,7 @@ Classes measured (v5 unless marked):
 - **A theme set on `<body>` or a wrapper.** The palette is DaisyUI's default theme from `:root`, not the wrapper's.
 - **One colour scheme.** A page switching light/dark by media query reports the scheme it serves, in the `light` field, as for every other library.
 - **Radio tabs.** A `checked` radio tab is reported active as written.
-- **Class names win over code names.** On a React DaisyUI site, an element carrying `btn` is DaisyUI's Button even when the site's own `BuyButton` component renders it. This isn't shared behaviour (on Bootstrap pages the site's name wins); the adapter opts in with an empty `codeProps`, as Radix Themes does.
+- **A site's own component name is kept.** On a DaisyUI-classed element, a site's own readable component name (a `BuyButton` on a `btn`) stays, the element is attributed to DaisyUI, and DaisyUI's class props fill missing keys, the same as on Bootstrap pages.
 
 ## Stages
 
@@ -154,7 +154,7 @@ Classes measured (v5 unless marked):
 ## Built (2026-12-12)
 
 - No rows were cut. Shrinking the class table without changing behaviour brought the probe bundle from 49501 to 49102 bytes (limit 49152 unchanged, 50 bytes left).
-- The adapter has `codeProps: () => undefined` so its class names win over a site's own code names (see Known limits).
+- The adapter adds no code hook; a site's own component names win, as on Bootstrap pages.
 
 ## Real-page check (2026-12-12, branch build, light scheme as served, mapped without Figma)
 

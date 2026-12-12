@@ -46,7 +46,7 @@ const row = (base: string, name: string, tags: string, props: FlatProp[]): Daisy
 
 // Table order is priority order.
 export const DAISYUI_ROWS: DaisyRow[] = [
-  row("btn", "Button", "button a input label div", [
+  row("btn", "Button", "button a input label div summary", [
     ...styles("btn", "outline dash soft ghost link"),
     ...paint("btn"),
     from("shape", "btn", list("square circle wide block")),

@@ -45,6 +45,10 @@ test("buttons", () => {
     disabled: true,
   });
   expect(read("btn-link")?.props.shape).toBe("block");
+  expect(read("btn-summary")).toEqual({
+    name: "Button",
+    props: { variant: "ghost", color: "default", size: "md" },
+  });
 });
 
 test("badge, card and its v4 spellings", () => {
