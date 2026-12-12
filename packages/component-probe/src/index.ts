@@ -1,6 +1,11 @@
 // Finds a page's components and their props, in the page's own JavaScript world, and tags each
 // one's root element with them for the capture to read.
-import { detectLibrary, type LibraryAdapter, type LibraryComponent } from "@repo/ui-libraries";
+import {
+  detectHeadless,
+  detectLibrary,
+  type LibraryAdapter,
+  type LibraryComponent,
+} from "@repo/ui-libraries";
 import { ATTRIBUTE, clearComponents, type FoundComponent, LIBRARY_ATTRIBUTE } from "./attribute";
 import { markerName, markerProps } from "./markers";
 import { type CodeComponent, isMinified } from "./names";
@@ -13,8 +18,10 @@ export { keepProps } from "./props";
 
 type Marked = (el: Element) => boolean;
 
-// What a UI library's classes say about one element, held to the file's bounds.
+// What a UI library's classes say about one element, held to the file's bounds, and the library
+// that said it.
 type LibraryFind = {
+  lib: LibraryAdapter;
   label: string;
   name: string;
   props: Record<string, string | number | boolean>;
@@ -64,7 +71,7 @@ function asFind(lib: LibraryAdapter, read: () => LibraryComponent | null): Libra
     const name = component?.name;
     if (!component || typeof name !== "string" || !LABEL.test(lib.label)) return null;
     if (name.length === 0 || name.length > 40 || /[=,|]/.test(name)) return null;
-    return { label: lib.label, name, props: keepProps(component.props ?? {}) };
+    return { lib, label: lib.label, name, props: keepProps(component.props ?? {}) };
   } catch {
     return null;
   }
@@ -212,26 +219,33 @@ export function writeTheme(doc: Document, lib: LibraryAdapter | null, roots: Ele
 export function probeComponents(doc: Document): number {
   clearComponents(doc);
   const lib = libraryOf(doc);
+  // The page's primary library (theme, primitives, code), then every other headless one on the
+  // page: the first that names an element names it.
+  let libs: LibraryAdapter[] = [];
+  try {
+    libs = detectHeadless(doc, lib);
+  } catch {}
+  if (lib) libs.unshift(lib);
   const libraryFinds = new Map<Element, LibraryFind | null>();
   const yielded = new Map<Element, LibraryFind>();
   const libraryAt = (el: Element): LibraryFind | null => {
-    if (!lib) return null;
-    // A page's own data-slot (shadcn) names its parts better than a headless library's primitives.
-    if (lib.headless === true && el.hasAttribute("data-slot")) {
-      // Remember that the library would have named it: the marker then names it over the
-      // library's own part (`fromSlot`), and the marker pass names it whatever else the page's
-      // code and library name.
-      try {
-        const hit = libraryFind(lib, el);
-        if (hit) yielded.set(el, hit);
-      } catch {}
-      return null;
-    }
     let hit = libraryFinds.get(el);
-    if (hit === undefined) {
-      hit = libraryFind(lib, el);
-      libraryFinds.set(el, hit);
+    if (hit !== undefined) return hit;
+    hit = null;
+    for (const each of libs) {
+      // A page's own data-slot (shadcn) names its parts better than a headless library's
+      // primitives. Remember that the library would have named it: the marker then names it over
+      // the library's own part (`fromSlot`), and the marker pass names it whatever else the page's
+      // code and library name, even inside another component's root.
+      if (each.headless === true && el.hasAttribute("data-slot")) {
+        const would = yielded.has(el) ? null : libraryFind(each, el);
+        if (would) yielded.set(el, would);
+      } else {
+        hit = libraryFind(each, el);
+        if (hit) break;
+      }
     }
+    libraryFinds.set(el, hit);
     return hit;
   };
   const named: Marked = (el) => el.hasAttribute("data-slot") || libraryAt(el) !== null;
@@ -271,12 +285,13 @@ export function probeComponents(doc: Document): number {
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
       let component: FoundComponent;
-      if (fromLibrary && lib && (lib.codeProps || fromHook)) {
+      // Only the primary library reads its props from code.
+      if (fromLibrary && fromLibrary.lib === lib && (lib.codeProps || fromHook)) {
         component = fromLibraryCode(lib, code, el, fromLibrary);
       } else if (code) {
         const slot = yielded.get(el);
         const slotName = slot ? markerName(el) : null;
-        if (code.nearest && fromLibrary && lib?.headless === true) {
+        if (code.nearest && fromLibrary?.lib.headless === true) {
           component = fromHeadless(code, el, fromLibrary);
         } else if (code.nearest && slot && slotName) {
           component = fromSlot(code, el, slotName, slot);
@@ -297,14 +312,15 @@ export function probeComponents(doc: Document): number {
   // or the library names one the same: Astro's static Button joins the islands' Button, while Nuxt
   // UI's parts (`Wrapper`, `Label`, `Title`) stay layers. Inside a found component's root element
   // a `data-slot` marks a part of it (UButton's label span), never a component of its own; so does
-  // one whose nearest named component is a library primitive, which is a layer and no root.
+  // one whose nearest named component is a library primitive, which is a layer and no root. One a
+  // headless library would have named is a component of its own, wherever it sits.
   const codeRoots = new Set(found.keys());
   for (const el of marked) {
     const name = markerName(el);
     if (
       name &&
       (codeNames.size === 0 || codeNames.has(name) || yielded.has(el)) &&
-      !inside(el, codeRoots) &&
+      (yielded.has(el) || !inside(el, codeRoots)) &&
       !partOfPrimitive(lib, el)
     ) {
       // A headless library's props (checked, selected) fill what the markers lack.

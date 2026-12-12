@@ -54,3 +54,12 @@ Two causes:
 ## Known risk (builder's call, recorded)
 
 - A page whose primary library is Chakra (Ark, which writes `data-state`) and that also carries real Radix parts gets Radix's dialect as an extra. Radix's role-gated rows could name an Ark part that Chakra's classes leave unnamed. Radix only counts as present with `data-radix-*` attributes or `radix-` references, so such pages are rare.
+
+## Built (2026-12-12, branch feat/probe-mixed-headless)
+
+- `detectHeadless(doc, primary)` in `packages/ui-libraries/src/registry.ts` returns the other headless adapters that detect, in registry order; a throwing detector counts as absent.
+- `probeComponents` offers each element to the primary library, then to each extra headless one; the first find is cached. Each find carries the adapter that made it, so `fromHeadless` and the `data-slot` yield follow that adapter's `headless` flag. Only a find by the primary library goes through `fromLibraryCode`; primitives, internals, the code hook and the theme stay on the primary library.
+- The marker pass names a yielded `data-slot` element even inside a found root; other markers inside a root stay parts.
+- Tests: `detectHeadless` in `registry.test.ts`; "a page with Base UI and Radix" in `probe.test.ts` (marker-named Radix tab, Radix's Tab without a slot, Base UI switch inside `Preview`, its thumb staying a part, no Radix dialect without Radix).
+- Probe bundle 50125 bytes (limit 51200, base 49919).
+- Not yet checked on the real shadcn docs pages.

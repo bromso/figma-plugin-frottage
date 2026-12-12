@@ -2431,3 +2431,69 @@ describe("a library's primitives", () => {
     expect(probeWith(["Flex"], "FlexItem")?.name).toBe("FlexItem");
   });
 });
+
+describe("a page with Base UI and Radix", () => {
+  const BASE_UI = "<span data-unchecked></span>".repeat(3);
+  const RADIX = '<span data-radix-collection-item=""></span>'.repeat(3);
+  const tab = (slot: string) =>
+    `<button role="tab" data-state="active" data-orientation="horizontal" data-radix-collection-item ${slot} id="t"></button>`;
+  const radixFibers = (el: Element | null) =>
+    fiber(el, {
+      type: forwardRef("RovingFocusGroupItem"),
+      memoizedProps: { asChild: true, active: true, focusable: true },
+      return: { type: forwardRef("TabsTrigger"), memoizedProps: { value: "a" } },
+    });
+  // A site's `Preview` around a demo whose own fibers are anonymous.
+  const preview = (demo: string) => {
+    const doc = page(`${BASE_UI}${RADIX}<div id="p">${demo}</div>`);
+    const p = doc.querySelector("#p");
+    const outer = { type: named("Preview"), memoizedProps: {} };
+    fiber(p, outer);
+    const inner = p?.firstElementChild ?? null;
+    fiber(inner, { type: named(""), memoizedProps: {}, return: outer });
+    return doc;
+  };
+
+  test("a Radix tab with a data-slot is named by its marker, not RovingFocusGroupItem", () => {
+    const doc = page(BASE_UI + RADIX + tab('data-slot="tabs-trigger"'));
+    radixFibers(doc.querySelector("#t"));
+    probeComponents(doc);
+    const hit = found(doc.querySelector("#t"));
+    expect(hit).toMatchObject({ source: "react", name: "Tabs trigger" });
+    expect(hit.props.selected).toBe(true);
+  });
+
+  test("a Radix tab without a data-slot is Radix's Tab", () => {
+    const doc = page(BASE_UI + RADIX + tab(""));
+    radixFibers(doc.querySelector("#t"));
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toMatchObject({
+      source: "react",
+      name: "Tab",
+      library: { label: "Radix", name: "Tab" },
+    });
+  });
+
+  test("a Base UI switch inside a site's Preview is named by its marker", () => {
+    const doc = preview('<button role="switch" data-checked data-slot="switch" id="s"></button>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "marker",
+      name: "Switch",
+      props: { checked: true },
+    });
+    expect(found(doc.querySelector("#p")).name).toBe("Preview");
+  });
+
+  test("a data-slot part no headless library names stays part of the Preview", () => {
+    const doc = preview('<span data-slot="switch-thumb" id="s"></span>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toBeNull();
+  });
+
+  test("on a Base UI page without Radix, Radix's states name nothing", () => {
+    const doc = page(`${BASE_UI}<button role="switch" data-state="checked" id="r"></button>`);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#r"))).toBeNull();
+  });
+});
