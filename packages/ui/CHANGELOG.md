@@ -1,5 +1,15 @@
 # @repo/ui
 
+## 2.15.7
+
+### Patch Changes
+
+- The plugin's import settings have their ticks on the right, in bordered lists like the popup's, and a set's failures show in red above its folded Notes.
+- Updated dependencies []:
+  - @repo/common@2.15.7
+  - @repo/capture-schema@0.23.1
+  - @repo/figma-mapper@0.23.1
+
 ## 2.15.6
 
 ### Patch Changes
