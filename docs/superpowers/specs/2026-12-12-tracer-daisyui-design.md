@@ -137,7 +137,7 @@ Classes measured (v5 unless marked):
 - **A theme set on `<body>` or a wrapper.** The palette is DaisyUI's default theme from `:root`, not the wrapper's.
 - **One colour scheme.** A page switching light/dark by media query reports the scheme it serves, in the `light` field, as for every other library.
 - **Radio tabs.** A `checked` radio tab is reported active as written.
-- **Class names win over code names** (existing shared behaviour, unchanged). On a React DaisyUI site, an element carrying `btn` is DaisyUI's Button even when the site's own `BuyButton` component renders it.
+- **Class names win over code names.** On a React DaisyUI site, an element carrying `btn` is DaisyUI's Button even when the site's own `BuyButton` component renders it. This isn't shared behaviour (on Bootstrap pages the site's name wins); the adapter opts in with an empty `codeProps`, as Radix Themes does.
 
 ## Stages
 
@@ -150,3 +150,28 @@ Classes measured (v5 unless marked):
 - How the shared families are written to keep the table small.
 - Fixture contents, as long as they are the measured classes above.
 - Which pages the real-page check covers (at least button, input, tab and alert on each version).
+
+## Built (2026-12-12)
+
+- No rows were cut. Shrinking the class table without changing behaviour brought the probe bundle from 49501 to 49102 bytes (limit 49152 unchanged, 50 bytes left).
+- The adapter has `codeProps: () => undefined` so its class names win over a site's own code names (see Known limits).
+
+## Real-page check (2026-12-12, branch build, light scheme as served, mapped without Figma)
+
+| Page | Named by DaisyUI | Sets (props) | Palette (captured → variables) |
+|---|---|---|---|
+| v5 button | 5 | Button ×58 (Variant, Color, Size, Shape, Active, Disabled), Badge ×6, Input ×2, Tab ×2 (Active), Loading | 20 → 20 |
+| v5 input | 5 | Input ×15 (Variant, Color, Size), Button ×6, Badge ×6, Tab ×2, Kbd | 20 → 13 |
+| v5 tab | 4 | Tab ×2 (Active), Button ×5, Badge ×6, Input ×2 | 20 → 12 |
+| v5 alert | 5 | Alert ×18 (Variant, Color, Vertical), Button ×6, Badge ×5, Input ×2, Tab ×2 | 20 → 18 |
+| v5 checkbox | 5 | Checkbox ×14 (Color, Size, Checked), Button ×5, Badge ×4, Input ×2, Tab ×2 | 20 → 13 |
+| v5 badge | 4 | Badge ×45 (Variant, Color, Size), Button ×6, Input ×2, Tab ×2 | 20 → 20 |
+| v4 button | 5 | Button ×37 (Variant, Color, Size, Active, Shape), Badge ×4, Tab ×2, Loading, Kbd | 20 → 20 |
+| v4 input | 5 | Input ×13 (Variant, Color, Size), Button ×4, Badge ×5, Tab ×2, Kbd | 20 → 16 |
+| v4 tab | 4 | Tab ×2 (Active), Button ×4, Badge ×4, Kbd | 20 → 11 |
+| v4 alert | 5 | Alert ×5 (Color), Button ×5, Badge ×3, Tab ×2, Kbd | 20 → 17 |
+
+- Both versions give the 20 colours under the same names; v4's bare values arrive as `oklch(…)` (v4 primary `oklch(49.12% .3096 275.75)`).
+- The mapper keeps only the colours the page uses, so 11–20 become variables.
+- The docs pages' example tabs are rendered as code snippets, so only the site's own two navigation tabs are real Tab elements.
+- No site element was named wrongly.
