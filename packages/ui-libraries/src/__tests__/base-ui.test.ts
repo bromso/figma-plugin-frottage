@@ -89,6 +89,19 @@ test("each measured widget is named, with its states: Select", () => {
   expect(name("select-after-click", '[role="combobox"] > span[aria-hidden]')).toBeNull();
 });
 
+// Measured on base-ui.com and ui.shadcn.com (2026-12-12): a closed Select with a value carries none
+// of Base UI's data attributes; a Combobox input adds aria-autocomplete, as Radix's Select trigger does.
+test("a closed Select with a value is a Select; a Combobox input and a Radix trigger are not", () => {
+  document.body.innerHTML =
+    '<button type="button" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" data-size="default" id="value"></button>' +
+    '<input type="text" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" id="combo">' +
+    '<button type="button" role="combobox" aria-expanded="false" aria-autocomplete="none" data-state="closed" data-placeholder="" id="radix"></button>';
+  const at = (id: string) => baseUiComponent(document.getElementById(id) as Element);
+  expect(at("value")).toEqual({ name: "Select", props: {} });
+  expect(at("combo")).toBeNull();
+  expect(at("radix")).toBeNull();
+});
+
 test("each measured widget is named, with its states: Slider", () => {
   expect(name("slider", '[role="group"]')).toEqual({
     name: "Slider",
