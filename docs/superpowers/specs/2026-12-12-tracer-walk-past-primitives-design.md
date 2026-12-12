@@ -1,7 +1,7 @@
 # Tracer: walk past a library's primitives to the site's own component
 
 - **Date:** 2026-12-12.
-- **Status:** proposed, waiting for the owner's approval (short design: a small change).
+- **Status:** approved by the owner (2026-12-12); built.
 - **Branch:** `feat/probe-walk-past-primitives` (worktree `~/Sites/figma-plugin-frottage-walk`), stacked on `feat/ui-libraries-daisyui` (#106).
 
 ## Why
@@ -59,7 +59,7 @@ It affects every library with `primitives`: Mantine (`@mantine/*`), Chakra, Radi
   - it is one of the library's own **internals**. This is a new optional adapter field, consulted only here. Radix Themes and Chakra list their components that render a layout component as their outer element, taken from each package's published display names;
   - it doesn't start with A–Z, so lowercase object-map helpers such as MDX `code` are excluded;
   - it is a trigger or `asChild` component.
-- **A wrapped name `Outer(Inner)` whose `Inner` is a primitive is a primitive too.** An example is Mantine's own `WithProps(@mantine/core/Container)`.
+- **A wrapped name `Outer(Inner)` whose `Inner` matches a namespaced (prefix, `*`) primitive is a primitive too.** An example is Mantine's own `WithProps(@mantine/core/Container)`. A bare primitive name (Chakra's or Radix Themes' `Container`, `Link`) doesn't make its wrapper one, so a site's `Connect(Container)` keeps its name.
 
 ## Real-page check (2026-12-12, base 476d1ef against this branch, same pages, captured minutes apart)
 

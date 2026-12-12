@@ -1247,6 +1247,25 @@ describe("probeComponents", () => {
     });
   });
 
+  // Walk past primitives: only a wrapper around a namespaced primitive is one; Chakra's are bare
+  // names a site's own HOC may wrap.
+  test("Chakra UI: a site's Connect(Container) stays named", () => {
+    const doc = page(
+      '<div id="w"></div><button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    fiber(doc.querySelector("#w"), {
+      type: named("Connect(Container)"),
+      memoizedProps: { store: "main" },
+      return: null,
+    });
+    probeComponents(doc);
+    expect(found(doc.querySelector("#w"))).toEqual({
+      source: "react",
+      name: "Connect(Container)",
+      props: { store: "main" },
+    });
+  });
+
   // The depth measured on chakra-ui.com (v3.38): a Tabs trigger's chain up to Chakra's TabsRoot,
   // which holds the recipe props, is 6 named fibers; Ark's TabsRoot below it holds none.
   test("Chakra UI: a Tab takes its recipe props from the outer TabsRoot", () => {
@@ -2037,6 +2056,24 @@ describe("a HeroUI page rendered by React", () => {
       source: "react",
       name: "PricingCard",
       props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives, Review Focus 3 reversed: the Card nearest is passed over, and the hook
+  // still names it HeroUI's Card over the site's MySection above it.
+  test("a HeroUI Card with a site's MySection above it is HeroUI's Card", () => {
+    const doc = heroPage('<div id="s"></div>');
+    chain(
+      doc.querySelector("#s"),
+      ["HeroUI.Card", { radius: "sm" }],
+      ["MySection", { tone: "muted" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "react",
+      name: "Card",
+      props: { radius: "sm" },
+      library: { label: "HeroUI", name: "Card" },
     });
   });
 
