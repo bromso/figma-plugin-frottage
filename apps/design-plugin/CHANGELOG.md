@@ -1,5 +1,14 @@
 # @repo/design-plugin
 
+## 0.23.1
+
+### Patch Changes
+
+- The plugin's import settings have their ticks on the right, in bordered lists like the popup's, and a set's failures show in red above its folded Notes.
+- Updated dependencies []:
+  - @repo/ui@2.15.7
+  - @repo/common@2.15.7
+
 ## 0.23.0
 
 ### Minor Changes
