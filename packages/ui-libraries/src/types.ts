@@ -41,6 +41,10 @@ export type LibraryAdapter = {
   // Code names that are this library's layout or text primitives: on its pages they are never components.
   // An entry ending in `*` matches a prefix: `"@lib/*"` covers every name starting `@lib/`.
   primitives?: readonly string[];
+  // Code names of the library's own components that render a primitive as their root, matched
+  // as `primitives` are: on an element where the walk passes over a primitive, reaching one of these
+  // leaves the element a plain layer instead of naming it after the library's internal.
+  internals?: readonly string[];
   // The props the library's own component fibers hold for an element it names `name`. `fibers` are
   // the named, non-pass-through fibers above the element, nearest first, within the walk's bound.
   codeProps?(

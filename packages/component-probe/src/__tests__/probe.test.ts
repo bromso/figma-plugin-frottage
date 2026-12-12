@@ -9,6 +9,7 @@ import {
   writeTheme,
 } from "../index";
 import { keepProps } from "../props";
+import { findReact } from "../react";
 
 function page(html: string) {
   const win = new Window();
@@ -1168,6 +1169,103 @@ describe("probeComponents", () => {
     });
   });
 
+  // Walk past primitives: the site's own component above a Chakra layout component is named.
+  test("Chakra UI: a site component whose root is a Chakra Box is named", () => {
+    const doc = page(
+      '<div class="css-1x2y3z" id="pc"></div><button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+    fiber(
+      doc.querySelector("#pc"),
+      chain(
+        { type: forwardRef("chakra(div)"), memoizedProps: {} },
+        { type: named("Box"), memoizedProps: { p: 4 } },
+        { type: named("PricingCard"), memoizedProps: { plan: "pro" } }
+      )
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives: Chakra's own ButtonGroup renders a Group; the walk ends at the internal.
+  test("Chakra UI: a ButtonGroup above a Group is no component", () => {
+    const doc = page(
+      '<div class="chakra-group" id="g"></div><button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+    fiber(
+      doc.querySelector("#g"),
+      chain(
+        { type: forwardRef("chakra(div)"), memoizedProps: {} },
+        { type: named("Group"), memoizedProps: {} },
+        { type: named("ButtonGroup"), memoizedProps: { variant: "outline" } }
+      )
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#g"))).toBeNull();
+  });
+
+  // Walk past primitives: a minified component between the primitive and the site's own one is
+  // passed over, and the site's is then not the element's nearest component.
+  test("Chakra UI: a site component above a Box and a minified component is named, not nearest", () => {
+    const html =
+      '<div id="pc"></div><button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>';
+    const chain = (...fibers: object[]) =>
+      fibers.reduceRight<object | null>((parent, f) => ({ ...f, return: parent }), null) as object;
+    const build = () => {
+      const doc = page(html);
+      fiber(
+        doc.querySelector("#pc"),
+        chain(
+          { type: named("Box"), memoizedProps: {} },
+          { type: named("a"), memoizedProps: {} },
+          { type: named("PricingCard"), memoizedProps: { plan: "pro" } }
+        )
+      );
+      return doc;
+    };
+    const walked = findReact(
+      build(),
+      () => false,
+      (name) => name === "Box"
+    );
+    expect([...walked.values()]).toEqual([
+      { source: "react", name: "PricingCard", props: { plan: "pro" }, nearest: false },
+    ]);
+    const doc = build();
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives: only a wrapper around a namespaced primitive is one; Chakra's are bare
+  // names a site's own HOC may wrap.
+  test("Chakra UI: a site's Connect(Container) stays named", () => {
+    const doc = page(
+      '<div id="w"></div><button class="chakra-button">Go</button><span class="chakra-badge">b</span><div class="chakra-card__root">c</div>'
+    );
+    fiber(doc.querySelector("#w"), {
+      type: named("Connect(Container)"),
+      memoizedProps: { store: "main" },
+      return: null,
+    });
+    probeComponents(doc);
+    expect(found(doc.querySelector("#w"))).toEqual({
+      source: "react",
+      name: "Connect(Container)",
+      props: { store: "main" },
+    });
+  });
+
   // The depth measured on chakra-ui.com (v3.38): a Tabs trigger's chain up to Chakra's TabsRoot,
   // which holds the recipe props, is 6 named fibers; Ark's TabsRoot below it holds none.
   test("Chakra UI: a Tab takes its recipe props from the outer TabsRoot", () => {
@@ -1655,6 +1753,26 @@ describe("a Radix Themes page rendered by React", () => {
     expect(found(doc.querySelector("#a"))?.name).toBe("Avatar");
   });
 
+  // Walk past primitives: the site's own component above a Themes layout component is named.
+  test("a site component whose root is a Themes Flex is named", () => {
+    const doc = themes('<div class="rt-Flex rt-r-gap-3" id="pc"></div>');
+    chain(doc.querySelector("#pc"), ["Flex", { gap: "3" }], ["PricingCard", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives: Themes' own Callout.Text renders Text; the walk ends at the internal.
+  test("a Callout.Text above a Text fiber is no component", () => {
+    const doc = themes('<p class="rt-Text rt-r-size-2 rt-CalloutText" id="t">Please</p>');
+    chain(doc.querySelector("#t"), ["Text", { as: "p" }], ["Callout.Text", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#t"))).toBeNull();
+  });
+
   test("a Themes Checkbox with data-state=checked is checked, with no state prop", () => {
     const doc = themes(
       '<button type="button" role="checkbox" aria-checked="true" data-state="checked" value="on" class="rt-reset rt-BaseCheckboxRoot rt-CheckboxRoot rt-r-size-2 rt-variant-classic" id="c"></button>'
@@ -1694,6 +1812,7 @@ describe("a Mantine page rendered by React", () => {
     props: { variant: "light", color: "grape" },
     library: { label: "Mantine", name: "Button" },
   };
+  const PRICING_CARD = { source: "react", name: "PricingCard", props: { plan: "pro" } };
   const BUTTON_FIBERS: Array<[string, Record<string, unknown>]> = [
     ["@mantine/core/Box", { variant: "light" }],
     ["@mantine/core/UnstyledButton", { variant: "light" }],
@@ -1736,8 +1855,9 @@ describe("a Mantine page rendered by React", () => {
     expect(found(doc.querySelector("#h"))).toBeNull();
   });
 
-  // See "Known limits" in docs/superpowers/specs/2026-12-11-tracer-mantine-design.md.
-  test("a site component whose root is a Mantine layout component stays unnamed (known limit)", () => {
+  // Fixed by walking past primitives: see "Known limits" in
+  // docs/superpowers/specs/2026-12-11-tracer-mantine-design.md.
+  test("a site component whose root is a Mantine layout component is named", () => {
     const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
     chain(
       doc.querySelector("#pc"),
@@ -1746,7 +1866,97 @@ describe("a Mantine page rendered by React", () => {
       ["PricingCard", { plan: "pro" }]
     );
     probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual(PRICING_CARD);
+  });
+
+  // Walk past primitives, Review Focus 2: a row names the element, so the walk is unchanged.
+  test("a site's BuyButton above a Mantine Button keeps the Mantine props", () => {
+    const doc = mantinePage(BUTTON);
+    chain(doc.querySelector("#b"), ...BUTTON_FIBERS, ["BuyButton", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(MANTINE_BUTTON);
+  });
+
+  // Walk past primitives, Review Focus 4: two stacked primitives on the same element.
+  test("a site component above a Group inside a Paper is named", () => {
+    const doc = mantinePage('<div class="mantine-Group-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Group", {}],
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}],
+      ["PricingCard", { plan: "pro" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual(PRICING_CARD);
+  });
+
+  // Walk past primitives: Mantine's `.withProps` wrapper around a primitive is a primitive too.
+  test("a WithProps wrapper around a Mantine primitive is no component", () => {
+    const doc = mantinePage('<div class="mantine-Container-root" id="c"></div>');
+    chain(
+      doc.querySelector("#c"),
+      ["@mantine/core/Container", {}],
+      ["WithProps(@mantine/core/Container)", {}]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#c"))).toBeNull();
+  });
+
+  // Walk past primitives: a trigger yields to a primitive on its element as to any named component,
+  // so with nothing else there the element stays a plain layer, as before the walk passed them over.
+  test("a trigger whose element has only a Mantine primitive besides it is no component", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["PopoverTrigger", {}],
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}]
+    );
+    probeComponents(doc);
     expect(found(doc.querySelector("#pc"))).toBeNull();
+  });
+
+  test("a site component above a trigger and a Mantine primitive is named", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["PopoverTrigger", {}],
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}],
+      ["PricingCard", { plan: "pro" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual(PRICING_CARD);
+  });
+
+  // Walk past primitives, Review Focus 5: PricingCard's first element is its heading, not the
+  // Paper's div, so the walk from the div stops at PricingCard and the div stays a plain layer.
+  // The div comes first in the document, so only the root rule keeps PricingCard off it.
+  test("a site component rooted on another element is not attached to the primitive's", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div><h2 id="h">Pro</h2>');
+    const heading = doc.querySelector("#h") as Element;
+    const div = doc.querySelector("#pc") as Element;
+    const card: Record<string, unknown> = {
+      type: named("PricingCard"),
+      memoizedProps: { plan: "pro" },
+      return: null,
+    };
+    const paper: Record<string, unknown> = {
+      type: named("@mantine/core/Paper"),
+      memoizedProps: {},
+      return: card,
+    };
+    const headingHost = { type: "h2", stateNode: heading, return: card, sibling: paper };
+    const divHost = { type: "div", stateNode: div, return: paper };
+    card.child = headingHost;
+    paper.child = divHost;
+    Object.assign(heading, { __reactFiber$x: headingHost });
+    Object.assign(div, { __reactFiber$x: divHost });
+    probeComponents(doc);
+    expect(found(div)).toBeNull();
+    expect(found(heading)).toEqual(PRICING_CARD);
   });
 });
 
@@ -1834,6 +2044,65 @@ describe("a HeroUI page rendered by React", () => {
       source: "react",
       name: "PricingCard",
       props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives: every HeroUI name is a primitive; one no row names is passed over.
+  test("a site component whose root is a HeroUI ScrollShadow is named", () => {
+    const doc = heroPage('<div id="pc"></div>');
+    chain(doc.querySelector("#pc"), ["HeroUI.ScrollShadow", {}], ["PricingCard", { plan: "pro" }]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual({
+      source: "react",
+      name: "PricingCard",
+      props: { plan: "pro" },
+    });
+  });
+
+  // Walk past primitives, Review Focus 3 reversed: the Card nearest is passed over, and the hook
+  // still names it HeroUI's Card over the site's MySection above it.
+  test("a HeroUI Card with a site's MySection above it is HeroUI's Card", () => {
+    const doc = heroPage('<div id="s"></div>');
+    chain(
+      doc.querySelector("#s"),
+      ["HeroUI.Card", { radius: "sm" }],
+      ["MySection", { tone: "muted" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "react",
+      name: "Card",
+      props: { radius: "sm" },
+      library: { label: "HeroUI", name: "Card" },
+    });
+  });
+
+  // Walk past primitives: a lowercase name past a primitive is an object-map helper (MDX's
+  // `components={{ code }}`), not a component.
+  test("a lowercase code helper above a HeroUI Code is no component", () => {
+    const doc = heroPage('<code id="c">x</code>');
+    chain(doc.querySelector("#c"), ["HeroUI.Code", {}], ["code", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#c"))).toBeNull();
+  });
+
+  // Walk past primitives, Review Focus 1: the skip must not hide a lone HeroUI.Button from the hook.
+  test("a lone HeroUI.Button is still HeroUI's Button", () => {
+    const doc = heroPage(BUTTON);
+    chain(doc.querySelector("#b"), BUTTON_FIBER);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual(HEROUI_BUTTON);
+  });
+
+  // Walk past primitives, Review Focus 3: a site section inside a HeroUI Card on one div.
+  test("a site's MySection inside a HeroUI Card gives no Card", () => {
+    const doc = heroPage('<div id="s"></div>');
+    chain(doc.querySelector("#s"), ["MySection", { tone: "muted" }], ["HeroUI.Card", {}]);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "react",
+      name: "MySection",
+      props: { tone: "muted" },
     });
   });
 

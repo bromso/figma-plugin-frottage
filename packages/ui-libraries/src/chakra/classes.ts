@@ -210,6 +210,20 @@ export const CHAKRA_PRIMITIVES: readonly string[] = [
   "ClientOnly",
 ];
 
+// Chakra's own components that render a primitive as their root, from @chakra-ui/react 3.38.0's
+// source: a displayName where it sets one, else the forwardRef render function's name (`AvatarGroup2`),
+// which the prefix entries cover with the plain name.
+export const CHAKRA_INTERNALS: readonly string[] = [
+  "AvatarGroup*",
+  "ButtonGroup",
+  "CarouselProgressText*",
+  "ColorPickerSliders*",
+  "Loader",
+  "PaginationPageText*",
+  "SkeletonCircle",
+  "SkeletonText",
+];
+
 export const CHAKRA_BASES: ReadonlySet<string> = new Set(TABLE.flatMap((r) => r.base));
 
 export function chakraComponent(el: Element): LibraryComponent | null {

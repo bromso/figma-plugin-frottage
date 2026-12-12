@@ -56,6 +56,7 @@ refuse "$components" "$fflate" fflate
 # the table is already one row per component, so the limit was raised; bundle 26084
 # 28672 → 32768, 2026-12-10: Base UI's role and state table and detector (~3.8 KB); bundle 29862
 # 32768 → 49152, 2026-12-11: Radix Themes' class table and theme (~4.7 KB), sized for Mantine, HeroUI and DaisyUI too; bundle 37324
-limit "$components" 49152
+# 49152 → 51200, 2026-12-12: walking past library primitives, with headroom for follow-ups; bundle 49919
+limit "$components" 51200
 
 echo "Bundle boundaries hold"

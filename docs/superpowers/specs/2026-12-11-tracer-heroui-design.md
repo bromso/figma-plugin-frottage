@@ -116,7 +116,7 @@ True when `<html>`'s computed style has `--heroui-primary` or `--nextui-primary`
 
 - HeroUI v3 and NextUI v1 aren't covered.
 - Only React pages with readable fibers: a page whose fibers can't be read (no React DevTools hook data) gets the palette but no components.
-- A site's own component rooted on a HeroUI component keeps the HeroUI name (the existing rule), and one rooted on a HeroUI primitive stays unnamed (Mantine's known limit).
+- A site's own component rooted on a HeroUI component keeps the HeroUI name (the existing rule), and one rooted on a HeroUI primitive stays unnamed (Mantine's known limit). (fixed by walking past primitives, 2026-12-12)
 - Tabs' variant, size and colour aren't read (unnamed fiber); a Tab set varies only by selected/disabled.
 - HeroUI components with no readable code name (Tabs' root) write generic `data-slot` parts (`base`, `label`, `title`…). On a site that also has its own component with that name, those parts come through as marker components under it — v2.heroui.com's own `Base` component gives 14 stray `Base` markers on the tabs page. This predates HeroUI support (the same markers appeared before this branch); parts under a *named* HeroUI internal are kept as layers.
 - One colour scheme.
