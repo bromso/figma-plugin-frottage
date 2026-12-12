@@ -13,28 +13,43 @@ export type ContentsChoice = {
   pages: boolean[];
 };
 
+/** A bordered list of rows, the same as the Chrome popup's lists. */
+const GROUP =
+  "divide-y divide-figma-border overflow-hidden rounded-md border border-figma-border bg-figma-bg-secondary";
+
+/** One row of a list: the label on the left, its tick on the right, as in the Chrome popup. */
 function TickRow({
   label,
+  note,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
+  /** Muted text before the tick, such as "This page". */
+  note?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (value: boolean) => void;
 }) {
   const id = useId();
   return (
-    <div className="flex h-6 items-center gap-2">
+    <label
+      htmlFor={id}
+      className={`flex min-h-8 items-center gap-2 px-2 py-1 ${disabled ? "" : "cursor-pointer"}`}
+    >
+      <span className={`min-w-0 flex-1 truncate ${disabled ? "text-figma-text-secondary" : ""}`}>
+        {label}
+      </span>
+      {note && <span className="shrink-0 text-figma-text-secondary">{note}</span>}
       <Checkbox
         id={id}
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onCheckedChange={(v) => onChange(v === true)}
       />
-      <Label htmlFor={id}>{label}</Label>
-    </div>
+    </label>
   );
 }
 
@@ -79,14 +94,16 @@ export function ContentsSection({
       {contents.pages && contents.pages.length > 1 && (
         <fieldset aria-label="Pages" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Pages</p>
-          {contents.pages.map((page, i) => (
-            <TickRow
-              key={page.path}
-              label={page.name === page.path ? page.path : `${page.name} ${page.path}`}
-              checked={choice.pages[i] ?? true}
-              onChange={(on) => onChange({ ...choice, pages: tick(choice.pages, i, on) })}
-            />
-          ))}
+          <div className={GROUP}>
+            {contents.pages.map((page, i) => (
+              <TickRow
+                key={page.path}
+                label={page.name === page.path ? page.path : `${page.name} ${page.path}`}
+                checked={choice.pages[i] ?? true}
+                onChange={(on) => onChange({ ...choice, pages: tick(choice.pages, i, on) })}
+              />
+            ))}
+          </div>
           {!choice.pages.some(Boolean) && (
             <p id="pages-hint" className="text-figma-text-danger">
               Tick at least one page.
@@ -97,29 +114,33 @@ export function ContentsSection({
       {contents.devices.length > 0 && (
         <fieldset aria-label="Devices" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Devices</p>
-          {contents.devices.map((device, i) => (
-            <TickRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: two devices can share a name and width
-              key={`d${i}`}
-              label={deviceLabel(device)}
-              checked={choice.devices[i] ?? true}
-              onChange={(on) => onChange({ ...choice, devices: tick(choice.devices, i, on) })}
-            />
-          ))}
+          <div className={GROUP}>
+            {contents.devices.map((device, i) => (
+              <TickRow
+                // biome-ignore lint/suspicious/noArrayIndexKey: two devices can share a name and width
+                key={`d${i}`}
+                label={deviceLabel(device)}
+                checked={choice.devices[i] ?? true}
+                onChange={(on) => onChange({ ...choice, devices: tick(choice.devices, i, on) })}
+              />
+            ))}
+          </div>
         </fieldset>
       )}
       {contents.extras.length > 0 && (
         <fieldset aria-label="Breakpoints" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Breakpoints</p>
-          {contents.extras.map((extra, i) => (
-            <TickRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: two extras can share a breakpoint
-              key={`e${i}`}
-              label={breakpointLabel(extra)}
-              checked={choice.extras[i] ?? true}
-              onChange={(on) => onChange({ ...choice, extras: tick(choice.extras, i, on) })}
-            />
-          ))}
+          <div className={GROUP}>
+            {contents.extras.map((extra, i) => (
+              <TickRow
+                // biome-ignore lint/suspicious/noArrayIndexKey: two extras can share a breakpoint
+                key={`e${i}`}
+                label={breakpointLabel(extra)}
+                checked={choice.extras[i] ?? true}
+                onChange={(on) => onChange({ ...choice, extras: tick(choice.extras, i, on) })}
+              />
+            ))}
+          </div>
           <p className="text-figma-text-secondary">
             Breakpoint captures make no frames. They give the Breakpoint values.
           </p>
@@ -128,20 +149,22 @@ export function ContentsSection({
       {(contents.themes.light || contents.themes.dark) && (
         <fieldset aria-label="Themes" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Themes</p>
-          {contents.themes.light && (
-            <TickRow
-              label="Light"
-              checked={choice.themes.light}
-              onChange={(on) => onChange({ ...choice, themes: { ...choice.themes, light: on } })}
-            />
-          )}
-          {contents.themes.dark && (
-            <TickRow
-              label="Dark"
-              checked={choice.themes.dark}
-              onChange={(on) => onChange({ ...choice, themes: { ...choice.themes, dark: on } })}
-            />
-          )}
+          <div className={GROUP}>
+            {contents.themes.light && (
+              <TickRow
+                label="Light"
+                checked={choice.themes.light}
+                onChange={(on) => onChange({ ...choice, themes: { ...choice.themes, light: on } })}
+              />
+            )}
+            {contents.themes.dark && (
+              <TickRow
+                label="Dark"
+                checked={choice.themes.dark}
+                onChange={(on) => onChange({ ...choice, themes: { ...choice.themes, dark: on } })}
+              />
+            )}
+          </div>
           {!choice.themes.light && !choice.themes.dark && (
             <p id="themes-hint" className="text-figma-text-danger">
               Tick Light, Dark or both.
@@ -152,16 +175,19 @@ export function ContentsSection({
       {contents.languages.length > 1 && (
         <fieldset aria-label="Languages" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
           <p className="flex h-6 items-center text-figma-text-secondary">Languages</p>
-          {contents.languages.map((language, i) => (
-            <TickRow
-              key={language.code}
-              label={language.name}
-              // The page's own language makes the frames, so it is always imported.
-              checked={language.current || (choice.languages[i] ?? true)}
-              disabled={language.current}
-              onChange={(on) => onChange({ ...choice, languages: tick(choice.languages, i, on) })}
-            />
-          ))}
+          <div className={GROUP}>
+            {contents.languages.map((language, i) => (
+              <TickRow
+                key={language.code}
+                label={language.name}
+                note={language.current ? "This page" : undefined}
+                // The page's own language makes the frames, so it is always imported.
+                checked={language.current || (choice.languages[i] ?? true)}
+                disabled={language.current}
+                onChange={(on) => onChange({ ...choice, languages: tick(choice.languages, i, on) })}
+              />
+            ))}
+          </div>
         </fieldset>
       )}
       {(summary.collections || summary.components) && (
