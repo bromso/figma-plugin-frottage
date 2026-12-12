@@ -54,6 +54,7 @@ Two causes:
 ## Known risk (builder's call, recorded)
 
 - A page whose primary library is Chakra (Ark, which writes `data-state`) and that also carries real Radix parts gets Radix's dialect as an extra. Radix's role-gated rows could name an Ark part that Chakra's classes leave unnamed. Radix only counts as present with `data-radix-*` attributes or `radix-` references, so such pages are rare.
+- A class-based primary (MUI, Chakra, …) also gets the headless extras that detect on its page, including their `data-slot` yields: a yielded marker inside a found root is named there too.
 
 ## Built (2026-12-12, branch feat/probe-mixed-headless)
 
@@ -61,5 +62,15 @@ Two causes:
 - `probeComponents` offers each element to the primary library, then to each extra headless one; the first find is cached. Each find carries the adapter that made it, so `fromHeadless` and the `data-slot` yield follow that adapter's `headless` flag. Only a find by the primary library goes through `fromLibraryCode`; primitives, internals, the code hook and the theme stay on the primary library.
 - The marker pass names a yielded `data-slot` element even inside a found root; other markers inside a root stay parts.
 - Tests: `detectHeadless` in `registry.test.ts`; "a page with Base UI and Radix" in `probe.test.ts` (marker-named Radix tab, Radix's Tab without a slot, Base UI switch inside `Preview`, its thumb staying a part, no Radix dialect without Radix).
-- Probe bundle 50125 bytes (limit 51200, base 49919).
-- Not yet checked on the real shadcn docs pages.
+- Probe bundle 50136 bytes (limit 51200, base 49919).
+- Theme roots are only the elements the primary library names; an extra library's finds don't vote on the theme.
+
+## Real-page check (2026-12-12)
+
+Measured by the controller against the walk-branch build on the same pages.
+
+| Page | Change |
+|---|---|
+| ui.shadcn.com/docs/components/switch | `RovingFocusGroupItem` 6 → 0; react "Tabs trigger" 0 → 6; marker "Switch" 0 → 9 |
+| ui.shadcn.com/docs/components/tabs | `RovingFocusGroupItem` 6 → 0; react "Tabs trigger" 4 → 10; marker "Tabs trigger" 0 → 14 (all 24 triggers named) |
+| ui.shadcn.com home, /blocks; mantine.dev; chakra-ui.com; radix-ui.com/themes getting-started; v2.heroui.com button | no change |

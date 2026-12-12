@@ -266,7 +266,7 @@ export function probeComponents(doc: Document): number {
   const found = new Map<Element, FoundComponent>();
   const codeNames = new Set<string>();
   const marked: Element[] = [];
-  // The elements the library names, in document order, for its theme.
+  // The elements the primary library names, in document order, for its theme.
   const libraryRoots: Element[] = [];
   for (const el of doc.querySelectorAll("*")) {
     let fromLibrary = libraryAt(el);
@@ -281,7 +281,7 @@ export function probeComponents(doc: Document): number {
     // names the element itself.
     let code = reactCode ?? vue.get(el);
     if (code && !fromLibrary && isPrimitive(lib, code.name)) code = undefined;
-    if (fromLibrary) libraryRoots.push(el);
+    if (fromLibrary && fromLibrary.lib === lib) libraryRoots.push(el);
     // Reading the props can throw (a getter, a Proxy); that skips this element only.
     try {
       let component: FoundComponent;

@@ -2497,3 +2497,47 @@ describe("a page with Base UI and Radix", () => {
     expect(found(doc.querySelector("#r"))).toBeNull();
   });
 });
+
+describe("headless libraries beside a class-based primary", () => {
+  const MUI = '<div class="MuiPaper-root"></div>'.repeat(3);
+
+  test("a Base UI switch inside a site's root is named by its marker on an MUI page", () => {
+    const doc = page(
+      `${MUI}${"<span data-unchecked></span>".repeat(3)}<div id="p"><button role="switch" data-checked data-slot="switch" id="s"></button></div>`
+    );
+    const outer = { type: named("Preview"), memoizedProps: {} };
+    fiber(doc.querySelector("#p"), outer);
+    fiber(doc.querySelector("#s"), { type: named(""), memoizedProps: {}, return: outer });
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "marker",
+      name: "Switch",
+      props: { checked: true },
+    });
+    expect(found(doc.querySelector("#p")).name).toBe("Preview");
+  });
+
+  test("elements only Radix names don't vote on the MUI theme", () => {
+    // Three MUI chips under the outer theme, four Radix tabs under an inner one: were the tabs
+    // theme roots, the inner theme would win.
+    const tab = '<button role="tab" data-state="active" data-radix-collection-item=""></button>';
+    const doc = page(`${'<b class="MuiChip-root">x</b>'.repeat(3)}${tab.repeat(4)}`);
+    const outer = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#1976d2" } } } },
+    };
+    const inner = {
+      type: named("ThemeProvider"),
+      memoizedProps: { theme: { palette: { primary: { main: "#0b6bcb" } } } },
+      return: outer,
+    };
+    for (const b of doc.querySelectorAll("b"))
+      fiber(b, { type: named("App"), memoizedProps: {}, return: outer });
+    for (const t of doc.querySelectorAll("button"))
+      fiber(t, { type: named("Tabs"), memoizedProps: {}, return: inner });
+    probeComponents(doc);
+    expect(found(doc.querySelector("button"))?.library?.label).toBe("Radix");
+    const theme = JSON.parse(doc.documentElement.getAttribute(LIBRARY_ATTRIBUTE) ?? "null");
+    expect(theme.colors[0].light).toBe("#1976d2");
+  });
+});
