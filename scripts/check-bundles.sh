@@ -59,7 +59,7 @@ refuse "$components" "$fflate" fflate
 # 49152 → 51200, 2026-12-12: walking past library primitives, with headroom for follow-ups; bundle 49919
 # unchanged, 2026-12-12: several headless libraries on one page; bundle 50136
 # unchanged, 2026-12-12: a boolean Select placeholder state passes the privacy rule; bundle 50199
-# unchanged, 2026-12-12: a closed Base UI Select with a value is a Select; bundle 50253
+# unchanged, 2026-12-12: a closed Base UI Select with a value is a Select; bundle 50259
 limit "$components" 51200
 
 echo "Bundle boundaries hold"

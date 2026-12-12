@@ -9,9 +9,10 @@ export const BASE_UI_DIALECT: HeadlessDialect = {
     Radio: "[data-checked],[data-unchecked]",
     Tab: "[data-activation-direction]",
     // A closed trigger with a value has no data attribute, only the listbox popup (measured
-    // 2026-12-12). A Combobox input and Radix's trigger carry aria-autocomplete; this never does.
+    // 2026-12-12); the trigger is always a button, unlike MUI's and Mantine's comboboxes. A
+    // Combobox input and Radix's trigger carry aria-autocomplete; this never does.
     Select:
-      ":is([data-placeholder],[data-popup-open],[aria-haspopup=listbox]):not([aria-autocomplete])",
+      ":is([data-placeholder],[data-popup-open],button[aria-haspopup=listbox]):not([aria-autocomplete])",
     // Only some sliders carry data-base-ui-slider-control; every one has a thumb (data-index) holding a range input.
     Slider:
       '[role=group][data-orientation]:has([data-base-ui-slider-control], [data-orientation][data-index] > input[type="range"])',

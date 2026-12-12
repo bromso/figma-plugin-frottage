@@ -102,6 +102,22 @@ test("a closed Select with a value is a Select; a Combobox input and a Radix tri
   expect(at("radix")).toBeNull();
 });
 
+// Base UI's trigger is always a button: on a page where Base UI runs beside MUI or Mantine, their
+// own Select comboboxes (a div, an input) carry the same role and popup and stay theirs.
+test("MUI's and Mantine's Select comboboxes and an open Combobox input are not Base UI's Select", () => {
+  document.body.innerHTML =
+    '<div class="MuiSelect-select" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" id="mui"></div>' +
+    '<input class="mantine-Select-input" readonly role="combobox" aria-haspopup="listbox" aria-expanded="false" id="mantine">' +
+    '<input type="text" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" data-popup-open="" id="open">' +
+    '<button type="button" role="combobox" aria-haspopup="listbox" data-placeholder="" id="trigger"></button>';
+  const at = (id: string) => baseUiComponent(document.getElementById(id) as Element);
+  expect(at("mui")).toBeNull();
+  expect(at("mantine")).toBeNull();
+  expect(at("open")).toBeNull();
+  // A Combobox whose search box is in its popup has a combobox trigger button: it is a Select.
+  expect(at("trigger")).toEqual({ name: "Select", props: { placeholder: true } });
+});
+
 test("each measured widget is named, with its states: Slider", () => {
   expect(name("slider", '[role="group"]')).toEqual({
     name: "Slider",
