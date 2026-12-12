@@ -78,7 +78,7 @@ test("MUI comes first on a page with both", () => {
   expect(detectLibrary(document)?.id).toBe("mui");
 });
 
-test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, HeroUI, Base UI, Radix Themes and Radix, in that order", () => {
+test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, HeroUI, DaisyUI, Base UI, Radix Themes and Radix, in that order", () => {
   expect(ADAPTERS.map((a) => a.id)).toEqual([
     "mui",
     "bootstrap",
@@ -86,6 +86,7 @@ test("the adapters are MUI, Bootstrap, Ant Design, Chakra UI, Mantine, HeroUI, B
     "chakra",
     "mantine",
     "heroui",
+    "daisyui",
     "base-ui",
     "radix-themes",
     "radix",
@@ -142,6 +143,34 @@ test("a page with HeroUI's variables, two tap-highlight-transparent elements and
   document.body.innerHTML =
     '<button class="tap-highlight-transparent"></button>'.repeat(2) + RADIX_ITEMS;
   expect(detectLibrary(document)?.id).toBe("radix");
+});
+
+test("DaisyUI is found by id", () => {
+  expect(adapterById("daisyui")?.label).toBe("DaisyUI");
+});
+
+const DAISYUI_V5 =
+  "--color-base-100: oklch(100% 0 0); --color-primary-content: oklch(96% .018 272); --radius-field: .25rem";
+
+test("the DaisyUI fixture page is DaisyUI", () => {
+  document.documentElement.setAttribute("style", DAISYUI_V5);
+  document.body.innerHTML = readFileSync(join(import.meta.dir, "fixtures", "daisyui.html"), "utf8");
+  expect(detectLibrary(document)?.id).toBe("daisyui");
+});
+
+test("a DaisyUI v4 page is DaisyUI", () => {
+  document.documentElement.setAttribute(
+    "style",
+    "--p: 65.69% .196 275.75; --pc: 100% 0 0; --b1: 100% 0 0; --bc: 20% 0 0"
+  );
+  expect(detectLibrary(document)?.id).toBe("daisyui");
+});
+
+// Review Focus 2: Bootstrap's variables and its btn btn-primary stay Bootstrap's.
+test("a page with Bootstrap's variables and btn btn-primary is Bootstrap, not DaisyUI", () => {
+  root(BS5);
+  document.body.innerHTML = buttons;
+  expect(detectLibrary(document)?.id).toBe("bootstrap");
 });
 
 test("Base UI is found by id", () => {

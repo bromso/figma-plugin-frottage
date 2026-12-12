@@ -1888,6 +1888,49 @@ describe("a HeroUI page rendered by React", () => {
   });
 });
 
+describe("a DaisyUI page", () => {
+  // DaisyUI v5's base, primary-content and field-radius variables on <html> make the page a DaisyUI
+  // page; its classes name the components.
+  const V5 =
+    "--color-base-100: oklch(100% 0 0); --color-primary-content: oklch(96% .018 272); --radius-field: .25rem";
+  const daisyPage = (html: string) => {
+    const doc = page(html);
+    doc.documentElement.setAttribute("style", V5);
+    return doc;
+  };
+  const BUTTON = '<button class="btn btn-primary" id="b">Buy</button>';
+  const DAISYUI_BUTTON = {
+    name: "Button",
+    props: { variant: "solid", color: "primary", size: "md" },
+    library: { label: "DaisyUI", name: "Button" },
+  };
+
+  test("a btn btn-primary is a Button attributed to DaisyUI", () => {
+    const doc = daisyPage(BUTTON);
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual({ source: "library", ...DAISYUI_BUTTON });
+  });
+
+  test("a site's BuyButton fiber on a btn keeps its name, attributed to DaisyUI, with DaisyUI's props filling in", () => {
+    const doc = daisyPage(BUTTON);
+    fiber(doc.querySelector("#b"), { type: named("BuyButton"), memoizedProps: { plan: "pro" } });
+    probeComponents(doc);
+    expect(found(doc.querySelector("#b"))).toEqual({
+      source: "react",
+      ...DAISYUI_BUTTON,
+      name: "BuyButton",
+      props: { ...DAISYUI_BUTTON.props, plan: "pro" },
+    });
+  });
+
+  // Review Focus 3: a site's progress class on a div is not DaisyUI's Progress.
+  test("a div with the progress class is not named", () => {
+    const doc = daisyPage('<div class="progress" id="p"></div>');
+    probeComponents(doc);
+    expect(found(doc.querySelector("#p"))).toBeNull();
+  });
+});
+
 describe("a UI library that names components in its code", () => {
   // A library whose elements carry no classes: only its own fibers say which component it is.
   const hookAdapter: LibraryAdapter = {

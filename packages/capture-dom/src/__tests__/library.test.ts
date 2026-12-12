@@ -188,6 +188,45 @@ describe("readLibrary", () => {
     });
     expect(found?.colors.some((c) => c.name.includes("radius"))).toBe(false);
   });
+  test("readLibrary reads a DaisyUI v5 page's colours from <html>", () => {
+    const doc = page(undefined, '<button class="btn btn-primary"></button>');
+    doc.documentElement.setAttribute(
+      "style",
+      [
+        "--color-base-100: oklch(100% 0 0)",
+        "--color-primary: oklch(45% .24 277.023)",
+        "--color-primary-content: oklch(93% .034 272.788)",
+        "--radius-field: .25rem",
+        "--border: 1px",
+      ].join("; ")
+    );
+    const oklch = (v: string) => isColor(v) || /^oklch\([^()]*\)$/.test(v);
+    const found = readLibrary(doc, { "--radius-field": ".25rem", "--border": "1px" }, oklch);
+    expect(found?.library).toBe("daisyui");
+    expect(found?.label).toBe("DaisyUI");
+    expect(found?.colors).toEqual([
+      { name: "base-100", kind: "semantic", light: "oklch(100% 0 0)" },
+      { name: "primary", kind: "semantic", light: "oklch(45% .24 277.023)" },
+      { name: "primary-content", kind: "semantic", light: "oklch(93% .034 272.788)" },
+    ]);
+  });
+  test("readLibrary reads a DaisyUI v4 page's bare OKLCH colours from <html> as oklch()", () => {
+    const doc = page(undefined, '<button class="btn btn-primary"></button>');
+    doc.documentElement.setAttribute(
+      "style",
+      "--p: 65.69% .196 275.75; --pc: 100% 0 0; --b1: 100% 0 0; --bc: 20% .02 240; --rounded-btn: .5rem"
+    );
+    const oklch = (v: string) => isColor(v) || /^oklch\([^()]*\)$/.test(v);
+    // Bare OKLCH components are no token value, so the walk's root variables never hold them.
+    const found = readLibrary(doc, { "--rounded-btn": ".5rem" }, oklch);
+    expect(found?.library).toBe("daisyui");
+    expect(found?.colors).toEqual([
+      { name: "base-100", kind: "semantic", light: "oklch(100% 0 0)" },
+      { name: "base-content", kind: "semantic", light: "oklch(20% .02 240)" },
+      { name: "primary", kind: "semantic", light: "oklch(65.69% .196 275.75)" },
+      { name: "primary-content", kind: "semantic", light: "oklch(100% 0 0)" },
+    ]);
+  });
   test("a Base UI page has no theme of its own: the probe's attribute is used, else none", () => {
     const baseUi =
       '<span data-unchecked></span><div data-activation-direction="none"></div><div data-progressing></div>';
