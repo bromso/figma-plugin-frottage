@@ -222,7 +222,8 @@ export function probeComponents(doc: Document): number {
     return hit;
   };
   const named: Marked = (el) => el.hasAttribute("data-slot") || libraryAt(el) !== null;
-  const react = safely(findReact, doc, named);
+  // A library's primitive is passed over to the site's own component above it on the element.
+  const react = safely((d, m) => findReact(d, m, (name) => isPrimitive(lib, name)), doc, named);
   const vue = safely(findVue, doc, named);
   const found = new Map<Element, FoundComponent>();
   const codeNames = new Set<string>();
@@ -234,7 +235,8 @@ export function probeComponents(doc: Document): number {
     const reactCode = react.get(el);
     // A library that names its components in code names an element its classes don't, when the
     // element is the root of its nearest named component: React found a component on it, which it
-    // does only where the walk up met no component whose first element is another one.
+    // does only where the walk up met no component whose first element is another one. A primitive
+    // the walk passed over still counts: alone on the element, the walk returns it.
     const fromHook = !fromLibrary && reactCode && lib ? libraryCodeFind(lib, el) : null;
     fromLibrary ??= fromHook;
     // A library's layout or text primitive on its own page is a plain layer, unless the library

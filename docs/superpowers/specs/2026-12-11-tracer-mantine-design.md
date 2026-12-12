@@ -118,7 +118,7 @@ True when `<html>` carries `data-mantine-color-scheme` (written by `MantineProvi
 - Mantine 6 isn't detected.
 - `invalid` isn't read.
 - Responsive props (`size={{ base: 'sm', md: 'lg' }}`): Mantine writes no `data-size` for them; size is left out.
-- A site's own component whose root element is a Mantine component (for example a `PricingCard` that renders a Mantine Paper, Group or Stack) isn't named by its site name: the nearest readable code name is a Mantine internal (`@mantine/core/Box`), which is a primitive, and the probe stops there. Chakra and Radix Themes pages have the same limit for their primitives. Follow-up for the owner: let the probe walk past a library's primitives to the site's own name (a generic change that would also affect Chakra and Radix Themes pages).
+- A site's own component whose root element is a Mantine component (for example a `PricingCard` that renders a Mantine Paper, Group or Stack) isn't named by its site name: the nearest readable code name is a Mantine internal (`@mantine/core/Box`), which is a primitive, and the probe stops there. Chakra and Radix Themes pages have the same limit for their primitives. Follow-up for the owner: let the probe walk past a library's primitives to the site's own name (a generic change that would also affect Chakra and Radix Themes pages). (fixed by walking past primitives, 2026-12-12)
 - An uncontrolled checked Checkbox, Radio or Switch whose root has no `data-checked` isn't read as checked; the instance stays a plain layer.
 - A numeric `radius` (`radius={8}`) and a colour set through the theme's `defaultProps` aren't read; the latter shows as `primary`.
 

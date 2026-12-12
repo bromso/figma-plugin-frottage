@@ -66,6 +66,12 @@ function firstHost(fiber: Fiber): unknown {
   return undefined;
 }
 
+// A component's first element. Real fibers know it; without a `child` the element is taken to be
+// it, and document order makes it the first one to reach the component.
+function rootOf(fiber: Fiber, el: Element): unknown {
+  return fiber.child ? firstHost(fiber) : el;
+}
+
 // The element's component, when it is that component's first element. Of several components
 // sharing the element, the nearest named one wins (a Button inside a TooltipTrigger `asChild`
 // stays Button), except that a trigger or an `asChild` one yields to any other; a minified name
@@ -73,10 +79,15 @@ function firstHost(fiber: Fiber): unknown {
 // library's classes name (no `data-slot`), a minified name is kept only if no readable one shares
 // the element further up: a readable name beats the library's, which beats a minified one. Each
 // component found is marked `nearest` when the walk reached it without passing over a minified one.
+// A name `skip` says to pass over (a UI library's layout primitive) on an element nothing `marked`
+// is passed over like a wrapper: unclaimed, not counted toward `nearest`, the walk going on to the
+// site's own component above it. When no other component is found, the first one rooted on the element is
+// still returned, so a caller can tell an element some component is rooted on from one with none.
 function componentOf(
   el: Element,
   claimed: Set<Fiber>,
-  marked: (el: Element) => boolean
+  marked: (el: Element) => boolean,
+  skip: (name: string) => boolean
 ): CodeComponent | null {
   // A yielding component found first is kept only if no other named one shares the element.
   let yielding: CodeComponent | null = null;
@@ -84,27 +95,24 @@ function componentOf(
   let minified: CodeComponent | null = null;
   // Whether the walk has passed over a minified component: anything found after it isn't nearest.
   let passed = false;
+  // The first skipped component rooted on the element, kept unless another one is found.
+  let skipped: CodeComponent | null = null;
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH; depth++, fiber = fiber.return) {
     const name = componentName(fiber.type);
     if (name === null || isPassThrough(name)) continue;
+    if (skip(name) && !marked(el)) {
+      if (!skipped && rootOf(fiber, el) === el) skipped = codeComponent(name, fiber, !passed);
+      continue;
+    }
     if (claimed.has(fiber)) break;
-    // Real fibers know their first element; without a `child` the element is taken to be it,
-    // and document order makes it the first one to reach the component.
-    const root = fiber.child ? firstHost(fiber) : el;
-    if (root !== el) break;
+    if (rootOf(fiber, el) !== el) break;
     claimed.add(fiber);
     if (fiber.alternate) claimed.add(fiber.alternate);
     const nearest = !passed;
     if (isMinified(name)) passed = true;
     if (!namesElement(name, el, marked)) continue;
-    const props = fiber.memoizedProps;
-    const component: CodeComponent = {
-      source: "react",
-      name,
-      props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
-      nearest,
-    };
+    const component = codeComponent(name, fiber, nearest);
     if (yields(component)) {
       if (!minified) yielding ??= component;
       continue;
@@ -114,12 +122,23 @@ function componentOf(
     if (el.hasAttribute("data-slot")) return component;
     minified = component;
   }
-  return minified ?? yielding;
+  return minified ?? yielding ?? skipped;
+}
+
+function codeComponent(name: string, fiber: Fiber, nearest: boolean): CodeComponent {
+  const props = fiber.memoizedProps;
+  return {
+    source: "react",
+    name,
+    props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
+    nearest,
+  };
 }
 
 export function findReact(
   doc: Document,
-  marked: (el: Element) => boolean
+  marked: (el: Element) => boolean,
+  skip: (name: string) => boolean = () => false
 ): Map<Element, CodeComponent> {
   const found = new Map<Element, CodeComponent>();
   // A component and its alternate (React's other copy of the same fiber) are one component.
@@ -127,7 +146,7 @@ export function findReact(
   for (const el of doc.querySelectorAll("*")) {
     // A page object that throws on reading skips its element only.
     try {
-      const component = componentOf(el, claimed, marked);
+      const component = componentOf(el, claimed, marked, skip);
       if (component) found.set(el, component);
     } catch {}
   }
