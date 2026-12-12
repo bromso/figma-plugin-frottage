@@ -74,3 +74,9 @@ Measured by the controller against the walk-branch build on the same pages.
 | ui.shadcn.com/docs/components/switch | `RovingFocusGroupItem` 6 → 0; react "Tabs trigger" 0 → 6; marker "Switch" 0 → 9 |
 | ui.shadcn.com/docs/components/tabs | `RovingFocusGroupItem` 6 → 0; react "Tabs trigger" 4 → 10; marker "Tabs trigger" 0 → 14 (all 24 triggers named) |
 | ui.shadcn.com home, /blocks; mantine.dev; chakra-ui.com; radix-ui.com/themes getting-started; v2.heroui.com button | no change |
+
+## Final review notes (2026-12-12)
+
+- **Rule 2 applies to every page with a headless library, not only mixed ones.** On a page with only Radix or only Base UI, a `data-slot` part that the library recognises, that has no readable code of its own, and that sits inside a site's component is now named too. The real-page check shows no change on /blocks or radix-ui.com/themes.
+- **Known risk: precedence.** An extra headless library is asked before the primary library's code hook. HeroUI is the only adapter with a hook today. So on a page with HeroUI plus Radix or Base UI, an element both would name is labelled by the headless library. HeroUI is built on React Aria, which makes this rare.
+- **Pre-existing:** Base UI's Select mark (`[data-placeholder]`, role combobox) also matches a Radix select trigger. On a page where Base UI is the primary library, that trigger is labelled Base UI.
