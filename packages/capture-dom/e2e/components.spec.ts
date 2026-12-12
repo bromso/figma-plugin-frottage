@@ -353,3 +353,44 @@ test("a HeroUI page's components are named from their fibers with their props, a
     light: "hsl(212.02 100% 46.67%)",
   });
 });
+
+test("a DaisyUI page's components are named from their classes with their props, and its palette is read", async ({
+  page,
+}) => {
+  const c = await capture(page, { path: "/daisyui.html" });
+  const found = components(c).map((f) => ({
+    name: f.component?.name,
+    library: f.component?.library?.label,
+  }));
+  for (const name of ["Button", "Badge", "Card", "Input", "Checkbox", "Tab", "Progress"]) {
+    expect(found).toContainEqual({ name, library: "DaisyUI" });
+  }
+  const read = await page.evaluate(() =>
+    ["btn-full", "badge", "checkbox", "card", "link", "wrong-progress"].map((id) => {
+      const raw = document.getElementById(id)?.getAttribute("data-tracer-component");
+      return raw ? JSON.parse(raw) : null;
+    })
+  );
+  const [button, badge, checkbox, card, link, wrongProgress] = read;
+  expect(button).toMatchObject({
+    name: "Button",
+    props: { variant: "outline", color: "primary", size: "sm", shape: "circle", active: true },
+    library: { label: "DaisyUI", name: "Button" },
+  });
+  expect(badge).toMatchObject({ name: "Badge", props: { variant: "dash", color: "info" } });
+  expect(checkbox).toMatchObject({ name: "Checkbox", props: { color: "success", checked: true } });
+  expect(card).toMatchObject({ name: "Card", props: { variant: "border", side: true } });
+  expect(link).toBeNull();
+  expect(wrongProgress).toBeNull();
+  expect(c.tokens.library?.library).toBe("daisyui");
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "primary",
+    kind: "semantic",
+    light: "oklch(45% .24 277.023)",
+  });
+  expect(c.tokens.library?.colors).toContainEqual({
+    name: "base-100",
+    kind: "semantic",
+    light: "oklch(100% 0 0)",
+  });
+});

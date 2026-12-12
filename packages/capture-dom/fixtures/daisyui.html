@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>DaisyUI page</title>
+<!-- DaisyUI's elements as measured on daisyui.com (v5) and v4.daisyui.com (v4) on 2026-12-12 (the
+     markup from packages/ui-libraries/src/__tests__/fixtures/daisyui.html), with v5 light-theme
+     variables on :root (illustrative values in DaisyUI's oklch form) and a few sizes so every
+     element is laid out. -->
+<style>
+:root {
+  --color-base-100: oklch(100% 0 0); --color-base-200: oklch(98% 0 0); --color-base-300: oklch(95% 0 0);
+  --color-base-content: oklch(21% .006 285.885);
+  --color-primary: oklch(45% .24 277.023); --color-primary-content: oklch(93% .034 272.788);
+  --color-secondary: oklch(65% .241 354.308); --color-secondary-content: oklch(94% .028 342.258);
+  --color-accent: oklch(77% .152 181.912); --color-accent-content: oklch(38% .063 188.416);
+  --color-neutral: oklch(14% .005 285.823); --color-neutral-content: oklch(92% .004 286.32);
+  --color-info: oklch(74% .16 232.661); --color-info-content: oklch(29% .066 243.157);
+  --color-success: oklch(76% .177 163.223); --color-success-content: oklch(37% .077 168.94);
+  --color-warning: oklch(82% .189 84.429); --color-warning-content: oklch(41% .112 45.904);
+  --color-error: oklch(71% .194 13.428); --color-error-content: oklch(27% .105 12.094);
+  --radius-selector: .5rem; --radius-field: .25rem; --radius-box: .5rem;
+  --size-selector: .25rem; --size-field: .25rem; --border: 1px; --depth: 1; --noise: 0;
+}
+body { font: 14px sans-serif; margin: 24px; }
+button, a, span, kbd, div, input, label, textarea, select, progress, p {
+  display: inline-block; min-width: 40px; min-height: 20px; margin: 4px;
+}
+</style>
+</head>
+<body>
+<button id="btn" class="btn">Button</button>
+<button id="btn-full" class="btn btn-outline btn-primary btn-sm btn-circle btn-active">Go</button>
+<button id="btn-soft" class="btn btn-soft btn-accent btn-xl btn-wide">Soft</button>
+<button id="btn-disabled" class="btn btn-ghost" disabled>Off</button>
+<a id="btn-link" class="btn btn-link btn-block" href="#">Link</a>
+<span id="badge" class="badge badge-dash badge-info badge-lg">New</span>
+<div id="card" class="card card-border card-side card-sm"></div>
+<div id="card-v4" class="card card-bordered card-compact"></div>
+<div id="card-dash" class="card card-dash"></div>
+<input id="input-v4" class="input input-bordered input-lg" />
+<label id="input-ghost" class="input input-ghost"><input /></label>
+<input id="input-v5" class="input input-primary input-xs" />
+<textarea id="textarea" class="textarea textarea-secondary"></textarea>
+<select id="select" class="select select-warning select-sm"><option>a</option></select>
+<input id="file" type="file" class="file-input file-input-error file-input-md" />
+<input id="checkbox" type="checkbox" class="checkbox checkbox-success" checked />
+<input id="radio" type="radio" class="radio radio-accent radio-sm" />
+<input id="toggle" type="checkbox" class="toggle toggle-info toggle-lg" checked />
+<input id="range" type="range" class="range range-neutral range-vertical range-xs" />
+<a id="tab-active" class="tab tab-active">One</a>
+<button id="tab-aria" class="tab" aria-selected="true">Two</button>
+<input id="tab-radio" type="radio" class="tab" checked />
+<a id="tab-plain" class="tab tab-disabled">Three</a>
+<div id="alert" class="alert alert-error alert-soft alert-vertical"></div>
+<progress id="progress" class="progress progress-success" value="40" max="100"></progress>
+<span id="loading" class="loading loading-dots loading-lg"></span>
+<span id="loading-plain" class="loading"></span>
+<kbd id="kbd" class="kbd kbd-sm">K</kbd>
+<div id="avatar" class="avatar avatar-online avatar-placeholder"></div>
+<span id="status" class="status status-success status-lg"></span>
+<a id="link" class="link link-primary" href="#">x</a>
+<div id="stat" class="stat"></div>
+<div id="wrong-progress" class="progress"></div>
+<span id="wrong-input" class="input"></span>
+<p id="wrong-select" class="select"></p>
+</body>
+</html>

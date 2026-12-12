@@ -74,6 +74,15 @@ describe("componentOf", () => {
     };
     expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
   });
+  test("reads a DaisyUI component with its style, colour, size and shape", () => {
+    const button = {
+      source: "library",
+      name: "Button",
+      props: { variant: "outline", color: "primary", size: "sm", shape: "circle", active: true },
+      library: { label: "DaisyUI", name: "Button" },
+    };
+    expect(componentOf(tagged(JSON.stringify(button)))).toEqual(button as never);
+  });
   test("keeps only the library's known fields", () => {
     const chip = { ...BUTTON, library: { label: "MUI", name: "Chip", url: "x" } };
     expect(componentOf(tagged(JSON.stringify(chip)))?.library).toEqual({
