@@ -136,7 +136,7 @@
   - `src/__tests__/boundary.test.ts` (pattern gains `DaisyUI|daisyui|daisyUI`).
 - Test: `packages/component-probe/src/__tests__/probe.test.ts`. Add DaisyUI cases next to the HeroUI ones:
   - a `btn btn-primary` on a DaisyUI root is a Button attributed to DaisyUI;
-  - a site `BuyButton` fiber on that element still gives DaisyUI's Button (class wins);
+  - a site `BuyButton` fiber on that element keeps its name `BuyButton`, attributed to DaisyUI's Button, with DaisyUI's props filling missing keys (as on Bootstrap pages);
   - `<div class="progress">` is not named.
 - Test: `packages/capture-dom/src/__tests__/library.test.ts` and `component.test.ts`, mirroring the HeroUI cases. Include a v4 palette read from `<html>`.
 - Test: `packages/figma-mapper/src/__tests__/variants.test.ts`, mirroring the HeroUI case and the "N components named by DaisyUI." line.
