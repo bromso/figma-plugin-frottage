@@ -13,6 +13,17 @@ const BUTTON = { source: "react", name: "Button", props: { variant: "outline", s
 const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, i]));
 
 describe("componentOf", () => {
+  test("reads a boolean placeholder state and ignores placeholder text", () => {
+    const select = {
+      source: "library",
+      name: "Select",
+      props: { placeholder: true },
+      library: { label: "Radix", name: "Select" },
+    };
+    expect(componentOf(tagged(JSON.stringify(select)))).toEqual(select as never);
+    const worded = { ...select, props: { placeholder: "Search" } };
+    expect(componentOf(tagged(JSON.stringify(worded)))).toBeUndefined();
+  });
   test("reads the probe's attribute into the node's component", () => {
     expect(componentOf(tagged(JSON.stringify(BUTTON)))).toEqual(BUTTON as never);
     const renamed = { ...BUTTON, codeName: "o", props: { disabled: true, level: 2 } };

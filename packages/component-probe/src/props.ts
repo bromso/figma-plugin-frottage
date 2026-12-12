@@ -1,7 +1,7 @@
 // Which of a component's props reach the file; the rule itself is in `attribute.ts`. Labels come
 // from the captured text, never from props.
 
-import { keepKey, keepValue, MAX_PROPS } from "./attribute";
+import { keepProp, MAX_PROPS } from "./attribute";
 
 export { keepKey, keepValue } from "./attribute";
 
@@ -14,9 +14,8 @@ export function keepProps(
   let count = 0;
   for (const key of Object.keys(raw)) {
     if (count === MAX_PROPS) return kept;
-    if (!keepKey(key)) continue;
     const value = raw[key];
-    if (!keepValue(value)) continue;
+    if (!keepProp(key, value)) continue;
     kept[key] = value;
     count++;
   }

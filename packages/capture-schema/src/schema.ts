@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
-  keepKey,
-  keepValue,
+  keepProp,
   LIBRARY_COLOR_NAME,
   LIBRARY_ID,
   LIBRARY_LABEL,
@@ -160,7 +159,7 @@ const component = z.object({
     .refine((p) => Object.keys(p).length <= MAX_COMPONENT_PROPS, "too many props")
     // The probe's privacy rule, so a file written by hand can't carry what it never keeps.
     .refine(
-      (p) => Object.entries(p).every(([k, v]) => keepKey(k) && keepValue(v)),
+      (p) => Object.entries(p).every(([k, v]) => keepProp(k, v)),
       "a prop the privacy rule refuses"
     )
     // The refine is code, so the JSON Schema states the bound itself.

@@ -2,7 +2,7 @@
 // the attribute too, so the value is held by hand (Zod stays out of the page script) to the
 // schema's bounds and the probe's privacy rule, and a value that fails anywhere is ignored whole.
 import type { CaptureComponent } from "@repo/capture-schema";
-import { ATTRIBUTE, keepKey, keepValue, MAX_PROPS } from "@repo/component-probe/attribute";
+import { ATTRIBUTE, keepProp, MAX_PROPS } from "@repo/component-probe/attribute";
 
 const SOURCES = new Set(["react", "vue", "marker", "library"]);
 const MAX_NAME = 40;
@@ -20,9 +20,9 @@ function propsOf(raw: unknown): CaptureComponent["props"] | undefined {
   if (keys.length > MAX_PROPS) return undefined;
   const props: CaptureComponent["props"] = {};
   for (const key of keys) {
-    // keepKey refuses an own `__proto__` from JSON.parse, which would reach the setter.
+    // keepProp refuses an own `__proto__` from JSON.parse, which would reach the setter.
     const value = raw[key];
-    if (!keepKey(key) || !keepValue(value)) return undefined;
+    if (!keepProp(key, value)) return undefined;
     props[key] = value;
   }
   return props;
