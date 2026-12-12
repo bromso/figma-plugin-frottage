@@ -89,6 +89,35 @@ test("each measured widget is named, with its states: Select", () => {
   expect(name("select-after-click", '[role="combobox"] > span[aria-hidden]')).toBeNull();
 });
 
+// Measured on base-ui.com and ui.shadcn.com (2026-12-12): a closed Select with a value carries none
+// of Base UI's data attributes; a Combobox input adds aria-autocomplete, as Radix's Select trigger does.
+test("a closed Select with a value is a Select; a Combobox input and a Radix trigger are not", () => {
+  document.body.innerHTML =
+    '<button type="button" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" data-size="default" id="value"></button>' +
+    '<input type="text" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" id="combo">' +
+    '<button type="button" role="combobox" aria-expanded="false" aria-autocomplete="none" data-state="closed" data-placeholder="" id="radix"></button>';
+  const at = (id: string) => baseUiComponent(document.getElementById(id) as Element);
+  expect(at("value")).toEqual({ name: "Select", props: {} });
+  expect(at("combo")).toBeNull();
+  expect(at("radix")).toBeNull();
+});
+
+// Base UI's trigger is always a button: on a page where Base UI runs beside MUI or Mantine, their
+// own Select comboboxes (a div, an input) carry the same role and popup and stay theirs.
+test("MUI's and Mantine's Select comboboxes and an open Combobox input are not Base UI's Select", () => {
+  document.body.innerHTML =
+    '<div class="MuiSelect-select" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" id="mui"></div>' +
+    '<input class="mantine-Select-input" readonly role="combobox" aria-haspopup="listbox" aria-expanded="false" id="mantine">' +
+    '<input type="text" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" data-popup-open="" id="open">' +
+    '<button type="button" role="combobox" aria-haspopup="listbox" data-placeholder="" id="trigger"></button>';
+  const at = (id: string) => baseUiComponent(document.getElementById(id) as Element);
+  expect(at("mui")).toBeNull();
+  expect(at("mantine")).toBeNull();
+  expect(at("open")).toBeNull();
+  // A Combobox whose search box is in its popup has a combobox trigger button: it is a Select.
+  expect(at("trigger")).toEqual({ name: "Select", props: { placeholder: true } });
+});
+
 test("each measured widget is named, with its states: Slider", () => {
   expect(name("slider", '[role="group"]')).toEqual({
     name: "Slider",
