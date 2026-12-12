@@ -60,6 +60,9 @@ refuse "$components" "$fflate" fflate
 # unchanged, 2026-12-12: several headless libraries on one page; bundle 50136
 # unchanged, 2026-12-12: a boolean Select placeholder state passes the privacy rule; bundle 50199
 # unchanged, 2026-12-12: a closed Base UI Select with a value is a Select; bundle 50259
-limit "$components" 51200
+# 51200 → 65536, 2026-12-12: measured on Mainline and a 3,100-element MUI page: reading the 50 KB
+# script takes under 0.1 ms of a 3–16 ms run, the rest walking the page. The limit is a tripwire
+# against bundling something large by mistake, so it leaves room for follow-ups; bundle 50259
+limit "$components" 65536
 
 echo "Bundle boundaries hold"
