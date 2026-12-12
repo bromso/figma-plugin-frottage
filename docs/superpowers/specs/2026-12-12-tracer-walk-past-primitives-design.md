@@ -51,3 +51,25 @@ It affects every library with `primitives`: Mantine (`@mantine/*`), Chakra, Radi
 
 - How `skip` and the hook gate are threaded through.
 - The exact fixture chains: use the measured `@mantine/core/Paper`-style names already in the tests.
+
+## Built (2026-12-12)
+
+- **Primitives are skipped only on elements the library doesn't name.** Where the library names the element, the walk is unchanged. Probe bundle: 49087 → 49900 bytes (limit 51200).
+- **A name reached by passing a primitive gives the old outcome** (no name) in each of these cases:
+  - it is one of the library's own **internals**. This is a new optional adapter field, consulted only here. Radix Themes and Chakra list their components that render a layout component as their outer element, taken from each package's published display names;
+  - it doesn't start with A–Z, so lowercase object-map helpers such as MDX `code` are excluded;
+  - it is a trigger or `asChild` component.
+- **A wrapped name `Outer(Inner)` whose `Inner` is a primitive is a primitive too.** An example is Mantine's own `WithProps(@mantine/core/Container)`.
+
+## Real-page check (2026-12-12, base 476d1ef against this branch, same pages, captured minutes apart)
+
+| Page | Change in named components |
+|---|---|
+| mantine.dev home, /core/button, /core/card | none |
+| v2.heroui.com button | the site's own `App` 6 → 9 |
+| v2.heroui.com card | none |
+| chakra-ui.com home | none |
+| radix-ui.com/themes getting-started | the site's own `CodeBlock.Root`, `CodeBlock.Pre`, `CodeBlock.Content` 0 → 6 each, `CodeBlock.Header` 0 → 1, `Description` 0 → 1 |
+
+- No library internal, `WithProps(...)` wrapper or lowercase helper newly appears. These all did in the first build, before the rulings above.
+- **Known limit:** a Radix Themes or Chakra component that isn't on the internals list, has no namespace, and renders a layout component as its outer element would be named from code.
