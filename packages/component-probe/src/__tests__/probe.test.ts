@@ -1809,6 +1809,33 @@ describe("a Mantine page rendered by React", () => {
     expect(found(doc.querySelector("#pc"))).toEqual(PRICING_CARD);
   });
 
+  // Walk past primitives: a trigger yields to a primitive on its element as to any named component,
+  // so with nothing else there the element stays a plain layer, as before the walk passed them over.
+  test("a trigger whose element has only a Mantine primitive besides it is no component", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["PopoverTrigger", {}],
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toBeNull();
+  });
+
+  test("a site component above a trigger and a Mantine primitive is named", () => {
+    const doc = mantinePage('<div class="mantine-Paper-root" id="pc"></div>');
+    chain(
+      doc.querySelector("#pc"),
+      ["PopoverTrigger", {}],
+      ["@mantine/core/Box", {}],
+      ["@mantine/core/Paper", {}],
+      ["PricingCard", { plan: "pro" }]
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#pc"))).toEqual(PRICING_CARD);
+  });
+
   // Walk past primitives, Review Focus 5: PricingCard's first element is its heading, not the
   // Paper's div, so the walk from the div stops at PricingCard and the div stays a plain layer.
   test("a site component rooted on another element is not attached to the primitive's", () => {

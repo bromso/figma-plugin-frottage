@@ -82,7 +82,8 @@ function rootOf(fiber: Fiber, el: Element): unknown {
 // A name `skip` says to pass over (a UI library's layout primitive) on an element nothing `marked`
 // is passed over like a wrapper: unclaimed, not counted toward `nearest`, the walk going on to the
 // site's own component above it. When no other component is found, the first one rooted on the element is
-// still returned, so a caller can tell an element some component is rooted on from one with none.
+// still returned, so a caller can tell an element some component is rooted on from one with none;
+// a yielding component yields to it as to any other named one.
 function componentOf(
   el: Element,
   claimed: Set<Fiber>,
@@ -95,7 +96,7 @@ function componentOf(
   let minified: CodeComponent | null = null;
   // Whether the walk has passed over a minified component: anything found after it isn't nearest.
   let passed = false;
-  // The first skipped component rooted on the element, kept unless another one is found.
+  // The first skipped component rooted on the element, kept unless a non-yielding one is found.
   let skipped: CodeComponent | null = null;
   let fiber = fiberOf(el)?.return;
   for (let depth = 0; fiber && depth < MAX_DEPTH; depth++, fiber = fiber.return) {
@@ -122,7 +123,7 @@ function componentOf(
     if (el.hasAttribute("data-slot")) return component;
     minified = component;
   }
-  return minified ?? yielding ?? skipped;
+  return minified ?? skipped ?? yielding;
 }
 
 function codeComponent(name: string, fiber: Fiber, nearest: boolean): CodeComponent {
