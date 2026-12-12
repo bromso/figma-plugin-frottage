@@ -3,7 +3,7 @@
 // name (`type.name || type.__name`) and its props. When several components share one root
 // element, the outermost is kept (Nuxt's `UButton`, not the `ULink` and `ULinkBase` inside it),
 // the opposite of React, where the walk goes up from the element and the nearest is kept.
-import { type CodeComponent, namesElement, usableName, yields } from "./names";
+import { type CodeComponent, isMinified, namesElement, usableName, yields } from "./names";
 
 type VNode = {
   el?: unknown;
@@ -49,14 +49,19 @@ function visit(
     const type = component.type;
     const name = usableName(type?.name) ?? usableName(type?.__name);
     const el = vnode.el;
+    // The walk goes outer to inner, so a minified component on an element already found lies
+    // between that one and the element: the one found is no longer the element's nearest.
+    const current = isElement(el) ? found.get(el) : undefined;
+    if (current && name && isMinified(name)) current.nearest = false;
     if (name && !BUILT_IN.has(name) && isElement(el) && namesElement(name, el, marked)) {
       const props = component.props;
       const candidate: CodeComponent = {
         source: "vue",
         name,
         props: props && typeof props === "object" ? (props as Record<string, unknown>) : {},
+        nearest: true,
       };
-      if (takes(found.get(el), candidate)) found.set(el, candidate);
+      if (takes(current, candidate)) found.set(el, candidate);
     }
     next.push(component.subTree);
   }

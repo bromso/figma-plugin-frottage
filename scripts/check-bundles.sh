@@ -51,6 +51,15 @@ refuse "$breakpoints" "$zod" zod
 refuse "$breakpoints" "$fflate" fflate
 refuse "$components" "$zod" zod
 refuse "$components" "$fflate" fflate
-limit "$components" 12288
+# 16384 → 24576, 2026-12-10: Ant Design's class table (~4.4 KB) and seed theme; bundle 20774
+# 24576 → 28672, 2026-12-10: Chakra UI's class table, recipe-prop reader and theme (~5.3 KB);
+# the table is already one row per component, so the limit was raised; bundle 26084
+# 28672 → 32768, 2026-12-10: Base UI's role and state table and detector (~3.8 KB); bundle 29862
+# 32768 → 49152, 2026-12-11: Radix Themes' class table and theme (~4.7 KB), sized for Mantine, HeroUI and DaisyUI too; bundle 37324
+# 49152 → 51200, 2026-12-12: walking past library primitives, with headroom for follow-ups; bundle 49919
+# unchanged, 2026-12-12: several headless libraries on one page; bundle 50136
+# unchanged, 2026-12-12: a boolean Select placeholder state passes the privacy rule; bundle 50199
+# unchanged, 2026-12-12: a closed Base UI Select with a value is a Select; bundle 50259
+limit "$components" 51200
 
 echo "Bundle boundaries hold"

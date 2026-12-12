@@ -461,6 +461,10 @@ describe("component", () => {
     expect(refused({ n: -10_001 })).toBe(true);
     expect(refused({ n: 19_801_231 })).toBe(true);
     expect(refused({ n: 10_000, d: -2.5, variant: "outline", disabled: false })).toBe(false);
+    expect(refused({ placeholder: true })).toBe(false);
+    expect(refused({ placeholder: false })).toBe(false);
+    expect(refused({ placeholder: "Search" })).toBe(true);
+    expect(refused({ asChild: true })).toBe(true);
   });
   test("an older capture without it parses unchanged", () => {
     const result = parseCapture(minimalCapture());
@@ -561,7 +565,7 @@ describe("library tokens and components", () => {
     if (result.ok) expect(result.capture).toEqual(captureSchema.parse(input));
   });
 
-  test("at most 300 colours, and a name with a space is refused, by both paths", async () => {
+  test("at most 300 colours, and a name with a space drops the theme, by both paths", async () => {
     const { captureSchema } = await import("../index");
     const many = (n: number) => Array.from({ length: n }, (_, i) => colour(`c${i}`));
     for (const [colors, ok] of [
@@ -572,8 +576,41 @@ describe("library tokens and components", () => {
       [[{ ...colour("a"), kind: "other" }], false],
     ] as const) {
       const input = withLibrary(colors);
-      expect(parseCapture(input).ok).toBe(ok);
-      expect(captureSchema.safeParse(input).success).toBe(ok);
+      const kept = (library: unknown) => library !== undefined;
+      const parsed = parseCapture(input);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) expect(kept(parsed.capture.tokens.library)).toBe(ok);
+      expect(kept(captureSchema.parse(input).tokens.library)).toBe(ok);
+    }
+  });
+
+  test("a library colour named body-bg or primary-bg-subtle parses", () => {
+    const result = parseCapture(
+      withLibrary([colour("body-bg"), colour("primary-bg-subtle"), colour("gray/100", "scale")])
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.capture.tokens.library?.colors).toHaveLength(3);
+  });
+
+  test("a library colour name with a leading, trailing or doubled hyphen is invalid", async () => {
+    const { captureSchema } = await import("../index");
+    for (const name of ["-a", "a-", "a--b"]) {
+      const input = withLibrary([colour(name)]);
+      const result = parseCapture(input);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.capture.tokens.library).toBeUndefined();
+      expect(captureSchema.parse(input).tokens.library).toBeUndefined();
+    }
+  });
+
+  test("an invalid library theme leaves the rest of the capture", () => {
+    const input = withLibrary([colour("bad name")]);
+    (input.tokens.cssCustomProperties as Record<string, string>)["--x"] = "1";
+    const result = parseCapture(input);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.capture.tokens.library).toBeUndefined();
+      expect(result.capture.tokens.cssCustomProperties).toEqual({ "--x": "1" });
     }
   });
 
@@ -597,7 +634,7 @@ describe("library tokens and components", () => {
   });
 });
 
-test("an oversized list of invalid library colours is refused by its length, not element by element", () => {
+test("an oversized list of invalid library colours drops the theme by its length, not element by element", () => {
   const input = {
     ...minimalCapture(),
     tokens: {
@@ -610,12 +647,12 @@ test("an oversized list of invalid library colours is refused by its length, not
     },
   };
   const result = parseCapture(input);
-  expect(result.ok).toBe(false);
-  if (!result.ok) expect(JSON.stringify(result)).toContain("more than 300");
-  expect(
-    parseCapture({
-      ...input,
-      tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib" } },
-    }).ok
-  ).toBe(false);
+  expect(result.ok).toBe(true);
+  if (result.ok) expect(result.capture.tokens.library).toBeUndefined();
+  const missing = parseCapture({
+    ...input,
+    tokens: { cssCustomProperties: {}, library: { library: "lib", label: "Lib" } },
+  });
+  expect(missing.ok).toBe(true);
+  if (missing.ok) expect(missing.capture.tokens.library).toBeUndefined();
 });

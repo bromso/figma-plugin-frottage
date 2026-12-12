@@ -272,9 +272,221 @@ describe("names from a UI library", () => {
       button("c", { variant: "outline" }, { found: lib("Chip") }),
       button("d", { variant: "outline" }, { found: lib("Chip") }),
     ]);
-    expect(p.report.warnings).toContain("2 components named by MUI's classes.");
+    expect(p.report.warnings).toContain("2 components named by MUI.");
     expect(p.report.warnings.some((w) => w.includes("shadcn"))).toBe(false);
     expect(p.report.warnings.some((w) => w.includes("data-slot"))).toBe(false);
+  });
+
+  test("Bootstrap's components are counted under Bootstrap's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Bootstrap", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Chip") }),
+      button("d", { variant: "outline" }, { found: named("Chip") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Bootstrap.");
+  });
+
+  test("Ant Design's components are counted under Ant Design's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Ant Design", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Tag") }),
+      button("d", { variant: "outline" }, { found: named("Tag") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Ant Design.");
+  });
+
+  test("Chakra UI's components are counted under Chakra UI's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Chakra UI", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Chakra UI.");
+  });
+
+  test("Base UI's components are counted under Base UI's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Base UI", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Checkbox") }),
+      button("b", { variant: "outline" }, { found: named("Checkbox") }),
+      button("c", { variant: "outline" }, { found: named("Switch") }),
+      button("d", { variant: "outline" }, { found: named("Switch") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Base UI.");
+  });
+
+  test("Radix's components are counted under Radix's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Radix", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Checkbox") }),
+      button("b", { variant: "outline" }, { found: named("Checkbox") }),
+      button("c", { variant: "outline" }, { found: named("Switch") }),
+      button("d", { variant: "outline" }, { found: named("Switch") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix.");
+  });
+
+  test("Radix Themes' components are counted under Radix Themes' name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Radix Themes", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix Themes.");
+  });
+
+  test("Mantine's components are counted under Mantine's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      codeName: "q",
+      library: { label: "Mantine", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Mantine.");
+  });
+
+  test("HeroUI's components are counted under HeroUI's name", () => {
+    const named = (name: string) => ({
+      source: "react" as const,
+      name,
+      library: { label: "HeroUI", name },
+    });
+    const p = plan([
+      button("a", { variant: "flat" }, { found: named("Button") }),
+      button("b", { variant: "flat" }, { found: named("Button") }),
+      button("c", { variant: "flat" }, { found: named("Chip") }),
+      button("d", { variant: "flat" }, { found: named("Chip") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by HeroUI.");
+  });
+
+  test("DaisyUI's components are counted under DaisyUI's name", () => {
+    const named = (name: string) => ({
+      source: "library" as const,
+      name,
+      library: { label: "DaisyUI", name },
+    });
+    const p = plan([
+      button("a", { variant: "outline" }, { found: named("Button") }),
+      button("b", { variant: "outline" }, { found: named("Button") }),
+      button("c", { variant: "outline" }, { found: named("Badge") }),
+      button("d", { variant: "outline" }, { found: named("Badge") }),
+    ]);
+    expect(p.report.warnings).toContain("2 components named by DaisyUI.");
+  });
+
+  test("a Radix Toggle's pressed state is a Pressed property of the Toggle set", () => {
+    const found = (pressed: boolean) => ({
+      source: "library" as const,
+      name: "Toggle",
+      codeName: "q",
+      library: { label: "Radix", name: "Toggle" },
+      props: { pressed },
+    });
+    const p = plan([
+      button("a", { pressed: true }, { found: found(true) }),
+      button("b", { pressed: false }, { found: found(false), bg: red }),
+    ]);
+    expect(variantNames(p, "Toggle")).toEqual(["Pressed=true", "Pressed=false"]);
+    expect(p.report.warnings).toContain("1 component named by Radix.");
+  });
+
+  test("a Radix Tab set from the probe's shape has Selected and Orientation only", () => {
+    // As the probe writes a Radix part on a React page: the code's source, Radix's name and states.
+    const found = (name: string) => ({
+      source: "react" as const,
+      name,
+      library: { label: "Radix", name },
+    });
+    const p = plan([
+      button("a", { selected: true, orientation: "horizontal" }, { found: found("Tab") }),
+      button("b", { orientation: "vertical" }, { found: found("Tab"), bg: red }),
+      button("c", { open: true, orientation: "vertical" }, { found: found("AccordionItem") }),
+      button("d", { orientation: "vertical" }, { found: found("AccordionItem") }),
+    ]);
+    const keys = new Set(
+      mains(p)
+        .filter((m) => m.component?.set?.name === "Tab")
+        .flatMap((m) => m.component?.set?.values.map(([key]) => key) ?? [])
+    );
+    expect([...keys]).toEqual(["Selected", "Orientation"]);
+    expect(variantNames(p, "Tab")).toEqual([
+      "Selected=true, Orientation=horizontal",
+      "Selected=false, Orientation=vertical",
+    ]);
+    expect(p.report.warnings).toContain("2 components named by Radix.");
+  });
+
+  test("a Base UI Checkbox's checked state is a Checked property of the Checkbox set", () => {
+    const found = (checked: boolean) => ({
+      source: "library" as const,
+      name: "Checkbox",
+      codeName: "q",
+      library: { label: "Base UI", name: "Checkbox" },
+      props: { checked },
+    });
+    const p = plan([
+      button("a", { checked: true }, { found: found(true) }),
+      button("b", { checked: false }, { found: found(false), bg: red }),
+    ]);
+    expect(variantNames(p, "Checkbox")).toEqual(["Checked=true", "Checked=false"]);
+    expect(p.report.warnings).toContain("1 component named by Base UI.");
+  });
+
+  test("a Chakra UI Button set's variant properties are Variant, Size and Color", () => {
+    const library = { source: "library" as const, library: { label: "Chakra UI", name: "Button" } };
+    const p = plan([
+      button("a", { variant: "solid", size: "md", color: "gray" }, { found: library }),
+      button("b", { variant: "outline", size: "sm", color: "blue" }, { found: library, bg: red }),
+    ]);
+    expect(variantNames(p, "Button")).toEqual([
+      "Variant=solid, Size=md, Color=gray",
+      "Variant=outline, Size=sm, Color=blue",
+    ]);
   });
 
   test("one set is a component, not components", () => {
@@ -282,7 +494,7 @@ describe("names from a UI library", () => {
       button("a", { variant: "outline" }, { found: lib("Button") }),
       button("b", { variant: "outline" }, { found: lib("Button") }),
     ]);
-    expect(p.report.warnings).toContain("1 component named by MUI's classes.");
+    expect(p.report.warnings).toContain("1 component named by MUI.");
   });
 
   test("a readable code name the library names differently is said once", () => {
@@ -300,7 +512,7 @@ describe("names from a UI library", () => {
         (w) => w === 'A component named "PrimaryButton" in the code is MUI\'s Button.'
       )
     ).toHaveLength(1);
-    expect(p.report.warnings.some((w) => w.includes("named by MUI's classes"))).toBe(false);
+    expect(p.report.warnings.some((w) => w.includes("named by MUI"))).toBe(false);
   });
 });
 

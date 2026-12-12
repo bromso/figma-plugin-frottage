@@ -10,9 +10,14 @@ export const MAX_LIBRARY_COLORS = 300;
 /** A library id, its display label and a colour's name, as the schema bounds them. */
 export const LIBRARY_ID = /^[a-z0-9-]{1,20}$/;
 export const LIBRARY_LABEL = /^[A-Za-z0-9 ]{1,20}$/;
-export const LIBRARY_COLOR_NAME = /^[A-Za-z0-9]+(\/[A-Za-z0-9]+)*$/;
+export const LIBRARY_COLOR_NAME =
+  /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:\/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)*$/;
 /** The longest colour name or colour value. */
 export const MAX_LIBRARY_TEXT = 60;
+// CSS.supports("color", …) also takes these, but none of them is a colour on its own.
+const NOT_A_COLOR = /^(?:inherit|initial|unset|revert|revert-layer|currentcolor)$|\bvar\(/i;
+/** A value the browser takes as a colour that a library theme can't keep: a keyword or a var(). */
+export const notAColor = (value: string): boolean => NOT_A_COLOR.test(value.trim());
 const MAX_KEY = 40;
 /** A number past this either way could be a date, a phone number or a count of someone's. */
 export const MAX_NUMBER = 10_000;
@@ -78,4 +83,12 @@ export function keepValue(value: unknown): value is string | number | boolean {
   if (typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value) && Math.abs(value) <= MAX_NUMBER;
   return typeof value === "string" && PLAIN.test(value);
+}
+
+// A prop the file keeps. `placeholder` holds a field's words, except as a Select's yes/no state
+// (showing its placeholder), which is kept; every other key follows `keepKey`.
+export function keepProp(key: string, value: unknown): value is string | number | boolean {
+  return (
+    keepValue(value) && (keepKey(key) || (key === "placeholder" && typeof value === "boolean"))
+  );
 }

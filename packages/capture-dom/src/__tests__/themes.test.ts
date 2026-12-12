@@ -55,6 +55,46 @@ describe("readThemes", () => {
     expect(found?.map((t) => t.mode)).toEqual(["High contrast", "Color scheme dark"]);
   });
 
+  test("a bare class that sets none of the root's own variables is no theme", () => {
+    const found = themes(
+      ":root{--x-body-bg:#fff}[data-x-theme=dark]{--x-body-bg:#000}.table-light{--x-table-bg:#f8f9fa}.btn-dark{--x-btn-bg:#212529}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("a bare class that restyles a root variable is still a theme", () => {
+    const found = themes(":root{--background:#fff}.dark{--background:#000}");
+    expect(found).toEqual([
+      { context: ".dark", mode: "Dark", properties: { "--background": "#000" } },
+    ]);
+  });
+
+  test("a bare class that sets only new variables takes none of the eight places", () => {
+    const fake = Array.from({ length: 8 }, (_, i) => `.x${i}-light{--x${i}:#fff}`).join("");
+    const found = themes(`:root{--bg:#fff}${fake}.dark{--bg:#000}`);
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("with a root attribute context, a bare class is no theme even when it restyles the root", () => {
+    const found = themes(
+      ":root{--x-body-bg:#fff;--x-emphasis:#000}[data-x-theme=dark]{--x-body-bg:#212529}" +
+        ".btn-outline-light{--x-emphasis:#f8f9fa}.carousel-dark{--x-body-bg:#000}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("with a :root class context, a bare class is no theme", () => {
+    const found = themes(":root{--bg:#fff}:root.dark{--bg:#000}.theme-sepia{--bg:#f4ecd8}");
+    expect(found?.map((t) => t.mode)).toEqual(["Dark"]);
+  });
+
+  test("a prefers-color-scheme block alone leaves bare classes as they were", () => {
+    const found = themes(
+      ":root{--bg:#fff}@media (prefers-color-scheme: dark){:root{--bg:#000}}.theme-sepia{--bg:#f4ecd8}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Dark", "Theme sepia"]);
+  });
+
   test("a :root prefix makes any class a context", () => {
     expect(themes(":root.anything{--x:#fff}")?.[0]?.mode).toBe("Anything");
   });
@@ -80,6 +120,59 @@ describe("readThemes", () => {
     expect(found.activeTheme).toBe("Dark");
     // Light is what the root sets outside the context, for what the context changes.
     expect(found.base).toEqual({ "--bg": "#fff", "--fg": "#000" });
+  });
+
+  test("a bare attribute grouped with :root is the base, not a theme", () => {
+    const readOn = (css: string, value: string) => {
+      const win = new Window();
+      const doc = win.document as unknown as Document;
+      doc.head.innerHTML = `<style>${css}</style>`;
+      doc.documentElement.setAttribute("data-theme", value);
+      return readThemes(doc, doc.documentElement, isColor);
+    };
+    const css =
+      ':host, :root, [data-theme] { --a: #fff; --b: #000 } :root[data-theme="dark"] { --a: #111 }';
+    const light = readOn(css, "light");
+    expect(light.themes).toEqual([
+      { context: ':root[data-theme="dark"]', mode: "Dark", properties: { "--a": "#111" } },
+    ]);
+    expect(light.activeTheme).toBeUndefined();
+    // In Dark, Light's value for what Dark changes comes from the grouped base rule.
+    const dark = readOn(css, "dark");
+    expect(dark.themes?.map((t) => t.mode)).toEqual(["Dark"]);
+    expect(dark.activeTheme).toBe("Dark");
+    expect(dark.base).toEqual({ "--a": "#fff" });
+    // On `html` or `:root` too, presence alone names no mode.
+    for (const selector of ["html[data-theme]", ":root[data-theme]"]) {
+      expect(readOn(`${selector}{--a:#fff}`, "light").themes).toBeUndefined();
+    }
+  });
+
+  test("an attribute named for a mode value still names that mode", () => {
+    expect(themes(":root{--a:#fff} html[dark]{--a:#000}")).toEqual([
+      { context: "html[dark]", mode: "Dark", properties: { "--a": "#000" } },
+    ]);
+    const found = themes(
+      ":root{--a:#fff}[data-dark]{--a:#000}[light]{--a:#eee}[night]{--a:#111}[high-contrast]{--a:#222}"
+    );
+    expect(found?.map((t) => t.mode)).toEqual(["Data dark", "Light", "Night", "High contrast"]);
+  });
+
+  test("an attribute naming a value beside the axis still names that mode", () => {
+    expect(themes(":root{--a:#fff} html[dark-theme]{--a:#000}")).toEqual([
+      { context: "html[dark-theme]", mode: "Dark theme", properties: { "--a": "#000" } },
+    ]);
+    const found = themes(":root{--a:#fff}[data-dark-mode]{--a:#000}[light-mode]{--a:#eee}");
+    expect(found?.map((t) => t.mode)).toEqual(["Data dark mode", "Light mode"]);
+  });
+
+  test("an attribute named for the axis names no mode", () => {
+    expect(themes(":root, [data-mode] { --a: #fff }")).toBeUndefined();
+    expect(
+      themes(
+        ":root{--a:#fff}[theme]{--a:#000}[data-color-scheme]{--a:#000}[data-bs-theme]{--a:#000}"
+      )
+    ).toBeUndefined();
   });
 
   test("an applying prefers-color-scheme block is the active theme", () => {

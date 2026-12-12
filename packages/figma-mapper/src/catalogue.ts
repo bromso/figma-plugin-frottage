@@ -107,7 +107,7 @@ function pick(from: Record<string, string>, names: string[]): Record<string, str
 /** Tailwind's `--tw-*` properties are internals and never become tokens. */
 export const usable = (prop: string) => SAFE_PROPERTY.test(prop) && !/^--tw-/i.test(prop);
 
-/** `--bs-primary` becomes `primary`. */
+/** A property's name without `--` and without a framework prefix the catalogue strips. */
 export const bareName = (prop: string) => prop.slice(2).replace(FRAMEWORK_PREFIX, "");
 
 /** A variable's value with its alias followed, or null. */

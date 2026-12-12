@@ -36,6 +36,8 @@ export type BindContext = {
   keep?: Iterable<string>;
   /** Uses an unbound color needs before it is offered to the user's paint styles. */
   floor?: number;
+  /** Each op's twin in the page's Dark capture, by op id, where there is one. */
+  twins?: Map<string, PlanOp>;
 };
 
 /** Two lengths this close are the same length. */
@@ -50,6 +52,13 @@ type Field =
       ref?: string;
       /** A gradient stop: it may bind to a theme color at its own strength. */
       stop?: boolean;
+      /** The same color in the page's Dark capture, which breaks a Light tie between roles. */
+      dark?: Rgba;
+      /**
+       * The lowercased string props of the nearest UI-library component at or above the layer,
+       * which break a tie between that library's roles.
+       */
+      owner?: string[];
       bind(key: string): void;
     }
   | {
@@ -79,13 +88,17 @@ const accepts = (v: StagedVariable, scope: string) => v.scopes.includes(scope);
 function colourField(
   paint: { color: PlanRgb; opacity: number; colorKey?: string },
   scope: string,
-  ref: string | undefined
+  ref: string | undefined,
+  dark?: { color: PlanRgb; opacity: number },
+  owner?: string[]
 ): Field {
   return {
     kind: "colors",
     scope,
     value: { ...paint.color, a: paint.opacity },
     ref,
+    ...(dark ? { dark: { ...dark.color, a: dark.opacity } } : {}),
+    ...(owner ? { owner } : {}),
     bind(key) {
       paint.colorKey = key;
     },
@@ -197,16 +210,81 @@ function cornerFields(op: Extract<PlanOp, { op: "frame" | "image" }>, out: Field
   });
 }
 
-function fieldsOf(op: PlanOp, out: Field[], catalogue: Catalogue, followed: Followed) {
+/** A role name's words: split at `/`, `-` and each lowercase-to-uppercase step, lowercased. */
+function roleWords(name: string): string[] {
+  return name
+    .split(/[/-]/)
+    .flatMap((part) => part.split(/(?<=[a-z])(?=[A-Z])/))
+    .filter((w) => w.length > 0)
+    .map((w) => w.toLowerCase());
+}
+
+/**
+ * For an op id, the lowercased string props of the nearest UI-library component at or above it:
+ * the capture's tree first, then the ops' own parents for a layer the capture doesn't hold.
+ */
+function ownersOf(ops: PlanOp[], root: CaptureNode | undefined) {
+  const parentOf = new Map<string, string>();
+  const props = new Map<string, string[]>();
+  const stack = root ? [root] : [];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if (node.kind !== "element") continue;
+    const found = node.component;
+    if (found?.library) {
+      const values = Object.values(found.props)
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.toLowerCase());
+      props.set(node.id, values);
+    }
+    for (const child of node.children) {
+      parentOf.set(child.id, node.id);
+      stack.push(child);
+    }
+  }
+  for (const op of ops)
+    if (op.parent !== null && !parentOf.has(op.id)) parentOf.set(op.id, op.parent);
+  return (id: string): string[] | undefined => {
+    if (props.size === 0) return undefined;
+    const seen = new Set<string>();
+    for (
+      let at: string | undefined = id;
+      at !== undefined && !seen.has(at);
+      at = parentOf.get(at)
+    ) {
+      seen.add(at);
+      const values = props.get(at);
+      if (values) return values;
+    }
+    return undefined;
+  };
+}
+
+function fieldsOf(
+  op: PlanOp,
+  out: Field[],
+  catalogue: Catalogue,
+  followed: Followed,
+  twin: PlanOp | undefined,
+  owner: string[] | undefined
+) {
   const refs = op.refs;
   switch (op.op) {
     case "frame": {
-      for (const paint of op.fills) {
-        if (paint.type === "SOLID") out.push(colourField(paint, "ALL_FILLS", refs?.background));
+      const other = twin?.op === "frame" ? twin : undefined;
+      const sameFills = other?.fills.length === op.fills.length;
+      op.fills.forEach((paint, i) => {
+        const dark = sameFills ? other?.fills[i] : undefined;
+        if (paint.type === "SOLID") {
+          const solid = dark?.type === "SOLID" ? dark : undefined;
+          out.push(colourField(paint, "ALL_FILLS", refs?.background, solid, owner));
+        }
         // A gradient's stops bind one by one, so a gradient used once still switches by mode.
         else if (paint.type !== "IMAGE") for (const stop of paint.stops) out.push(stopField(stop));
-      }
-      if (op.strokes) out.push(colourField(op.strokes, "STROKE_COLOR", refs?.border));
+      });
+      if (op.strokes)
+        out.push(
+          colourField(op.strokes, "STROKE_COLOR", refs?.border, other?.strokes ?? undefined, owner)
+        );
       cornerFields(op, out);
       const inset = strokeInset(op, catalogue, followed);
       if (inset > 0 && op.layout.mode !== "NONE") op.layout.strokesIncluded = true;
@@ -214,12 +292,21 @@ function fieldsOf(op: PlanOp, out: Field[], catalogue: Catalogue, followed: Foll
       break;
     }
     case "image":
-      if (op.strokes) out.push(colourField(op.strokes, "STROKE_COLOR", undefined));
+      if (op.strokes)
+        out.push(colourField(op.strokes, "STROKE_COLOR", undefined, undefined, owner));
       cornerFields(op, out);
       break;
-    case "text":
-      for (const run of op.runs) out.push(colourField(run, "ALL_FILLS", run.refs?.color));
+    case "text": {
+      // Runs pair one by one only where the Dark text is the same, as the dark pass pairs them.
+      const other =
+        twin?.op === "text" && twin.text === op.text && twin.runs.length === op.runs.length
+          ? twin
+          : undefined;
+      op.runs.forEach((run, i) => {
+        out.push(colourField(run, "ALL_FILLS", run.refs?.color, other?.runs[i], owner));
+      });
       break;
+    }
   }
 }
 
@@ -264,8 +351,10 @@ export function bindLayers(
   // library's theme colours are not the site's own, so colours it doesn't cover still get names.
   const siteColours = catalogue.variables.some((v) => v.type === "COLOR" && !v.library);
 
+  const owners = ownersOf(ops, context.root);
   const fields: Field[] = [];
-  for (const op of ops) fieldsOf(op, fields, catalogue, followed);
+  for (const op of ops)
+    fieldsOf(op, fields, catalogue, followed, context.twins?.get(op.id), owners(op.id));
 
   const bound = new Set<string>(context.keep);
   const bind = (field: Field, v: StagedVariable) => {
@@ -321,6 +410,7 @@ export function bindLayers(
     return found;
   };
   const modeCount = catalogue.modes.length;
+  const darkAt = catalogue.modes.indexOf("Dark");
   const everyMode = (v: StagedVariable) =>
     Array.from({ length: modeCount }, (_, m) => followed(v.values[m] ?? v.values[0]) ?? null);
   /**
@@ -334,8 +424,9 @@ export function bindLayers(
     );
   /**
    * The only equal theme variable. Among several a UI library's theme named, the first when they
-   * are alike; when they are not, which one is meant is unknown, and the only equal primitive of
-   * that theme's scales stands in.
+   * are alike. Else the only one of that theme's roles whose Dark value is the page's Dark
+   * capture's, even beside a site variable; failing that, which one is meant is unknown, and among
+   * the theme's own the only equal primitive of its scales stands in.
    */
   const themeMatch = (field: Field) => {
     let equals = theme.filter((v) => equal(field, v));
@@ -343,8 +434,32 @@ export function bindLayers(
     if (catalogue.themeSource === "inferred" && equals.some((v) => !v.library))
       equals = equals.filter((v) => !v.library);
     if (equals.length === 1) return equals[0] as StagedVariable;
-    if (equals.length === 0 || !equals.every((v) => v.library)) return null;
-    if (alike(equals)) return equals[0] as StagedVariable;
+    if (equals.length === 0) return null;
+    const libraryOnly = equals.every((v) => v.library);
+    if (libraryOnly && alike(equals)) return equals[0] as StagedVariable;
+    // The page's Dark capture says which is meant: the only one of the theme's roles whose own
+    // Dark value is the layer's colour there, though a site variable ties with it in Light.
+    const dark = field.kind === "colors" ? field.dark : undefined;
+    if (dark && darkAt >= 0) {
+      const inDark = equals.filter((v) => {
+        if (!v.library) return false;
+        const held = followed(v.values[darkAt]);
+        return !!held && isColour(held) && sameColour(held, dark);
+      });
+      if (inDark.length === 1) return inDark[0] as StagedVariable;
+    }
+    if (!libraryOnly) return null;
+    // The nearest UI-library component names which of its roles it means, by one of its values;
+    // among several it names, the plainest (fewest words) when only one is that plain.
+    const owner = field.kind === "colors" ? field.owner : undefined;
+    if (owner) {
+      const named = equals
+        .map((v) => ({ v, words: roleWords(v.name) }))
+        .filter(({ words }) => words.some((w) => owner.includes(w)));
+      const fewest = Math.min(...named.map(({ words }) => words.length));
+      const plainest = named.filter(({ words }) => words.length === fewest);
+      if (plainest.length === 1) return (plainest[0] as { v: StagedVariable }).v;
+    }
     return only(
       field,
       primitives.filter((v) => v.library)
@@ -360,7 +475,10 @@ export function bindLayers(
   const libraryBinds =
     catalogue.variables.some(libraryRole) &&
     ([...bound].some((key) => libraryRole(byKey.get(key))) ||
-      unbound.some((field) => field.kind === "colors" && libraryRole(match(field))));
+      unbound.some(
+        // Without its component: a role only the component's own props pick is not the page's.
+        (field) => field.kind === "colors" && libraryRole(match({ ...field, owner: undefined }))
+      ));
   if (libraryBinds) catalogue.themeSource = "site";
 
   // Roles inferred for a page with no theme join the catalogue here, before values are matched,
@@ -483,7 +601,7 @@ export function bindLayers(
   const raw: RawCounts = { colors: 0, radii: 0, spacing: 0 };
   const stayed: Field[] = [];
   for (const field of unbound) {
-    const at = `${field.kind}|${field.scope}|${field.kind === "colors" && field.stop ? "stop|" : ""}${JSON.stringify(field.value)}`;
+    const at = `${field.kind}|${field.scope}|${field.kind === "colors" && field.stop ? "stop|" : ""}${JSON.stringify(field.value)}|${field.kind === "colors" ? `${JSON.stringify(field.dark ?? null)}|${JSON.stringify(field.owner ?? null)}` : ""}`;
     let v = matches.get(at);
     if (v === undefined) {
       v = match(field);
