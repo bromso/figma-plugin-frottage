@@ -1530,6 +1530,22 @@ describe("a Radix page", () => {
   });
 });
 
+describe("a Radix Select showing its placeholder", () => {
+  test("is Radix's Select with placeholder: true", () => {
+    const doc = page(
+      '<span data-radix-collection-item=""></span>'.repeat(3) +
+        '<button type="button" role="combobox" aria-autocomplete="none" data-state="closed" data-placeholder="" id="s"></button>'
+    );
+    probeComponents(doc);
+    expect(found(doc.querySelector("#s"))).toEqual({
+      source: "library",
+      name: "Select",
+      props: { placeholder: true },
+      library: { label: "Radix", name: "Select" },
+    });
+  });
+});
+
 describe("a Radix page rendered by React", () => {
   const RADIX_ITEMS = '<span data-radix-collection-item=""></span>'.repeat(3);
   // The fibers above an element, nearest first, as Radix declares its parts (forwardRef with a
@@ -2300,6 +2316,12 @@ describe("a UI library that names components in its code", () => {
 });
 
 describe("keepProps", () => {
+  test("keeps a boolean placeholder state, never placeholder text or asChild", () => {
+    expect(keepProps({ placeholder: true })).toEqual({ placeholder: true });
+    expect(keepProps({ placeholder: false })).toEqual({ placeholder: false });
+    expect(keepProps({ placeholder: "Search", asChild: true })).toEqual({});
+  });
+
   test("keeps booleans, finite numbers and short plain strings", () => {
     expect(keepProps({ variant: "outline", disabled: true, level: 2, size: "icon-sm" })).toEqual({
       variant: "outline",

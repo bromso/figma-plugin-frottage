@@ -17,7 +17,7 @@ export const ATTRIBUTE = "data-tracer-component";
 export const LIBRARY_ATTRIBUTE = "data-tracer-library";
 
 // The privacy rule, kept with the schema so a file is held to the same rule; zod-free there.
-export { keepKey, keepValue, MAX_PROPS } from "@repo/capture-schema/component-rules";
+export { keepKey, keepProp, keepValue, MAX_PROPS } from "@repo/capture-schema/component-rules";
 
 export function clearComponents(doc: Document): void {
   for (const el of doc.querySelectorAll(`[${ATTRIBUTE}]`)) el.removeAttribute(ATTRIBUTE);

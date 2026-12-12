@@ -461,6 +461,10 @@ describe("component", () => {
     expect(refused({ n: -10_001 })).toBe(true);
     expect(refused({ n: 19_801_231 })).toBe(true);
     expect(refused({ n: 10_000, d: -2.5, variant: "outline", disabled: false })).toBe(false);
+    expect(refused({ placeholder: true })).toBe(false);
+    expect(refused({ placeholder: false })).toBe(false);
+    expect(refused({ placeholder: "Search" })).toBe(true);
+    expect(refused({ asChild: true })).toBe(true);
   });
   test("an older capture without it parses unchanged", () => {
     const result = parseCapture(minimalCapture());

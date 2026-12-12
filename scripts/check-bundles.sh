@@ -58,6 +58,7 @@ refuse "$components" "$fflate" fflate
 # 32768 → 49152, 2026-12-11: Radix Themes' class table and theme (~4.7 KB), sized for Mantine, HeroUI and DaisyUI too; bundle 37324
 # 49152 → 51200, 2026-12-12: walking past library primitives, with headroom for follow-ups; bundle 49919
 # unchanged, 2026-12-12: several headless libraries on one page; bundle 50136
+# unchanged, 2026-12-12: a boolean Select placeholder state passes the privacy rule; bundle 50199
 limit "$components" 51200
 
 echo "Bundle boundaries hold"
