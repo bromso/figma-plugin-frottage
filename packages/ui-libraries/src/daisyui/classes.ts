@@ -22,9 +22,10 @@ const from = (key: string, base: string, values: string[]): FlatProp => ({
 });
 const or = (key: string, fallback: string): FlatProp => ({ key, fallback });
 
-const styles = (base: string, names: string): FlatProp[] => [
+// Each listed style is `<base>-<style>`; none gives `fallback`.
+const styles = (base: string, names: string, fallback = "solid"): FlatProp[] => [
   ...list(names).map((v) => is("variant", v, `${base}-${v}`)),
-  or("variant", "solid"),
+  or("variant", fallback),
 ];
 const color = (base: string, values = COLORS) => [
   from("color", base, values),
@@ -67,13 +68,7 @@ export const DAISYUI_ROWS: DaisyRow[] = [
     ["select", "Select", "select label"],
     ["file-input", "FileInput", "input"],
   ].map(([b, name, tags]) =>
-    row(b, name, tags, [
-      is("variant", "ghost", `${b}-ghost`),
-      is("variant", "bordered", `${b}-bordered`),
-      or("variant", "default"),
-      ...paint(b),
-      disabled(b),
-    ])
+    row(b, name, tags, [...styles(b, "ghost bordered", "default"), ...paint(b), disabled(b)])
   ),
   ...[
     ["checkbox", "Checkbox"],
