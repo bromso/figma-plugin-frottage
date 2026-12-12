@@ -14,6 +14,7 @@ import {
   rewraps,
   rootSize,
   type Tree,
+  uncoloured,
 } from "./components";
 import type { StatePatches } from "./hover";
 import type { PlanComponentProperty, PlanOp, PlanPaint, PlanPropertyValues } from "./plan";
@@ -675,7 +676,9 @@ function buildSet(
   switches: (key: string) => boolean,
   /** Room left for size variables, shared by every set; absent when no size may differ. */
   sizing: { rangeAt: number[]; left: number; inputs: number } | undefined,
-  forced: string[] = []
+  forced: string[] = [],
+  /** A site's part: its texts' colours may differ between pages, as text overrides. */
+  site = false
 ): Built {
   const axes = axesOf(sides, decides, forced);
   const { kept } = axes;
@@ -693,9 +696,10 @@ function buildSet(
   }
 
   // Each variant's main entry, and the others that look like it.
-  const cross = newLooks((op) => bound(op, switches));
+  const norm = (op: PlanOp) => bound(site ? uncoloured(op) : op, switches);
+  const cross = newLooks(norm);
   const crossLook = (part: Part, bare: boolean) => rootLook(part.main, cross, bare);
-  const sizeless = newLooks((op) => bound(op, switches), true);
+  const sizeless = newLooks(norm, true);
   type Variant = { name: string; parts: Part[]; slot: number[] | undefined; sized: SizeAt[] };
   const variants: Variant[] = [];
   for (const [variantName, parts] of byVariant) {
@@ -1484,7 +1488,16 @@ export function shareVariantSets(
     const decides = (side: Side) => decidesAt[side.entry] === true;
     // A site part that differs by device has a variant per device, one per frame.
     const forced = siteNames?.has(name) ? ["device"] : [];
-    const built = buildSet(name, sides, decides, icons, switches, budget, forced);
+    const built = buildSet(
+      name,
+      sides,
+      decides,
+      icons,
+      switches,
+      budget,
+      forced,
+      siteNames?.has(name)
+    );
     sizes.push(...built.sizes);
     variants.push(...built.variants);
     for (const [i, c] of built.variants.entries()) owners.set(c, built.owners[i] as number);

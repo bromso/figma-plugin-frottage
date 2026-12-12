@@ -2034,6 +2034,78 @@ describe("components across devices", () => {
       expect(variantsOf(merge.components, "Button").length).toBeGreaterThan(0);
     });
 
+    /** A header of five link texts; on `current`'s page that link is grey, as Mainline's is. */
+    const linkHeaderOf = (prefix: string, current?: number): ElementNode =>
+      el(
+        `${prefix}hd`,
+        [0, 0],
+        Array.from({ length: 5 }, (_, i) =>
+          textNode(`${prefix}hd${i}`, {
+            box: { x: i * 60, y: 0, w: 50, h: 20 },
+            lines: [{ x: i * 60, y: 0, w: 50, h: 20 }],
+            text: `Link${i}`,
+            runs: [
+              run({
+                end: 5,
+                color:
+                  i === current ? { r: 0.45, g: 0.45, b: 0.45, a: 1 } : { r: 0, g: 0, b: 0, a: 1 },
+              }),
+            ],
+          })
+        ),
+        { semantic: { tag: "header" } },
+        [800, 64]
+      );
+    const linkPage = (path: string, doc: string, body: number, current?: number) =>
+      (["Laptop", "Phone"] as const).map((name) => {
+        const prefix = `${path.replace(/\W/g, "") || "h"}${name[0]}`;
+        const made = withKeys(
+          on(name, [
+            linkHeaderOf(prefix, current),
+            el(`${prefix}body`, [0, 100], [], {}, [body, 50]),
+            ...pair(prefix),
+          ]),
+          (id) => id.slice(prefix.length),
+          doc
+        );
+        made.capture.source.url = `https://mainline.example.com${path}`;
+        return made;
+      });
+
+    test("a header whose current-page link is another colour is one component, the colour an override", () => {
+      const merge = mergeDevices(
+        [...linkPage("/", "home", 300), ...linkPage("/pricing", "pricing", 400, 2)],
+        { pages: PAGES }
+      );
+      const headers = mainsOf(merge.components).filter((m) =>
+        m.component?.name.startsWith("Header")
+      );
+      expect(headers).toHaveLength(1);
+      for (const plan of merge.plans) expect(headerKeyIn(plan)).toHaveLength(1);
+      expect(merge.report).toContain("Site components: Header (2 pages).");
+      expect(merge.report.some((l) => l.includes("look different from their Header"))).toBe(false);
+      // The pricing page's instance turns its own link grey; the home page's changes nothing.
+      const header = (plan: LayerPlan) =>
+        instancesOf(plan).find((i) => i.key.includes("Header")) as InstanceOp;
+      const greys = (plan: LayerPlan) =>
+        header(plan).overrides.filter(
+          (o) => o.kind === "text" && o.runs.some((r) => r.color.r > 0.4 && r.color.r < 0.5)
+        );
+      const [home, , pricing] = merge.plans as LayerPlan[];
+      expect(greys(home as LayerPlan)).toEqual([]);
+      expect(greys(pricing as LayerPlan).map((o) => o.path)).toEqual([[2]]);
+    });
+
+    test("a header that differs by more than a text colour stays as it is", () => {
+      const merge = mergeDevices(
+        [...headerPage("/", "home", 300), ...headerPage("/pricing", "pricing", 400, true)],
+        { pages: PAGES }
+      );
+      // On Phone the pricing header has a sixth box: only Laptop joins.
+      const phone = merge.plans[3] as LayerPlan;
+      expect(headerKeyIn(phone)).toEqual([]);
+    });
+
     test("a header whose shape differs on Phone gets a variant per device", () => {
       const merge = mergeDevices(
         [...headerPage("/", "home", 300, true), ...headerPage("/pricing", "pricing", 400, true)],

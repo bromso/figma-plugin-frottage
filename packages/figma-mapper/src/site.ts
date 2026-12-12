@@ -1,5 +1,13 @@
 import type { CaptureComponent } from "@repo/capture-schema";
-import { buildForest, hugged, ownLook, placement, rootSize, type Tree } from "./components";
+import {
+  buildForest,
+  hugged,
+  ownLook,
+  placement,
+  rootSize,
+  type Tree,
+  uncoloured,
+} from "./components";
 import type { PlanOp } from "./plan";
 
 /** One device frame of one page of a site, as the site merge holds it before components. */
@@ -60,12 +68,14 @@ function sign(
     const places = node.children.map((c) => placement(c, node));
     const below = kids.map((k, n) => `${places[n]}${k.signature}`).join(",");
     const sizelessBelow = kids.map((k, n) => `${places[n]}${k.sizeless}`).join(",");
+    // A text's colour may differ between pages: the current page's nav link is its own colour.
+    const op = uncoloured(node.op);
     out.set(node.op.id, {
       node,
       index: i,
-      signature: intern(`${ownLook(node.op, hugged(node.op))}|${below}`),
-      rootSignature: intern(`${ownLook(node.op, rootSize(node))}|${below}`),
-      sizeless: intern(`${ownLook(node.op, ["w", "h"])}|${sizelessBelow}`),
+      signature: intern(`${ownLook(op, hugged(node.op))}|${below}`),
+      rootSignature: intern(`${ownLook(op, rootSize(node))}|${below}`),
+      sizeless: intern(`${ownLook(op, ["w", "h"])}|${sizelessBelow}`),
       layers: 1 + kids.reduce((n, k) => n + k.layers, 0),
       holdsMain: tags.get(node.op.id) === "main" || kids.some((k) => k.holdsMain),
     });
