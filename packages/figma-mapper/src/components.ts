@@ -29,6 +29,11 @@ export type Component = {
    * instance holds there is its own, not overrides of the main's.
    */
   slot?: number[];
+  /**
+   * The main's root, where its first occurrence is `tuned`: that occurrence's with the padding and
+   * effects of the variant's occurrences from the code.
+   */
+  root?: PlanOp;
 };
 
 export type Tree = {
@@ -49,6 +54,8 @@ export type Tree = {
   iconless?: boolean;
   /** The layer of an occurrence whose children fill its component's slot. */
   slotted?: boolean;
+  /** An occurrence whose root padding and effects are its own: an override on its instance. */
+  tuned?: boolean;
 };
 
 /** The node at a child-index path below `top`. */
@@ -284,6 +291,12 @@ function besides(base: Tree, node: Tree): { base: Tree; node: Tree; at: number }
   });
 }
 
+/** What a tuned occurrence sets on its instance, at `path`. */
+function rootOverride({ op }: Tree, path: number[]): PlanOverride[] {
+  if (op.op !== "frame" || !isAuto(op.layout)) return [];
+  return [{ path, kind: "root", padding: op.layout.padding, effects: op.effects }];
+}
+
 const samePath = (p: number[], q: number[]) =>
   p.length === q.length && p.every((n, i) => n === q[i]);
 
@@ -320,6 +333,8 @@ function overridesOf(
       base = node.component.occurrences[0] as Tree;
       swapped = true;
     }
+    // The instance's own is set once, by `instanceOp`: its main's first occurrence carries it too.
+    if (node !== occurrence && node.tuned) overrides.push(...rootOverride(node, path));
     if (node !== occurrence && node.properties) {
       const same = JSON.stringify(node.properties) === JSON.stringify(shown.properties);
       if (swapped || !same)
@@ -482,7 +497,7 @@ function instanceOp(
   slots: { path: number[]; node: Tree }[] = []
 ): PlanOp {
   const component = node.component as Component;
-  const first = (component.occurrences[0] as Tree).op;
+  const first = component.root ?? (component.occurrences[0] as Tree).op;
   const { x, y, w, h, childLayout } = node.op;
   // A component the code names gives its instances its name, as Figma does; the captured layer's
   // name is often a bare tag ("Div") or the occurrence's own text.
@@ -490,9 +505,12 @@ function instanceOp(
   const layout = first.op === "frame" ? first.layout : { mode: "NONE" as const };
   const { label } = component;
   // An instance's Label property shows its text; with `sources` the override stays, to bind it.
-  const overrides = overridesOf(node, sources, slots).filter(
-    (o) => sources || !label || o.kind !== "text" || !samePath(o.path, label)
-  );
+  const overrides = [
+    ...(node.tuned ? rootOverride(node, []) : []),
+    ...overridesOf(node, sources, slots).filter(
+      (o) => sources || !label || o.kind !== "text" || !samePath(o.path, label)
+    ),
+  ];
   return {
     op: "instance",
     id,
@@ -720,6 +738,10 @@ export function definition(
     } = op;
     return rest as PlanOp;
   });
+  // A tuned first occurrence's root is not the main's: its padding and effects are its own.
+  if (component.root && flat[0]) {
+    flat[0] = { ...component.root, id: flat[0].id, parent: flat[0].parent } as PlanOp;
+  }
   const holder = component.slot && nodeAt(first, component.slot);
   const [root, ...rest] = holder ? withSlot(flat, `${key}/${holder.op.id}`) : flat;
   const { childLayout: _placedByInstances, ...own } = root as Extract<PlanOp, { op: "frame" }>;

@@ -213,6 +213,40 @@ function rootLook(node: Tree, looks: Looks, bare: boolean, sized = false): strin
   return `${rootOwn(node, looks, sized)}|${below.join(",")}`;
 }
 
+/**
+ * `op` with the padding and effects of `like`, and their tokens: what a tuned occurrence's root
+ * would be as its variant's. A side it hugs moves by the padding's change.
+ */
+function rootLike(op: PlanOp, like: PlanOp): PlanOp {
+  if (op.op !== "frame" || like.op !== "frame") return op;
+  if (op.layout.mode === "NONE" || like.layout.mode === "NONE") return op;
+  const [top, right, bottom, left] = op.layout.padding;
+  const [t, r, b, l] = like.layout.padding;
+  const { padding: _own, ...gaps } = op.layout.spacingKeys ?? {};
+  const keys = {
+    ...gaps,
+    ...(like.layout.spacingKeys?.padding ? { padding: like.layout.spacingKeys.padding } : {}),
+  };
+  const { spacingKeys: _keys, ...layout } = op.layout;
+  const { effectStyleKey: _style, ...rest } = op;
+  const hugs = hugged(op);
+  return {
+    ...rest,
+    w: hugs.includes("w") ? op.w + (l + r) - (left + right) : op.w,
+    h: hugs.includes("h") ? op.h + (t + b) - (top + bottom) : op.h,
+    effects: like.effects,
+    ...(like.effectStyleKey !== undefined ? { effectStyleKey: like.effectStyleKey } : {}),
+    layout: {
+      ...layout,
+      padding: like.layout.padding,
+      ...(Object.keys(keys).length > 0 ? { spacingKeys: keys } : {}),
+    },
+  } as PlanOp;
+}
+
+/** An occurrence with its root as `like`'s, for comparing: its children are its own. */
+const treeLike = (node: Tree, like: Tree): Tree => ({ ...node, op: rootLike(node.op, like.op) });
+
 /** An occurrence's root as its look compares it, without its children. */
 function rootOwn(node: Tree, looks: Looks, sized: boolean): string {
   // The children say how many there are, the icon or not.
@@ -568,6 +602,13 @@ type Part = {
   values: [string, string][];
   /** Slot paths of the members that joined only with a slot. */
   slots: number[][];
+  /**
+   * The members whose root padding and effects are their own, each with the member from the code
+   * whose root its variant's is.
+   */
+  tunes: Map<Tree, Tree>;
+  /** The main as its variant's looks compare it: with that root, where it is tuned. */
+  ref: Tree;
 };
 
 /** An entry's variants against fixed axes; occurrences that look different are counted. */
@@ -592,27 +633,65 @@ function partsOf(side: Side, { kept, booleans }: Axes): { parts: Part[]; notJoin
     else if (side.bareOf(members[0] as Tree) === side.bareOf(node)) members.push(node);
     else if (!slotted(members, node, false)) notJoined++;
   }
+  const tunes = new Map<Tree, Tree>();
+  /**
+   * Joins `node` to the one variant it looks like but for its root's padding and effects, which
+   * Figma keeps on an instance. One that fits two this way could be either, so it joins neither.
+   */
+  const tuned = (node: Tree): boolean => {
+    const fits = [...groups.values()].filter((m) => {
+      const first = m[0] as Tree;
+      return rootLook(treeLike(node, first), side.looks, true, true) === side.sizedOf(first);
+    });
+    const members = fits.length === 1 ? fits[0] : undefined;
+    if (!members || rootLike(node.op, (members[0] as Tree).op) === node.op) return false;
+    tunes.set(node, members[0] as Tree);
+    members.push(node);
+    return true;
+  };
   for (const node of side.late) {
     // Nothing but the look ties it to a variant, so its size must match too.
     const members = [...groups.values()].find(
       (m) => side.sizedOf(m[0] as Tree) === side.sizedOf(node)
     );
     if (members) members.push(node);
-    else if (![...groups.values()].some((m) => slotted(m, node, true))) notJoined++;
+    else if ([...groups.values()].some((m) => slotted(m, node, true))) continue;
+    else if (!tuned(node)) notJoined++;
   }
+  /** A member as its variant's looks compare it. */
+  const shown = (node: Tree): Tree => {
+    const like = tunes.get(node);
+    return like ? treeLike(node, like) : node;
+  };
   // Each variant's main, and who joins it: with an icon, the same icon place as the main's.
   const parts: Part[] = [];
   for (const members of groups.values()) {
-    const main = members.find((m) => iconOf(m)) ?? (members[0] as Tree);
-    const full = rootLook(main, side.looks, false);
+    // One with the variant's own root where there is one: a tuned main borrows it.
+    const main =
+      members.find((m) => iconOf(m) && !tunes.has(m)) ??
+      members.find((m) => iconOf(m)) ??
+      (members[0] as Tree);
+    const ref = shown(main);
+    const full = rootLook(ref, side.looks, false);
     const joined = [main];
     for (const node of members) {
       if (node === main) continue;
-      if (!iconOf(node) || rootLook(node, side.looks, false) === full) joined.push(node);
+      if (!iconOf(node) || rootLook(shown(node), side.looks, false) === full) joined.push(node);
       else notJoined++;
     }
-    const values = kept.map((k): [string, string] => [capital(k), propValue(main, k)]);
-    parts.push({ side, main, members: joined, values, slots: slots.get(members) ?? [] });
+    // The first is from the code: a static one that became the main, for its icon, has no props.
+    const coded = members[0] as Tree;
+    const values = kept.map((k): [string, string] => [capital(k), propValue(coded, k)]);
+    const own = new Map(joined.flatMap((n) => (tunes.has(n) ? [[n, tunes.get(n) as Tree]] : [])));
+    parts.push({
+      side,
+      main,
+      members: joined,
+      values,
+      slots: slots.get(members) ?? [],
+      tunes: own as Map<Tree, Tree>,
+      ref,
+    });
   }
   return { parts, notJoined };
 }
@@ -698,7 +777,7 @@ function buildSet(
   // Each variant's main entry, and the others that look like it.
   const norm = (op: PlanOp) => bound(site ? uncoloured(op) : op, switches);
   const cross = newLooks(norm);
-  const crossLook = (part: Part, bare: boolean) => rootLook(part.main, cross, bare);
+  const crossLook = (part: Part, bare: boolean) => rootLook(part.ref, cross, bare);
   const sizeless = newLooks(norm, true);
   type Variant = { name: string; parts: Part[]; slot: number[] | undefined; sized: SizeAt[] };
   const variants: Variant[] = [];
@@ -741,7 +820,7 @@ function buildSet(
      */
     const joinsBySize = (part: Part): boolean => {
       if (!sizing || !iconOf(part.main) !== !iconOf(winner.main)) return false;
-      if (rootLook(part.main, sizeless, false) !== rootLook(winner.main, sizeless, false)) {
+      if (rootLook(part.ref, sizeless, false) !== rootLook(winner.ref, sizeless, false)) {
         return false;
       }
       const diffs = sizeDiffs(winner.main, part.main);
@@ -773,7 +852,7 @@ function buildSet(
         paths.push(...part.slots);
         continue;
       }
-      const path = slotPath(winner.main, part.main, cross, false);
+      const path = slotPath(winner.ref, part.ref, cross, false);
       if (path && fits(part)) {
         joined.push(part);
         paths.push(path, ...part.slots);
@@ -843,6 +922,7 @@ function buildSet(
       ...(label ? { label: label.path } : {}),
       ...(icon ? { iconAt } : {}),
       ...(slot ? { slot } : {}),
+      ...(winner.ref !== main ? { root: winner.ref.op } : {}),
     };
     // Read before the main's icon becomes an instance of its own component.
     for (const at of sized) {
@@ -866,6 +946,7 @@ function buildSet(
     for (const part of parts) {
       for (const node of part.members) {
         node.component = component;
+        if (part.tunes.has(node)) node.tuned = true;
         const holder = slot && nodeAt(node, slot);
         if (holder) holder.slotted = true;
         const own = iconOf(node);

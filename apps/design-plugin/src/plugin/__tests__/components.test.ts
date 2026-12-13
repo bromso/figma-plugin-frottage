@@ -589,6 +589,73 @@ test("a wrap override wraps a row's label in the room the row leaves it", async 
   expect(r.overrideFailures).toBe(0);
 });
 
+const shadowOf = (a: number) => ({
+  type: "DROP_SHADOW" as const,
+  color: { r: 0, g: 0, b: 0, a },
+  offset: { x: 0, y: 1 },
+  radius: 2,
+  spread: 0,
+});
+
+test("a root override sets the instance's own padding and effects, not its main's", async () => {
+  const { r, root } = await imported([
+    main("x-btn", {
+      w: 89,
+      h: 30,
+      layout: hStack({ padding: [9, 17, 9, 17] }),
+      effects: [shadowOf(0.05)],
+      childCount: 1,
+    }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 17, y: 9 }),
+    frame("root", null, { childCount: 2 }),
+    instance("a", "root", "x-btn", {
+      overrides: [{ path: [], kind: "root", padding: [9, 13, 9, 13], effects: [shadowOf(0.1)] }],
+    }),
+    instance("b", "root", "x-btn"),
+  ]);
+  const [a, b] = root.children as [FakeNode, FakeNode];
+  expect([a.paddingTop, a.paddingRight, a.paddingBottom, a.paddingLeft]).toEqual([9, 13, 9, 13]);
+  expect(a.effects).toMatchObject([{ type: "DROP_SHADOW", color: { a: 0.1 } }]);
+  expect([b.paddingLeft, a.main.paddingLeft]).toEqual([17, 17]);
+  expect(a.main.effects).toMatchObject([{ color: { a: 0.05 } }]);
+  expect(r.overrideFailures).toBe(0);
+});
+
+test("a root override's padding is inside a stroke the main counts in its layout", async () => {
+  const { root } = await imported([
+    main("x-btn", {
+      w: 89,
+      h: 30,
+      layout: hStack({ padding: [9, 17, 9, 17], strokesIncluded: true }),
+      strokes: {
+        color: { r: 0, g: 0, b: 0 },
+        opacity: 1,
+        weights: { top: 1, right: 1, bottom: 1, left: 1 },
+      },
+      childCount: 1,
+    }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 17, y: 9 }),
+    frame("root", null, { childCount: 1 }),
+    instance("a", "root", "x-btn", {
+      overrides: [{ path: [], kind: "root", padding: [9, 13, 9, 13], effects: [] }],
+    }),
+  ]);
+  const a = root.children[0] as FakeNode;
+  expect(a.main.paddingLeft).toBe(16);
+  expect([a.paddingTop, a.paddingRight, a.paddingBottom, a.paddingLeft]).toEqual([8, 12, 8, 12]);
+});
+
+test("a root override on a layer without auto layout counts as a failure", async () => {
+  const { r } = await imported([
+    main("x-row", { childCount: 0 }),
+    frame("root", null, { childCount: 1 }),
+    instance("a", "root", "x-row", {
+      overrides: [{ path: [], kind: "root", padding: [1, 1, 1, 1], effects: [] }],
+    }),
+  ]);
+  expect(r.overrideFailures).toBe(1);
+});
+
 test("a wrap override on a layer that is not text counts as a failure", async () => {
   const { r } = await imported([
     main("x-row", { layout: hStack(), childCount: 1 }),
