@@ -1832,6 +1832,20 @@ export function createApplier(api: PluginAPI) {
       if (node.type !== "TEXT") throw new Error("not text");
       node.textAutoResize = override.wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT";
       node.layoutSizingHorizontal = override.wraps ? "FILL" : "HUG";
+    } else if (override.kind === "root") {
+      // Figma keeps both on an instance (measured), and the instance hugs again by itself.
+      if (node.type !== "INSTANCE" || node.layoutMode === "NONE") throw new Error("no auto layout");
+      const inside = node.strokesIncludedInLayout;
+      const less = (px: number, stroke: number | typeof figma.mixed) =>
+        Math.max(0, px - (inside && typeof stroke === "number" ? stroke : 0));
+      const [top, right, bottom, left] = override.padding;
+      node.paddingTop = less(top, node.strokeTopWeight);
+      node.paddingRight = less(right, node.strokeRightWeight);
+      node.paddingBottom = less(bottom, node.strokeBottomWeight);
+      node.paddingLeft = less(left, node.strokeLeftWeight);
+      // The main's linked style would put its own shadows back.
+      if (node.effectStyleId) await node.setEffectStyleIdAsync("");
+      node.effects = effects(override.effects);
     } else if (override.kind === "swap") {
       const main = mainOf(override.key);
       if (!main || node.type !== "INSTANCE") throw new Error("nothing to swap");

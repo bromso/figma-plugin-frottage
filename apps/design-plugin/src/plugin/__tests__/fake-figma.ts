@@ -554,6 +554,12 @@ export function fakeFigma(opts: Options = {}) {
       to.layoutSizingHorizontal = "FIXED";
       to.layoutSizingVertical = "FIXED";
       for (const key of AUTO_LAYOUT_FIELDS) to[key] = from[key];
+      // As in Figma: an instance counts its main's stroke in its layout where the main does.
+      to.strokes = from.strokes;
+      for (const side of ["Top", "Right", "Bottom", "Left"]) {
+        to[`stroke${side}Weight`] = from[`stroke${side}Weight`];
+      }
+      to.strokesIncludedInLayout = from.strokesIncludedInLayout;
     }
     to.width = from.width;
     to.height = from.height;
