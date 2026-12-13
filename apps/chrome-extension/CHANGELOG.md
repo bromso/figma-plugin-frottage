@@ -1,5 +1,15 @@
 # @repo/chrome-extension
 
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-dom@0.23.2
+  - @repo/ui@2.15.8
+  - @repo/capture-schema@0.23.2
+  - @repo/component-probe@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes
