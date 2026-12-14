@@ -1,5 +1,13 @@
 # @repo/figma-mapper
 
+## 0.23.2
+
+### Patch Changes
+
+- [#117](https://github.com/bromso/figma-plugin-frottage/pull/117) [`c58dac4`](https://github.com/bromso/figma-plugin-frottage/commit/c58dac464116b90510c474259f2cd78f3755a962) Thanks [@bromso](https://github.com/bromso)! - A button that only a `data-slot` marker names, and that differs from one variant only in its own padding and shadow, is now an instance of that variant with both set on the instance. On shadcn pages this is the button that holds an icon beside its label.
+- Updated dependencies []:
+  - @repo/capture-schema@0.23.2
+
 ## 0.23.1
 
 ### Patch Changes
