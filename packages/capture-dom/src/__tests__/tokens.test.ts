@@ -44,6 +44,15 @@ describe("isTokenValue", () => {
   test("the browser's verdict never overrules a long value", () => {
     expect(isTokenValue(`#${"a".repeat(200)}`, () => true)).toBe(false);
   });
+
+  // `CSS.supports("color", "initial")` holds in a browser, so `isColor` alone would take them.
+  test.each(["initial", "inherit", "unset", "revert", "revert-layer", "INITIAL"])(
+    "a CSS-wide keyword is no value: %s",
+    (value) => {
+      expect(isTokenValue(value, () => true)).toBe(false);
+      expect(isTokenValue(`var(--a, ${value})`, () => true)).toBe(false);
+    }
+  );
 });
 
 describe("isTokenValue with calc and modern colors", () => {

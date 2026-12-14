@@ -47,6 +47,21 @@ describe("readThemes", () => {
     expect(themes(".a .dark{--x:1px}")).toBeUndefined();
   });
 
+  test("Tailwind's color-scheme utilities are no themes", () => {
+    // As Lightning CSS compiles them, with its light-dark() switches. A browser takes `initial`
+    // as a color.
+    const css =
+      ":root{--lightningcss-light:initial;--lightningcss-dark: ;--bg:#fff}" +
+      ".scheme-dark{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}" +
+      ".scheme-light{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light}" +
+      ".scheme-only-dark{--lightningcss-light: ;--lightningcss-dark:initial}";
+    const win = new Window();
+    const doc = win.document as unknown as Document;
+    doc.head.innerHTML = `<style>${css}</style>`;
+    const browser = (v: string) => isColor(v) || v === "initial";
+    expect(readThemes(doc, doc.documentElement, browser).themes).toBeUndefined();
+  });
+
   test("matches whole words only", () => {
     expect(
       themes(".highlight{--x:#fff}.lightbox{--x:#fff}.modern{--x:#fff}.nightly{--x:#fff}")
