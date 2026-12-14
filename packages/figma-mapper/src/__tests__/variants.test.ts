@@ -15,7 +15,7 @@ const white = { r: 1, g: 1, b: 1, a: 1 };
 const black = { r: 0, g: 0, b: 0, a: 1 };
 const red = { r: 1, g: 0, b: 0, a: 1 };
 
-const row = (pad: number): Pick<ElementNode, "layout"> => ({
+const row = (pad: number, padX = pad): Pick<ElementNode, "layout"> => ({
   layout: {
     display: "flex",
     flexDirection: "row",
@@ -24,7 +24,7 @@ const row = (pad: number): Pick<ElementNode, "layout"> => ({
     alignItems: "flex-start",
     gap: [0, 0],
     position: "static",
-    padding: [pad, pad, pad, pad],
+    padding: [pad, padX, pad, padX],
     margin: [0, 0, 0, 0],
     order: 0,
     grow: 0,
@@ -48,8 +48,14 @@ type ButtonOptions = {
   bg?: typeof white;
   /** Padding: an icon button has less. */
   pad?: number;
+  /** Side padding, where it is not `pad`: a button holding an icon has less. */
+  padX?: number;
   label?: string;
   icon?: string;
+  /** The icon comes after the label. */
+  trailing?: boolean;
+  /** The alpha of a drop shadow of its own. */
+  shadow?: number;
   found?: Partial<CaptureComponent>;
 };
 
@@ -57,31 +63,46 @@ type ButtonOptions = {
 function button(
   id: string,
   props: CaptureComponent["props"],
-  { bg = white, pad = 16, label, icon, found = {} }: ButtonOptions = {}
+  {
+    bg = white,
+    pad = 16,
+    padX = pad,
+    label,
+    icon,
+    trailing,
+    shadow,
+    found = {},
+  }: ButtonOptions = {}
 ): ElementNode {
   const base = el(id, [0, 0]);
   const text = label ?? id;
-  const at = icon ? pad + 16 : pad;
+  const at = icon && !trailing ? padX + 16 : padX;
+  const glyph = icon ? [svg(`${id}-i`, icon, trailing ? padX + 40 : padX, pad)] : [];
   const children: CaptureNode[] = [
-    ...(icon ? [svg(`${id}-i`, icon, pad, pad)] : []),
+    ...(trailing ? [] : glyph),
     textNode(`${id}-t`, {
       text,
       box: { x: at, y: pad, w: 40, h: 16 },
       lines: [{ x: at, y: pad, w: 40, h: 16 }],
       runs: [run({ end: text.length })],
     }),
+    ...(trailing ? glyph : []),
   ];
+  const boxShadows =
+    shadow === undefined
+      ? base.style.boxShadows
+      : [{ inset: false, x: 0, y: 1, blur: 2, spread: 0, color: { ...black, a: shadow } }];
   return el(
     id,
     [0, 0],
     children,
     {
       semantic: { tag: "button" },
-      ...row(pad),
-      style: { ...base.style, backgroundColor: bg },
+      ...row(pad, padX),
+      style: { ...base.style, backgroundColor: bg, boxShadows },
       component: { source: "react", name: "Button", props, ...found },
     },
-    [at + 40 + pad, 16 + 2 * pad]
+    [padX + 40 + (icon ? 16 : 0) + padX, 16 + 2 * pad]
   );
 }
 
@@ -204,6 +225,108 @@ describe("a set from the page's components", () => {
     expect(p.report.warnings).toContain(
       "1 button looks different from its Button variant and stays as it is."
     );
+  });
+
+  describe("a static button with its own padding and shadow", () => {
+    const ARROW = '<svg viewBox="0 0 16 16"><path d="M0 8h16"/></svg>';
+    const stories = (extra: ButtonOptions = {}) =>
+      button(
+        "s",
+        {},
+        {
+          bg: white,
+          padX: 12,
+          label: "S",
+          icon: ARROW,
+          trailing: true,
+          shadow: 0.1,
+          found: { source: "marker" },
+          ...extra,
+        }
+      );
+    /** Two variants that differ in more than their padding. */
+    const pair = () => [
+      button("b", { variant: "outline" }, { bg: white, label: "B" }),
+      button("c", {}, { bg: black, label: "C" }),
+    ];
+    const outline = "set:Button|Variant=outline";
+
+    test("joins the one variant it otherwise looks like, with both as an override", () => {
+      const p = plan([...pair(), stories()]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(instance(p, "s")?.overrides).toEqual([
+        {
+          path: [],
+          kind: "root",
+          padding: [16, 12, 16, 12],
+          effects: [expect.objectContaining({ type: "DROP_SHADOW" })],
+        },
+      ]);
+      expect(p.report.warnings.filter((w) => w.includes("looks different"))).toEqual([]);
+    });
+
+    test("the main keeps the padding and shadow of the button the code names", () => {
+      const p = plan([...pair(), stories()]);
+      const root = main(p, outline);
+      expect(root?.layout).toMatchObject({ padding: [16, 16, 16, 16] });
+      expect(root?.effects).toEqual([]);
+      // It hugs: 16 + label 40 + icon 16 + 16, where the static button's own is 8 narrower.
+      expect(root?.w).toBe(88);
+      expect(instance(p, "s")?.w).toBe(80);
+    });
+
+    test("its icon is the variant's, shown or not", () => {
+      const p = plan([...pair(), stories()]);
+      expect(main(p, outline)?.component?.properties).toContainEqual({
+        type: "BOOLEAN",
+        name: "Show icon",
+        path: [1],
+        default: true,
+      });
+      expect(instance(p, "s")?.properties).toMatchObject({ Label: "S", "Show icon": true });
+      expect(instance(p, "b")?.properties).toMatchObject({ Label: "B", "Show icon": false });
+      expect(instance(p, "b")?.overrides).toEqual([]);
+    });
+
+    test("without an icon it joins the same way", () => {
+      const p = plan([...pair(), stories({ icon: undefined, trailing: false })]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(instance(p, "s")?.overrides).toEqual([
+        expect.objectContaining({ kind: "root", padding: [16, 12, 16, 12] }),
+      ]);
+      expect(main(p, outline)?.layout).toMatchObject({ padding: [16, 16, 16, 16] });
+    });
+
+    test("another background as well keeps it as it is", () => {
+      const p = plan([...pair(), stories({ bg: red })]);
+      expect(instance(p, "s")).toBeUndefined();
+      expect(p.report.warnings).toContain(
+        "1 button looks different from its Button variant and stays as it is."
+      );
+    });
+
+    test("one that fits two variants this way joins neither", () => {
+      // Outline at size icon and at size default differ in their padding alone.
+      const p = plan([
+        ...mainline(),
+        button("s", {}, { bg: white, pad: 12, label: "S", found: { source: "marker" } }),
+      ]);
+      expect(instance(p, "s")).toBeUndefined();
+      expect(p.report.warnings).toContain(
+        "1 button looks different from its Button variant and stays as it is."
+      );
+    });
+
+    test("a button the code gives props to still has to look like its variant", () => {
+      const p = plan([
+        ...mainline(),
+        button("e", { variant: "outline" }, { bg: white, padX: 12, label: "E" }),
+      ]);
+      expect(instance(p, "e")).toBeUndefined();
+      expect(p.report.warnings).toContain(
+        "1 button looks different from its Button variant and stays as it is."
+      );
+    });
   });
 
   test("a prop that changes nothing in the look is no variant property", () => {

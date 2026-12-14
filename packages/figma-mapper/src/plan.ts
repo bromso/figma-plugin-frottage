@@ -180,7 +180,18 @@ export type PlanOverride =
    */
   | { path: number[]; kind: "wrap"; wraps: boolean }
   /** A nested instance of a set's variant: its `Label`, `Show icon` and `Icon` values. */
-  | { path: number[]; kind: "properties"; properties: PlanPropertyValues };
+  | { path: number[]; kind: "properties"; properties: PlanPropertyValues }
+  /**
+   * The padding, as a frame's `layout.padding`, and the effects of the instance at `path` itself,
+   * where a static occurrence has its own: Figma keeps both on an instance. An empty path is the
+   * instance that carries the override.
+   */
+  | {
+      path: number[];
+      kind: "root";
+      padding: [number, number, number, number];
+      effects: PlanEffect[];
+    };
 
 /** An instance's component property values by property name, as `PlanComponentProperty` names them. */
 export type PlanPropertyValues = Record<string, string | boolean>;
