@@ -1,5 +1,14 @@
 # @repo/design-plugin
 
+## 0.23.3
+
+### Patch Changes
+
+- [#119](https://github.com/bromso/figma-plugin-frottage/pull/119) [`608342e`](https://github.com/bromso/figma-plugin-frottage/commit/608342ed3502759a8af2c7bfe495e07f993ce186) Thanks [@bromso](https://github.com/bromso)! - A variant that arrives after its component set was already made now joins the set with its layers in place. Before, its state variant could come out empty or be missing, and its Label property was not connected, as on MUI's ButtonBase.
+- Updated dependencies []:
+  - @repo/ui@2.15.9
+  - @repo/common@2.15.9
+
 ## 0.23.2
 
 ### Patch Changes

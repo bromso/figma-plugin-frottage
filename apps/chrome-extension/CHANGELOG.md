@@ -1,5 +1,16 @@
 # @repo/chrome-extension
 
+## 0.23.3
+
+### Patch Changes
+
+- [#120](https://github.com/bromso/figma-plugin-frottage/pull/120) [`fdde5ea`](https://github.com/bromso/figma-plugin-frottage/commit/fdde5ea26e7671d929f2a612cf1bec1d94c05ae2) Thanks [@bromso](https://github.com/bromso)! - `initial`, `inherit` and the other CSS-wide keywords are no longer read as colour values. Tailwind's `scheme-*` utilities, which Lightning CSS compiles to `--lightningcss-dark: initial` switches, were listed as colour modes ("Scheme dark", "Scheme only light", …).
+- Updated dependencies [[`fdde5ea`](https://github.com/bromso/figma-plugin-frottage/commit/fdde5ea26e7671d929f2a612cf1bec1d94c05ae2)]:
+  - @repo/capture-dom@0.23.3
+  - @repo/capture-schema@0.23.3
+  - @repo/component-probe@0.23.3
+  - @repo/ui@2.15.9
+
 ## 0.23.2
 
 ### Patch Changes
