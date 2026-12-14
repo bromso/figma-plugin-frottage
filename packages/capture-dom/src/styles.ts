@@ -91,6 +91,12 @@ function isCalcBody(body: string, isColor: (value: string) => boolean, depth: nu
 }
 
 /**
+ * Keywords every property takes. They are no value of their own, yet `CSS.supports("color", …)`
+ * holds for each: Lightning CSS's `--lightningcss-dark: initial` switch would read as a colour.
+ */
+const CSS_WIDE = /^(?:initial|inherit|unset|revert|revert-layer)$/i;
+
+/**
  * Whether a custom property's value may be stored: a color, a length, a `var()` chain ending in
  * one, or a `calc()` of those, within 200 characters. The rest (fonts, URLs, session tokens) is no
  * use to Figma and may not be the page's to give. `isColor` is `CSS.supports("color", value)` in
@@ -98,7 +104,7 @@ function isCalcBody(body: string, isColor: (value: string) => boolean, depth: nu
  */
 export function isTokenValue(value: string, isColor: (value: string) => boolean): boolean {
   const v = value.trim();
-  if (v === "" || v.length > MAX_TOKEN_VALUE) return false;
+  if (v === "" || v.length > MAX_TOKEN_VALUE || CSS_WIDE.test(v)) return false;
   const chain = VAR_CHAIN.exec(v);
   if (chain) return chain[1] === undefined || isTokenValue(chain[1], isColor);
   if (/^calc\(/i.test(v)) {
