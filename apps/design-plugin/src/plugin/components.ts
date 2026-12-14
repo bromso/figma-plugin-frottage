@@ -289,6 +289,11 @@ export function createComponentSet(
   const pendingStates: { key: string; node: InstanceNode; state: string }[] = [];
   let finished = false;
   let layoutFailed = false;
+  /**
+   * Mains that came after their group was made, until their layers are in: `adopt` takes a main
+   * as its frame alone, and a copy for a state, or a property, needs the layers below it.
+   */
+  let late: string[] = [];
   /** The file's sets, read once, when the first set looks for its own. */
   let fileSets: ComponentSetNode[] | null = null;
 
@@ -738,6 +743,23 @@ export function createComponentSet(
     addProperties(group, set, members);
   }
 
+  /**
+   * Has the late mains join their groups, all or only `key`: at the next main, the one before is
+   * whole, and so is one an instance asks for.
+   */
+  function settle(key?: string) {
+    const due = late.filter((k) => key === undefined || k === key);
+    if (due.length === 0) return;
+    late = late.filter((k) => !due.includes(k));
+    for (const k of due) {
+      const group = groupOf.get(k);
+      const node = mains.get(k);
+      if (!group || !node) continue;
+      if (group.set) join(group, group.set, membersOf(group, [k]));
+      else addProperties(group, node, membersOf(group, [k]));
+    }
+  }
+
   /** Sets a plain main's instance to a state its State set has. */
   function showState(key: string, node: InstanceNode, state: string) {
     if (!hoverSets.has(key) || !madeStates.get(key)?.has(state)) return;
@@ -752,6 +774,7 @@ export function createComponentSet(
   function finishAll() {
     if (finished) return;
     finished = true;
+    settle();
     for (const group of groups.values()) finish(group);
     for (const key of order) {
       if (groupOf.has(key)) continue;
@@ -804,13 +827,16 @@ export function createComponentSet(
 
     /** A main by key. A set is made the first time one of its variants is asked for. */
     main(key: string): ComponentNode | undefined {
+      settle(key);
       const group = groupOf.get(key);
       if (group) finish(group);
       return mains.get(key);
     },
 
-    /** Takes in a finished main. The first one brings the section. */
+    /** Takes in a main, as its frame: its layers follow. The first one brings the section. */
     adopt(key: string, node: ComponentNode, def: Definition) {
+      // A new main: the one before it has its layers.
+      settle();
       if (!section) {
         section = api.createSection();
         section.name = options.sectionName ?? `${rootName} components`;
@@ -843,9 +869,8 @@ export function createComponentSet(
       }
       group.keys.push(key);
       groupOf.set(key, group);
-      // A variant after its set was made joins it.
-      if (group.done && group.set) join(group, group.set, membersOf(group, [key]));
-      else if (group.done) addProperties(group, node, membersOf(group, [key]));
+      // A variant after its set was made joins it, once its layers are in.
+      if (group.done) late.push(key);
     },
 
     /**
