@@ -1,5 +1,12 @@
 # @repo/figma-mapper
 
+## 0.23.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.23.3
+
 ## 0.23.2
 
 ### Patch Changes
