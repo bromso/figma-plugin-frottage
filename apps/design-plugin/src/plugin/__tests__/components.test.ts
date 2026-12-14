@@ -1238,6 +1238,39 @@ test("a nested instance in another definition keeps working after its main joins
   expect(wrap.children[0].main.parent.type).toBe("COMPONENT_SET");
 });
 
+test("a variant that comes after its set was made joins it whole, with its label", async () => {
+  const variant = (value: string, state: "hover" | "focus") => ({
+    key: `set:Base|Checked=${value}`,
+    name: `Checked=${value}`,
+    set: { key: "set:Base", name: "Base", values: [["Checked", value]] as [string, string][] },
+    properties: [{ type: "TEXT" as const, name: "Label" as const, path: [0], default: "Base" }],
+    [state]: [{ path: [0], textColor: { ...BLUE, a: 1 } }],
+  });
+  const { f, r } = await imported([
+    main("on", { childCount: 1, component: variant("true", "hover") }),
+    text("on/t", "on/n", "On"),
+    // An instance in another definition asks for the set before its second variant is in.
+    main("x-wrap", { childCount: 1 }),
+    instance("x-wrap/i", "x-wrap/n", "set:Base|Checked=true"),
+    main("off", { childCount: 1, component: variant("false", "focus") }),
+    text("off/t", "off/n", "Off"),
+    frame("root", null, { childCount: 1 }),
+    instance("a", "root", "set:Base|Checked=false", { properties: { Label: "Products" } }),
+  ]);
+  const [set] = setsOf(f).filter((s) => s.name === "Base") as [FakeNode];
+  const off = (set.children as FakeNode[]).filter((v) => v.name.startsWith("Checked=false"));
+  expect(off.map((v) => v.name)).toEqual([
+    "Checked=false, State=Default",
+    "Checked=false, State=Focus",
+  ]);
+  for (const v of off) {
+    expect(v.children.map((c: FakeNode) => c.characters)).toEqual(["Off"]);
+    expect(v.children[0].componentPropertyReferences?.characters).toMatch(/^Label#/);
+  }
+  expect(r).toMatchObject({ hoverFailures: 0, failedOps: 0, overrideFailures: 0 });
+  expect(r.componentNotes).toEqual([]);
+});
+
 test("a clone is made per component, not per instance", async () => {
   const f = fakeFigma();
   const a = createApplier(f.figma);
