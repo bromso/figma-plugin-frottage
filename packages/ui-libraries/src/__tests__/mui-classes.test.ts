@@ -61,6 +61,19 @@ test("parts and layout pieces are not components", () => {
     expect(muiComponent(el(c))).toBeNull();
 });
 
+test("ButtonBase, the unstyled button under every MUI control, is no component", () => {
+  // A site's own button built on it, and a Switch's thumb.
+  for (const c of [
+    "MuiButtonBase-root css-1x",
+    "MuiButtonBase-root MuiSwitch-switchBase MuiSwitch-colorPrimary PrivateSwitchBase-root Mui-checked",
+  ])
+    expect(muiComponent(el(c))).toBeNull();
+  expect(isMuiComponentName("ButtonBase")).toBe(false);
+  expect(mui.primitives).toContain("ButtonBase");
+  // What is built on it keeps its own name.
+  expect(muiComponent(el("MuiButtonBase-root MuiIconButton-root"))?.name).toBe("IconButton");
+});
+
 test("MUI X trees, charts, gauges and date-picker parts are not components", () => {
   for (const name of [
     "RichTreeView",

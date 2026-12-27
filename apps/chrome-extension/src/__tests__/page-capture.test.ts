@@ -214,12 +214,15 @@ describe("injectCapture", () => {
     const doc = taggedPage();
     const clear = calls[0] as { func: (attr: string) => void; args: [string] };
     const g = globalThis as { document?: Document };
+    const had = "document" in g;
     const before = g.document;
     g.document = doc;
     try {
       clear.func(...clear.args);
     } finally {
-      g.document = before;
+      // Left as an undefined global, it would look set to a later test file's page setup.
+      if (had) g.document = before;
+      else delete g.document;
     }
     expect(tags(doc)).toBe(0);
   });
