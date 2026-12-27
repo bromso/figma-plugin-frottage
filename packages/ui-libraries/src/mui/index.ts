@@ -1,5 +1,5 @@
 import type { LibraryAdapter } from "../types";
-import { muiComponent } from "./classes";
+import { MUI_PRIMITIVES, muiComponent } from "./classes";
 import { muiCodeTheme, muiThemeFromCode, muiThemeFromCss } from "./theme";
 
 const ROOT = /(?:^|\s)Mui[A-Z][A-Za-z0-9]*-root(?:\s|$)/;
@@ -19,6 +19,7 @@ export const mui: LibraryAdapter = {
     return false;
   },
   component: muiComponent,
+  primitives: MUI_PRIMITIVES,
   codeTheme: muiCodeTheme,
   themeFromCode: muiThemeFromCode,
   themeFromCss: muiThemeFromCss,

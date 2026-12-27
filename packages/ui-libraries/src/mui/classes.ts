@@ -30,6 +30,9 @@ const NOT_COMPONENTS = new Set([
   "Fade",
   "Grow",
   "Backdrop",
+  // The unstyled button under every MUI control: a Switch's thumb is one, and so is whatever a
+  // site builds on it, so the name says nothing about what the element is.
+  "ButtonBase",
   // MUI X: trees, gauges and date-picker parts are drawn pieces, not components to reuse.
   "RichTreeView",
   "SimpleTreeView",
@@ -43,6 +46,9 @@ const NOT_COMPONENTS = new Set([
 // MUI X prefixes and suffixes: charts (`ChartsAxis`, `LineChart`), the data grid, picker parts.
 const NOT_PREFIXES = ["Charts", "DataGrid", "Pickers"];
 const NOT_SUFFIXES = ["Chart"];
+
+// Code names that are no component on a MUI page, where a site's own component above one is.
+export const MUI_PRIMITIVES: readonly string[] = ["ButtonBase"];
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 

@@ -228,7 +228,7 @@ test("a page with three Chakra elements is Chakra UI", () => {
   expect(detectLibrary(document)?.id).toBe("chakra");
 });
 
-test("Chakra UI lists its layout and text primitives; the other libraries list none", () => {
+test("Chakra UI lists its layout and text primitives, MUI its unstyled button; Bootstrap and Ant Design list none", () => {
   expect(adapterById("chakra")?.primitives).toEqual([
     "Box",
     "Flex",
@@ -262,7 +262,8 @@ test("Chakra UI lists its layout and text primitives; the other libraries list n
     "Show",
     "ClientOnly",
   ]);
-  for (const id of ["mui", "bootstrap", "antd"]) {
+  expect(adapterById("mui")?.primitives).toEqual(["ButtonBase"]);
+  for (const id of ["bootstrap", "antd"]) {
     expect(adapterById(id)).toBeDefined();
     expect(adapterById(id)?.primitives).toBeUndefined();
   }
