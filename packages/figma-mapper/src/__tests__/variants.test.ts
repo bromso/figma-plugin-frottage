@@ -44,6 +44,17 @@ const svg = (id: string, markup: string, x = 0, y = 0): CaptureNode => ({
   markup,
 });
 
+/** White fading out to the right, over whatever is behind it. */
+const FADE = {
+  type: "linear-gradient" as const,
+  css: "linear-gradient(90deg, a, b)",
+  angle: 90,
+  stops: [
+    { position: 0, color: { r: 1, g: 1, b: 1, a: 1 } },
+    { position: 1, color: { r: 1, g: 1, b: 1, a: 0 } },
+  ],
+};
+
 type ButtonOptions = {
   bg?: typeof white;
   /** Padding: an icon button has less. */
@@ -56,6 +67,18 @@ type ButtonOptions = {
   trailing?: boolean;
   /** The alpha of a drop shadow of its own. */
   shadow?: number;
+  /** A gradient drawn over the background. */
+  gradient?: boolean;
+  /** Clips what overflows it. */
+  clip?: boolean;
+  /** A height of its own, where its content does not give it. */
+  height?: number;
+  /** A width of its own, where its content does not give it. */
+  width?: number;
+  /** Its label's `text-align`: a `<button>` centres its text, a link styled as one does not. */
+  align?: string;
+  /** Its label's lines, each as high as one line of text. */
+  lines?: number;
   found?: Partial<CaptureComponent>;
 };
 
@@ -71,6 +94,12 @@ function button(
     icon,
     trailing,
     shadow,
+    gradient,
+    clip,
+    height,
+    width,
+    align = "left",
+    lines = 1,
     found = {},
   }: ButtonOptions = {}
 ): ElementNode {
@@ -82,9 +111,9 @@ function button(
     ...(trailing ? [] : glyph),
     textNode(`${id}-t`, {
       text,
-      box: { x: at, y: pad, w: 40, h: 16 },
-      lines: [{ x: at, y: pad, w: 40, h: 16 }],
-      runs: [run({ end: text.length })],
+      box: { x: at, y: pad, w: 40, h: 16 * lines },
+      lines: Array.from({ length: lines }, (_, i) => ({ x: at, y: pad + 16 * i, w: 40, h: 16 })),
+      runs: [run({ end: text.length, align })],
     }),
     ...(trailing ? glyph : []),
   ];
@@ -99,10 +128,16 @@ function button(
     {
       semantic: { tag: "button" },
       ...row(pad, padX),
-      style: { ...base.style, backgroundColor: bg, boxShadows },
+      style: {
+        ...base.style,
+        backgroundColor: bg,
+        boxShadows,
+        ...(gradient ? { backgroundImages: [FADE] } : {}),
+        ...(clip ? { overflow: "hidden" } : {}),
+      },
       component: { source: "react", name: "Button", props, ...found },
     },
-    [padX + 40 + (icon ? 16 : 0) + padX, 16 + 2 * pad]
+    [width ?? padX + 40 + (icon ? 16 : 0) + padX, height ?? 16 * lines + 2 * pad]
   );
 }
 
@@ -326,6 +361,120 @@ describe("a set from the page's components", () => {
       expect(p.report.warnings).toContain(
         "1 button looks different from its Button variant and stays as it is."
       );
+    });
+  });
+
+  describe("a static button with a fill on top, clipping or a height it hugs", () => {
+    /** Two variants that differ in more than their padding; the outline one has a fixed height. */
+    const pair = (over: ButtonOptions = {}) => [
+      button("b", { variant: "outline" }, { bg: white, label: "B", ...over }),
+      button("c", {}, { bg: black, label: "C" }),
+    ];
+    const built = (extra: ButtonOptions = {}) =>
+      button("s", {}, { bg: white, label: "S", found: { source: "marker" }, ...extra });
+    const outline = "set:Button|Variant=outline";
+    const root = (p: LayerPlan) => instance(p, "s")?.overrides.find((o) => o.kind === "root");
+
+    test("a gradient over its variant's own fill is the instance's", () => {
+      const p = plan([...pair(), built({ gradient: true })]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(root(p)).toMatchObject({
+        fills: [{ type: "SOLID" }, { type: "GRADIENT_LINEAR" }],
+      });
+      expect(main(p, outline)?.fills).toMatchObject([{ type: "SOLID" }]);
+      expect(main(p, outline)?.fills).toHaveLength(1);
+      expect(p.report.warnings.filter((w) => w.includes("looks different"))).toEqual([]);
+    });
+
+    test("a gradient over another background keeps it as it is", () => {
+      const p = plan([...pair(), built({ gradient: true, bg: red })]);
+      expect(instance(p, "s")).toBeUndefined();
+      expect(p.report.warnings).toContain(
+        "1 button looks different from its Button variant and stays as it is."
+      );
+    });
+
+    test("a variant with a gradient does not take a button without it", () => {
+      const p = plan([...pair({ gradient: true }), built()]);
+      expect(instance(p, "s")).toBeUndefined();
+    });
+
+    test("clipping its content is the instance's", () => {
+      const p = plan([...pair(), built({ clip: true })]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(root(p)).toMatchObject({ clips: true });
+      expect(main(p, outline)?.clips).toBe(false);
+    });
+
+    test("a height it hugs, where its variant's is fixed, is the instance's", () => {
+      // The variant is 2 px shorter than its content, as a fixed-height button with a border is.
+      const p = plan([...pair({ height: 46 }), built()]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(root(p)).toMatchObject({ hugs: ["h"] });
+      expect(main(p, outline)?.layout).toMatchObject({ sizingV: "FIXED" });
+      expect(main(p, outline)?.h).toBe(46);
+      expect(instance(p, "s")?.h).toBe(48);
+    });
+
+    test("a fixed height of its own keeps it as it is", () => {
+      const p = plan([...pair({ height: 46 }), built({ height: 60 })]);
+      expect(instance(p, "s")).toBeUndefined();
+    });
+
+    test("a width of its own, where its variant hugs, is the instance's", () => {
+      // Narrower than its content, as a button its container squeezes is.
+      const p = plan([...pair(), built({ width: 60, clip: true })]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(root(p)).toMatchObject({ ownWidth: true, clips: true });
+      expect(instance(p, "s")).toMatchObject({ w: 60, resize: true });
+      expect(main(p, outline)?.layout).toMatchObject({ sizingH: "HUG" });
+      expect(main(p, outline)?.w).toBe(72);
+    });
+
+    test("one that differs in its label's alignment alone joins with nothing overridden", () => {
+      const p = plan([...pair({ align: "center" }), built()]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(instance(p, "s")?.overrides).toEqual([]);
+    });
+
+    test("a height of its own, where its variant hugs, is another size: it stays as it is", () => {
+      const p = plan([...pair(), built({ height: 60 })]);
+      expect(instance(p, "s")).toBeUndefined();
+      expect(p.report.warnings).toContain(
+        "1 button looks different from its Button variant and stays as it is."
+      );
+    });
+
+    test("a one-line label takes its variant's alignment, which draws the same", () => {
+      // A link styled as a button: its text is not centred as a `<button>`'s is.
+      const p = plan([...pair({ align: "center" }), built({ gradient: true })]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(instance(p, "s")?.properties?.Label).toBe("S");
+    });
+
+    test("a label on two lines keeps its own alignment, so the button stays as it is", () => {
+      const p = plan([...pair({ align: "center" }), built({ gradient: true, lines: 2 })]);
+      expect(instance(p, "s")).toBeUndefined();
+    });
+
+    test("all of them at once, with its own padding and shadow", () => {
+      const p = plan([
+        ...pair({ height: 46 }),
+        built({ gradient: true, clip: true, padX: 12, shadow: 0.1 }),
+      ]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(root(p)).toEqual({
+        path: [],
+        kind: "root",
+        padding: [16, 12, 16, 12],
+        effects: [expect.objectContaining({ type: "DROP_SHADOW" })],
+        fills: [
+          expect.objectContaining({ type: "SOLID" }),
+          expect.objectContaining({ type: "GRADIENT_LINEAR" }),
+        ],
+        clips: true,
+        hugs: ["h"],
+      });
     });
   });
 
