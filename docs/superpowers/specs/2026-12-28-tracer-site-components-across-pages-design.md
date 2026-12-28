@@ -66,11 +66,16 @@ A button named only by its marker joins only a variant coded in its own frame. I
 blocks the footer, so this step is about the remaining "buttons look different" count on
 multi-page imports. To be measured again before building; it may prove not worth a change.
 
-## Step three: one footer across devices
+## Step three (built): one footer across devices
 
-Where element keys do not match across devices, match a part by its landmark when each frame has
-exactly one of it, so `Footer`, `Footer 2` and `Footer 3` become one component, or one set with a
-`Device` property where the layout differs.
+Element keys stay the first way to join a part across devices. After that, parts on different
+devices that stand for the same landmark (`landmarkOf`: header, footer, navigation, sidebar) are
+one part when every device has exactly one part of that landmark. A device with two of them
+leaves all of them apart, and a part without a landmark is joined by key only.
+
+Measured on the 18 captures: `Footer`, `Footer 2` and `Footer 3` are one `Footer` set with a
+`Device` property on both sites, an instance in all nine frames. Nothing else in the reports
+changed.
 
 ## Left to the builder
 
