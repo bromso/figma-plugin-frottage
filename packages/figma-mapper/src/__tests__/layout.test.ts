@@ -494,6 +494,20 @@ describe("align-items", () => {
   test("boxes that do not sit where align-items says are NONE", () => {
     expect(inferLayout(row({ alignItems: "center" }), tall(0))).toEqual({ mode: "NONE" });
   });
+  test("a child nudged 2 px from the shared edge keeps the row", () => {
+    // An icon moved down with a 2 px translate, beside a text that starts at the top.
+    const nudged = (by: number) => [box("a", 0, 0, 100, 40), box("b", 110, by, 16, 16)];
+    expect(inferLayout(row(), nudged(2))).toMatchObject({
+      mode: "HORIZONTAL",
+      counterAlign: "MIN",
+    });
+    expect(inferLayout(row(), nudged(3))).toEqual({ mode: "NONE" });
+    const fromEnd = (by: number) => [box("a", 0, 60, 100, 40), box("b", 110, 84 - by, 16, 16)];
+    expect(inferLayout(row({ alignItems: "flex-end" }), fromEnd(2))).toMatchObject({
+      counterAlign: "MAX",
+    });
+    expect(inferLayout(row({ alignItems: "flex-end" }), fromEnd(3))).toEqual({ mode: "NONE" });
+  });
   test("align-self that breaks the shared alignment is NONE", () => {
     const self = [box("a", 0, 0, 100, 40), item("b", 110, 60, 100, 40, { alignSelf: "flex-end" })];
     expect(inferLayout(row(), self)).toEqual({ mode: "NONE" });
