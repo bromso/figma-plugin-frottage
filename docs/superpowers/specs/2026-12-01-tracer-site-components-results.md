@@ -29,5 +29,8 @@ No capture file was at hand. The owner re-imports Mainline to check goals 1–4.
   - a wrapper that wins is named by the landmark inside it (`Header`);
   - nothing that holds the page's `<main>` is a part.
 - **Still open:**
-  - a site part holding a custom-element tag repeated inside it (Astro's `astro-island`, footer columns) can leave an unused structural main in each frame;
+  - ~~a site part holding a custom-element tag repeated inside it (Astro's `astro-island`, footer columns) can leave an unused structural main in each frame;~~ Checked 2026-12-28, not a defect:
+    - a shared main's layers carry its key in their ids, so the structural pass finds no tag for them and makes no component from them (`devices.test.ts`, "a part that repeats a custom element inside it");
+    - `astro-island` draws no box (`display: contents`), so the walker never captures it as a layer;
+    - nine captures of the Mainline Astro site (home, about and pricing at 1280, 768 and 390 px) mapped as one site gave no definition without a use;
   - the Responsive frame now gets the header as instances, one per device that didn't join.
