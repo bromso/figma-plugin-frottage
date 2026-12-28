@@ -176,6 +176,81 @@ describe("findSiteParts", () => {
     expect(r.parts[0]?.byDevice).toBe(true);
   });
 
+  test("a part that binds a style or a token on one page only is still one part", () => {
+    // Each page binds on its own: three shadows alike make a style on one page and none on another.
+    const bound = (): PlanOp[] =>
+      header("P").map((op, i) =>
+        i === 1
+          ? ({ ...op, effectStyleKey: "effect:shadow", radiusKeys: ["r", "r", "r", "r"] } as PlanOp)
+          : op
+      );
+    const { parts } = findSiteParts([entry(0, "Laptop", [bound()]), entry(1, "Laptop", [H()])]);
+    expect(parts).toEqual([{ name: "Header", pages: 2, byDevice: false }]);
+  });
+
+  /** A header holding a component named `Item` at its second box, a text of `color` inside it. */
+  const withItem = (color: number, nested: boolean): PlanOp[] => {
+    const ops = header("P");
+    const item = ops[2] as PlanOp;
+    const text = (parent: string): PlanOp =>
+      ({
+        op: "text",
+        id: `${item.id}-t`,
+        parent,
+        name: "Link",
+        x: 0,
+        y: 0,
+        w: 40,
+        h: 16,
+        text: "About",
+        runs: [{ start: 0, end: 5, color: { r: color, g: color, b: color } }],
+      }) as unknown as PlanOp;
+    if (!nested) return [...ops, text(item.id)];
+    return [...ops, frame(`${item.id}-f`, item.id, "Slot"), text(`${item.id}-f`)];
+  };
+  const itemAt = (page: number): [string, CaptureComponent][] => [
+    [`p${page}Laptop-hd-1`, { name: "Item", source: "marker", props: {} }],
+  ];
+
+  test("a text in a named component that holds frames may differ in colour between pages", () => {
+    // The component takes a slot there, whose content each instance holds as its own.
+    const { parts } = findSiteParts([
+      entry(0, "Laptop", [withItem(0, true)], new Map(itemAt(0))),
+      entry(1, "Laptop", [withItem(0.5, true)], new Map(itemAt(1))),
+    ]);
+    expect(parts).toEqual([{ name: "Header", pages: 2, byDevice: false }]);
+  });
+
+  test("a named component's own text still compares its colour", () => {
+    const { parts } = findSiteParts([
+      entry(0, "Laptop", [withItem(0, false)], new Map(itemAt(0))),
+      entry(1, "Laptop", [withItem(0.5, false)], new Map(itemAt(1))),
+    ]);
+    expect(parts).toEqual([]);
+  });
+
+  test("a bar at the page's top that holds the navigation is the header, whatever its tag", () => {
+    const bar = (): PlanOp[] =>
+      header("P", "top").map((op, i) =>
+        i === 0 ? ({ ...op, name: "Section", w: 700 } as PlanOp) : op
+      );
+    const tagged = (page: number): SiteEntry => {
+      const e = entry(page, "Laptop", [bar()]);
+      e.tags.set(`p${page}Laptop-top`, "section");
+      e.tags.set(`p${page}Laptop-top-2`, "nav");
+      return e;
+    };
+    expect(findSiteParts([tagged(0), tagged(1)]).parts[0]?.name).toBe("Header");
+    // Further down the page it is a section like any other.
+    const low = (page: number): SiteEntry => {
+      const e = tagged(page);
+      const root = e.ops.find((op) => op.id === `p${page}Laptop-top`) as PlanOp & { y: number };
+      root.y = 900;
+      return e;
+    };
+    expect(findSiteParts([low(0), low(1)]).parts[0]?.name).not.toBe("Header");
+  });
+
   test("a part holding the page's main is never one", () => {
     const withMain = (): PlanOp[] => H().map((op) => op);
     const e0 = entry(0, "Laptop", [withMain()]);

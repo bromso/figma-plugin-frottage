@@ -2273,6 +2273,69 @@ describe("components across devices", () => {
       for (const plan of merge.plans) expect(mainsOf(plan.ops)).toEqual([]);
     });
 
+    /** A header of four boxes and a title, 40 px on Laptop and 20 px on Phone. */
+    const titledHeader = (prefix: string, name: "Laptop" | "Phone"): ElementNode => {
+      const size = name === "Laptop" ? 40 : 20;
+      return el(
+        `${prefix}hd`,
+        [0, 0],
+        [
+          ...Array.from({ length: 4 }, (_, i) =>
+            el(`${prefix}hd${i}`, [i * 20, 0], [], {}, [16, 16])
+          ),
+          textNode(`${prefix}hdt`, {
+            box: { x: 100, y: 0, w: 200, h: size },
+            lines: [{ x: 100, y: 0, w: 200, h: size }],
+            text: "Title",
+            semantic: { tag: "h2" },
+            runs: [run({ end: 5, size, lineHeight: size })],
+          }),
+        ],
+        { semantic: { tag: "header" } },
+        [800, 64]
+      );
+    };
+    /** A page with that header and two more texts of its title's look. */
+    const titledPage = (path: string, doc: string, body: number) =>
+      (["Laptop", "Phone"] as const).map((name) => {
+        const prefix = `${path.replace(/\W/g, "") || "h"}${name[0]}`;
+        const made = withKeys(
+          on(name, [
+            titledHeader(prefix, name),
+            el(`${prefix}body`, [0, 100], [], {}, [body, 50]),
+            // Two more texts of the title's look: a text style needs three uses.
+            ...[0, 1].map((i) => {
+              const size = name === "Laptop" ? 40 : 20;
+              const box = { x: 0, y: 200 + i * 50, w: 200, h: size };
+              return textNode(`${prefix}more${i}`, {
+                box,
+                lines: [box],
+                text: "Title",
+                semantic: { tag: "h2" },
+                runs: [run({ end: 5, size, lineHeight: size })],
+              });
+            }),
+            ...pair(prefix),
+          ]),
+          (id) => id.slice(prefix.length),
+          doc
+        );
+        made.capture.source.url = `https://mainline.example.com${path}`;
+        return made;
+      });
+
+    test("a header joins on a page that binds its title to a text style of its own", () => {
+      // Each page makes its own text style of the title's look, so the pricing page's header
+      // binds another style than the home page's, while each frame shows the same header.
+      const merge = mergeDevices(
+        [...titledPage("/", "home", 300), ...titledPage("/pricing", "pricing", 400)],
+        { pages: PAGES }
+      );
+      expect(merge.siteParts).toEqual(["Header"]);
+      for (const plan of merge.plans) expect(headerKeyIn(plan)).toHaveLength(1);
+      expect(merge.report.some((l) => l.includes("look different from their Header"))).toBe(false);
+    });
+
     test("pages that share nothing get no site components", () => {
       const merge = mergeDevices(site(), { pages: PAGES });
       expect(merge.report.some((l) => l.startsWith("Site components"))).toBe(false);

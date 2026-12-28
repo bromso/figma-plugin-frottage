@@ -5,6 +5,7 @@ import {
   ownLook,
   placement,
   rootSize,
+  TOKENS,
   type Tree,
   uncoloured,
 } from "./components";
@@ -62,10 +63,16 @@ function sign(
 ): Map<string, Signed> {
   const out = new Map<string, Signed>();
   const nodes = buildForest(ops);
-  // A named component's set compares its texts' colours, so a part holding one does too.
-  const inNamed = new Set<Tree>();
+  // A named component's set compares its texts' colours, so a part holding one does too: unless
+  // the component holds frames of its own, where a layer that differs becomes a slot, whose
+  // content each instance holds as its own. Its root's own texts still compare.
+  const strict = new Set<Tree>();
+  const owner = new Map<Tree, Tree>();
   for (const node of nodes) {
-    if (named.has(node.op.id) || (node.parent && inNamed.has(node.parent))) inNamed.add(node);
+    const root = named.has(node.op.id) ? node : node.parent ? owner.get(node.parent) : undefined;
+    if (!root) continue;
+    owner.set(node, root);
+    if (!nests(root) || node.parent === root) strict.add(node);
   }
   // Children come after their parents, so backwards signs each child first.
   for (let i = nodes.length - 1; i >= 0; i--) {
@@ -75,18 +82,23 @@ function sign(
     const below = kids.map((k, n) => `${places[n]}${k.signature}`).join(",");
     const sizelessBelow = kids.map((k, n) => `${places[n]}${k.sizeless}`).join(",");
     // A text's colour may differ between pages: the current page's nav link is its own colour.
-    const op = inNamed.has(node) ? node.op : uncoloured(node.op);
+    const op = strict.has(node) ? node.op : uncoloured(node.op);
     out.set(node.op.id, {
       node,
       index: i,
-      signature: intern(`${ownLook(op, hugged(node.op))}|${below}`),
-      rootSignature: intern(`${ownLook(op, rootSize(node))}|${below}`),
-      sizeless: intern(`${ownLook(op, ["w", "h"])}|${sizelessBelow}`),
+      signature: intern(`${ownLook(op, hugged(node.op), TOKENS)}|${below}`),
+      rootSignature: intern(`${ownLook(op, rootSize(node), TOKENS)}|${below}`),
+      sizeless: intern(`${ownLook(op, ["w", "h"], TOKENS)}|${sizelessBelow}`),
       layers: 1 + kids.reduce((n, k) => n + k.layers, 0),
       holdsMain: tags.get(node.op.id) === "main" || kids.some((k) => k.holdsMain),
     });
   }
   return out;
+}
+
+/** Whether a component holds a frame of its own below its root, as a slot needs. */
+function nests(root: Tree): boolean {
+  return root.children.some((c) => c.op.op === "frame" || c.op.op === "instance");
 }
 
 type Occurrence = { entry: number; node: Tree };
@@ -243,13 +255,39 @@ export function findSiteParts(entries: SiteEntry[]): {
   return { parts, named };
 }
 
+/** A layer named as a navigation landmark is. */
+const NAVIGATION = /^Navigation\b/;
+
+/** How far below its page's top a header may start, in pixels: a floating one leaves a gap. */
+const HEADER_TOP = 200;
+
 /**
- * The landmark a part stands for: its own tag's, or that of the first landmark inside it that holds
- * most of its layers, as a sticky wrapper around a `<header>` does.
+ * Whether a part is the site's header whatever its element is: a bar directly in the page's body,
+ * at its top, that holds the navigation.
+ */
+function topsPage(node: Tree, tags: Map<string, string>): boolean {
+  const { parent, op } = node;
+  if (!parent || !("w" in op)) return false;
+  if (parent.parent !== null && tags.get(parent.op.id) !== "body") return false;
+  if (op.y > HEADER_TOP || op.w <= op.h) return false;
+  const stack = [...node.children];
+  for (let at = stack.pop(); at; at = stack.pop()) {
+    // A `<nav>` that only wraps its list is collapsed into it, and leaves the list its name.
+    if (tags.get(at.op.id) === "nav" || NAVIGATION.test(at.op.name)) return true;
+    stack.push(...at.children);
+  }
+  return false;
+}
+
+/**
+ * The landmark a part stands for: its own tag's, a header's for a bar at the page's top that holds
+ * the navigation, or that of the first landmark inside it that holds most of its layers, as a sticky
+ * wrapper around a `<header>` does.
  */
 function landmarkOf(node: Tree, tags: Map<string, string>): string | undefined {
   const own = tags.get(node.op.id);
   if (own && LANDMARKS[own]) return LANDMARKS[own];
+  if (topsPage(node, tags)) return LANDMARKS.header;
   const size = (n: Tree): number => 1 + n.children.reduce((k, c) => k + size(c), 0);
   const total = size(node);
   const stack = [...node.children];
