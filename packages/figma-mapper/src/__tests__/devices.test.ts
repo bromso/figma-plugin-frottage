@@ -2222,6 +2222,57 @@ describe("components across devices", () => {
       );
     });
 
+    test("a part that repeats a custom element inside it leaves no main without an instance", () => {
+      /** An `x-col` holding one box. */
+      const col = (id: string, x: number, y: number): ElementNode =>
+        el(
+          id,
+          [x, y],
+          [el(`${id}a`, [x, y], [], {}, [16, 16])],
+          { semantic: { tag: "x-col" } },
+          [100, 40]
+        );
+      /** A footer of three columns, and the same column once more outside it. */
+      const footerPage = (path: string, doc: string, body: number) =>
+        (["Laptop", "Phone"] as const).map((name) => {
+          const prefix = `${path.replace(/\W/g, "") || "h"}${name[0]}`;
+          const footer = el(
+            `${prefix}ft`,
+            [0, 0],
+            [0, 1, 2].map((i) => col(`${prefix}ft${i}`, i * 120, 0)),
+            { semantic: { tag: "footer" } },
+            [800, 64]
+          );
+          const made = withKeys(
+            on(name, [
+              footer,
+              el(`${prefix}body`, [0, 100], [], {}, [body, 50]),
+              col(`${prefix}xo`, 0, 200),
+              ...pair(prefix),
+            ]),
+            (id) => id.slice(prefix.length),
+            doc
+          );
+          made.capture.source.url = `https://mainline.example.com${path}`;
+          return made;
+        });
+      const merge = mergeDevices(
+        [...footerPage("/", "home", 300), ...footerPage("/pricing", "pricing", 400)],
+        { pages: PAGES }
+      );
+      expect(merge.siteParts).toEqual(["Footer"]);
+      const used = new Set(
+        [merge.components, ...merge.plans.map((p) => p.ops)].flatMap((ops) =>
+          ops.flatMap((op) => (op.op === "instance" ? [op.key] : []))
+        )
+      );
+      for (const main of mainsOf(merge.components)) {
+        expect(used.has(main.component?.key ?? "")).toBe(true);
+      }
+      // The columns belong to the shared footer: no frame makes a component of its own from them.
+      for (const plan of merge.plans) expect(mainsOf(plan.ops)).toEqual([]);
+    });
+
     test("pages that share nothing get no site components", () => {
       const merge = mergeDevices(site(), { pages: PAGES });
       expect(merge.report.some((l) => l.startsWith("Site components"))).toBe(false);
