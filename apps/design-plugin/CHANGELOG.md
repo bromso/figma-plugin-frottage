@@ -1,5 +1,18 @@
 # @repo/design-plugin
 
+## 0.23.3
+
+### Patch Changes
+
+- [#123](https://github.com/bromso/figma-plugin-frottage/pull/123) [`e0d548f`](https://github.com/bromso/figma-plugin-frottage/commit/e0d548f76fe933b937216b04c65007b38deb4fb8) Thanks [@bromso](https://github.com/bromso)! - A button that only a `data-slot` marker names now also joins its variant when it draws a fill over the variant's own, clips its content, hugs a height the variant fixes, or has a width of its own where the variant hugs: each is set on the instance. A link styled as a button joins although its one-line label is not centred. On Mainline, "Built by shadcnblocks.com" is a Button instance on all three devices.
+
+- [#119](https://github.com/bromso/figma-plugin-frottage/pull/119) [`608342e`](https://github.com/bromso/figma-plugin-frottage/commit/608342ed3502759a8af2c7bfe495e07f993ce186) Thanks [@bromso](https://github.com/bromso)! - A variant that arrives after its component set was already made now joins the set with its layers in place. Before, its state variant could come out empty or be missing, and its Label property was not connected, as on MUI's ButtonBase.
+
+- [#125](https://github.com/bromso/figma-plugin-frottage/pull/125) [`b25d0d2`](https://github.com/bromso/figma-plugin-frottage/commit/b25d0d259639effbf84301526f9e46480e32fdd5) Thanks [@bromso](https://github.com/bromso)! - A site's header and footer now become site components on every page. A part no longer differs because one page bound a style or a token that another left plain, because the current page's navigation link is another colour inside a named component that takes a slot, or because each page made its own text style for the same heading. A bar at the top of the page that holds the navigation is named `Header` whatever its element is. On Mainline (Astro and Next.js), the header and the footer are instances in all nine frames.
+- Updated dependencies []:
+  - @repo/common@2.15.9
+  - @repo/ui@2.15.9
+
 ## 0.23.2
 
 ### Patch Changes

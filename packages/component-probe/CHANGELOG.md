@@ -1,5 +1,14 @@
 # @repo/component-probe
 
+## 0.23.3
+
+### Patch Changes
+
+- [#122](https://github.com/bromso/figma-plugin-frottage/pull/122) [`26ef721`](https://github.com/bromso/figma-plugin-frottage/commit/26ef721fc38a1a07eb9441854e975b377b92f9e6) Thanks [@bromso](https://github.com/bromso)! - MUI's ButtonBase, the unstyled button under every MUI control, no longer names a component. A Switch's thumb and a site's own nav button were one "ButtonBase" set, told apart only by `Checked`; the thumb is now a layer of its Switch, and a button a site builds on ButtonBase is named by the site's own component or stays a layer.
+- Updated dependencies [[`26ef721`](https://github.com/bromso/figma-plugin-frottage/commit/26ef721fc38a1a07eb9441854e975b377b92f9e6)]:
+  - @repo/ui-libraries@0.1.3
+  - @repo/capture-schema@0.23.3
+
 ## 0.23.2
 
 ### Patch Changes
