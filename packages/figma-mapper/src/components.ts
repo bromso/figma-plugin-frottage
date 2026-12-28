@@ -30,8 +30,8 @@ export type Component = {
    */
   slot?: number[];
   /**
-   * The main's root, where its first occurrence is `tuned`: that occurrence's with the padding and
-   * effects of the variant's occurrences from the code.
+   * The main's root, where its first occurrence is `tuned`: that occurrence's as the variant's
+   * occurrences from the code have it, in all its instance overrides.
    */
   root?: PlanOp;
 };
@@ -54,7 +54,7 @@ export type Tree = {
   iconless?: boolean;
   /** The layer of an occurrence whose children fill its component's slot. */
   slotted?: boolean;
-  /** An occurrence whose root padding and effects are its own: an override on its instance. */
+  /** An occurrence whose root differs from its variant's in what an instance can override. */
   tuned?: boolean;
 };
 
@@ -291,10 +291,30 @@ function besides(base: Tree, node: Tree): { base: Tree; node: Tree; at: number }
   });
 }
 
-/** What a tuned occurrence sets on its instance, at `path`. */
-function rootOverride({ op }: Tree, path: number[]): PlanOverride[] {
+/**
+ * What a tuned occurrence sets on its instance, at `path`: each only where its main differs, and
+ * nothing for one that differs in what needs no override, as a one-line label's alignment.
+ */
+function rootOverride({ op, component }: Tree, path: number[]): PlanOverride[] {
   if (op.op !== "frame" || !isAuto(op.layout)) return [];
-  return [{ path, kind: "root", padding: op.layout.padding, effects: op.effects }];
+  const main = component?.root ?? component?.occurrences[0]?.op;
+  const base = main?.op === "frame" ? main : undefined;
+  const { padding } = op.layout;
+  if (!base || !isAuto(base.layout)) return [{ path, kind: "root", padding, effects: op.effects }];
+  const [own, theirs] = [hugged(op), hugged(base)];
+  const sides = ["w", "h"] as const;
+  const hugs = sides.filter((side) => own.includes(side) && !theirs.includes(side));
+  const ownWidth = !own.includes("w") && theirs.includes("w");
+  const extra = {
+    ...(op.fills.length > base.fills.length ? { fills: op.fills } : {}),
+    ...(op.clips !== base.clips ? { clips: op.clips } : {}),
+    ...(hugs.length > 0 ? { hugs } : {}),
+    ...(ownWidth ? { ownWidth } : {}),
+  };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const plain = same(padding, base.layout.padding) && same(op.effects, base.effects);
+  if (plain && Object.keys(extra).length === 0) return [];
+  return [{ path, kind: "root", padding, effects: op.effects, ...extra }];
 }
 
 const samePath = (p: number[], q: number[]) =>
@@ -505,8 +525,9 @@ function instanceOp(
   const layout = first.op === "frame" ? first.layout : { mode: "NONE" as const };
   const { label } = component;
   // An instance's Label property shows its text; with `sources` the override stays, to bind it.
+  const own = node.tuned ? rootOverride(node, []) : [];
   const overrides = [
-    ...(node.tuned ? rootOverride(node, []) : []),
+    ...own,
     ...overridesOf(node, sources, slots).filter(
       (o) => sources || !label || o.kind !== "text" || !samePath(o.path, label)
     ),
@@ -523,7 +544,9 @@ function instanceOp(
     key: component.key,
     resize:
       (isFixed(layout, "sizingH") && w !== first.w) ||
-      (isFixed(layout, "sizingV") && h !== first.h),
+      (isFixed(layout, "sizingV") && h !== first.h) ||
+      // A width of its own where the main hugs: the main gives it none.
+      own.some((o) => o.kind === "root" && o.ownWidth === true),
     overrides,
     ...(node.properties ? { properties: node.properties } : {}),
     ...(node.op.disabledState ? { state: "Disabled" as const } : {}),
@@ -738,7 +761,7 @@ export function definition(
     } = op;
     return rest as PlanOp;
   });
-  // A tuned first occurrence's root is not the main's: its padding and effects are its own.
+  // A tuned first occurrence's root is not the main's: what it overrides is its own.
   if (component.root && flat[0]) {
     flat[0] = { ...component.root, id: flat[0].id, parent: flat[0].parent } as PlanOp;
   }

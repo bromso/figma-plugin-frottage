@@ -184,13 +184,21 @@ export type PlanOverride =
   /**
    * The padding, as a frame's `layout.padding`, and the effects of the instance at `path` itself,
    * where a static occurrence has its own: Figma keeps both on an instance. An empty path is the
-   * instance that carries the override.
+   * instance that carries the override. The rest is there only where it differs from the main,
+   * and Figma keeps each as well (measured).
    */
   | {
       path: number[];
       kind: "root";
       padding: [number, number, number, number];
       effects: PlanEffect[];
+      /** Every fill of the instance: its main's, then what it draws over them. */
+      fills?: PlanPaint[];
+      clips?: boolean;
+      /** The sides it hugs where its main's are fixed. */
+      hugs?: ("w" | "h")[];
+      /** It has a width of its own, the instance's `w`, where its main hugs its content. */
+      ownWidth?: true;
     };
 
 /** An instance's component property values by property name, as `PlanComponentProperty` names them. */

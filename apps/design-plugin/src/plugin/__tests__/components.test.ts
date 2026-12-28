@@ -645,6 +645,124 @@ test("a root override's padding is inside a stroke the main counts in its layout
   expect([a.paddingTop, a.paddingRight, a.paddingBottom, a.paddingLeft]).toEqual([8, 12, 8, 12]);
 });
 
+test("a root override's fills, clipping and hugged height are the instance's own", async () => {
+  const white = { type: "SOLID" as const, color: { r: 1, g: 1, b: 1 }, opacity: 1 };
+  const fade = {
+    type: "GRADIENT_LINEAR" as const,
+    transform: [
+      [1, 0, 0],
+      [0, 1, 0],
+    ] as [[number, number, number], [number, number, number]],
+    stops: [
+      { position: 0, color: { r: 1, g: 1, b: 1, a: 1 } },
+      { position: 1, color: { r: 1, g: 1, b: 1, a: 0 } },
+    ],
+  };
+  const { r, root } = await imported([
+    main("x-btn", {
+      w: 89,
+      h: 36,
+      fills: [white],
+      clips: false,
+      layout: hStack({ padding: [9, 17, 9, 17], sizingV: "FIXED" }),
+      childCount: 1,
+    }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 17, y: 9 }),
+    frame("root", null, { childCount: 2 }),
+    instance("a", "root", "x-btn", {
+      h: 38,
+      // The main's height is fixed and this one's differs, so the instance is resized too.
+      resize: true,
+      overrides: [
+        {
+          path: [],
+          kind: "root",
+          padding: [9, 17, 9, 17],
+          effects: [],
+          fills: [white, fade],
+          clips: true,
+          hugs: ["h"],
+        },
+      ],
+    }),
+    instance("b", "root", "x-btn"),
+  ]);
+  const [a, b] = root.children as [FakeNode, FakeNode];
+  expect((a.fills as { type: string }[]).map((f) => f.type)).toEqual(["SOLID", "GRADIENT_LINEAR"]);
+  expect(a.clipsContent).toBe(true);
+  expect(a.layoutSizingVertical).toBe("HUG");
+  expect((b.fills as unknown[]).length).toBe(1);
+  expect([b.clipsContent, b.layoutSizingVertical]).toEqual([false, "FIXED"]);
+  expect((a.main.fills as unknown[]).length).toBe(1);
+  expect([a.main.clipsContent, a.main.layoutSizingVertical]).toEqual([false, "FIXED"]);
+  expect(r.overrideFailures).toBe(0);
+});
+
+test("a root override keeps a width of the instance's own where its main hugs", async () => {
+  const { r, root } = await imported([
+    main("x-btn", { w: 89, h: 30, layout: hStack({ padding: [9, 17, 9, 17] }), childCount: 1 }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 17, y: 9 }),
+    frame("root", null, { childCount: 2 }),
+    instance("a", "root", "x-btn", {
+      w: 60,
+      h: 30,
+      resize: true,
+      overrides: [{ path: [], kind: "root", padding: [9, 17, 9, 17], effects: [], ownWidth: true }],
+    }),
+    instance("b", "root", "x-btn", { w: 60, h: 30, resize: true }),
+  ]);
+  const [a, b] = root.children as [FakeNode, FakeNode];
+  expect([a.layoutSizingHorizontal, a.width]).toEqual(["FIXED", 60]);
+  // The side it does not keep, and any side without the override, goes back to hugging.
+  expect(a.layoutSizingVertical).toBe("HUG");
+  expect(b.layoutSizingHorizontal).toBe("HUG");
+  expect(a.main.layoutSizingHorizontal).toBe("HUG");
+  expect(r.overrideFailures).toBe(0);
+});
+
+test("a width of its own on a layer inside an instance counts as a failure", async () => {
+  const { r } = await imported([
+    main("x-btn", { w: 89, h: 30, layout: hStack({ padding: [9, 17, 9, 17] }), childCount: 1 }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 17, y: 9 }),
+    main("x-card", { w: 89, h: 30, layout: hStack(), childCount: 1 }),
+    instance("x-card/b", "x-card/n", "x-btn", {
+      w: 89,
+      h: 30,
+      childLayout: { positioning: "AUTO", sizingH: "HUG", sizingV: "HUG" },
+    }),
+    frame("root", null, { childCount: 2 }),
+    instance("a", "root", "x-card", {
+      overrides: [
+        { path: [0], kind: "root", padding: [9, 13, 9, 13], effects: [], ownWidth: true },
+      ],
+    }),
+    // The same without a width of its own applies.
+    instance("b", "root", "x-card", {
+      overrides: [{ path: [0], kind: "root", padding: [9, 13, 9, 13], effects: [] }],
+    }),
+  ]);
+  expect(r.overrideFailures).toBe(1);
+});
+
+test("a root override without them leaves the instance's fills, clipping and sizing alone", async () => {
+  const { root } = await imported([
+    main("x-btn", {
+      w: 89,
+      h: 36,
+      clips: true,
+      layout: hStack({ sizingV: "FIXED" }),
+      childCount: 1,
+    }),
+    text("x-btn/t", "x-btn/n", "Get started", { x: 0, y: 0 }),
+    frame("root", null, { childCount: 1 }),
+    instance("a", "root", "x-btn", {
+      overrides: [{ path: [], kind: "root", padding: [9, 13, 9, 13], effects: [] }],
+    }),
+  ]);
+  const a = root.children[0] as FakeNode;
+  expect([a.clipsContent, a.layoutSizingVertical]).toEqual([true, "FIXED"]);
+});
+
 test("a root override on a layer without auto layout counts as a failure", async () => {
   const { r } = await imported([
     main("x-row", { childCount: 0 }),

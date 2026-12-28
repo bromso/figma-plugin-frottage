@@ -213,9 +213,21 @@ function rootLook(node: Tree, looks: Looks, bare: boolean, sized = false): strin
   return `${rootOwn(node, looks, sized)}|${below.join(",")}`;
 }
 
+const paintLook = (paint: PlanPaint | undefined) =>
+  JSON.stringify(paint, (key, value) => (TOKENS.has(key) ? undefined : value));
+
+/** Whether `fills` are all of `under` with more on top: another base colour is another variant's. */
+const drawnOver = (fills: PlanPaint[], under: PlanPaint[]) =>
+  under.length > 0 &&
+  fills.length > under.length &&
+  under.every((paint, i) => paintLook(paint) === paintLook(fills[i]));
+
 /**
- * `op` with the padding and effects of `like`, and their tokens: what a tuned occurrence's root
- * would be as its variant's. A side it hugs moves by the padding's change.
+ * `op` as its variant `like` in what Figma keeps on an instance, with the tokens: what a tuned
+ * occurrence's root would be as its variant's. That is its padding and effects, fills it draws over
+ * the variant's own, its clipping, a side it hugs and a width of its own. A side both hug moves by
+ * the padding's change; one the variant alone fixes is the variant's size; and a width the variant
+ * alone hugs has no size to compare. A height of its own is another size of button, so it stays.
  */
 function rootLike(op: PlanOp, like: PlanOp): PlanOp {
   if (op.op !== "frame" || like.op !== "frame") return op;
@@ -230,22 +242,46 @@ function rootLike(op: PlanOp, like: PlanOp): PlanOp {
   const { spacingKeys: _keys, ...layout } = op.layout;
   const { effectStyleKey: _style, ...rest } = op;
   const hugs = hugged(op);
+  const theirs = hugged(like);
+  // A grid has no side that hugs, and none to take from.
+  const stack =
+    like.layout.mode === "HORIZONTAL" || like.layout.mode === "VERTICAL" ? like.layout : undefined;
+  const fixed = stack ? hugs.filter((side) => !theirs.includes(side)) : [];
+  const ownWidth = !hugs.includes("w") && theirs.includes("w");
+  const size = (side: "w" | "h", change: number) =>
+    fixed.includes(side) ? like[side] : hugs.includes(side) ? op[side] + change : op[side];
   return {
     ...rest,
-    w: hugs.includes("w") ? op.w + (l + r) - (left + right) : op.w,
-    h: hugs.includes("h") ? op.h + (t + b) - (top + bottom) : op.h,
+    w: size("w", l + r - (left + right)),
+    h: size("h", t + b - (top + bottom)),
+    fills: drawnOver(op.fills, like.fills) ? like.fills : op.fills,
+    clips: like.clips,
     effects: like.effects,
     ...(like.effectStyleKey !== undefined ? { effectStyleKey: like.effectStyleKey } : {}),
     layout: {
       ...layout,
+      ...(stack && (fixed.includes("w") || ownWidth) ? { sizingH: stack.sizingH } : {}),
+      ...(stack && fixed.includes("h") ? { sizingV: stack.sizingV } : {}),
       padding: like.layout.padding,
       ...(Object.keys(keys).length > 0 ? { spacingKeys: keys } : {}),
     },
   } as PlanOp;
 }
 
-/** An occurrence with its root as `like`'s, for comparing: its children are its own. */
-const treeLike = (node: Tree, like: Tree): Tree => ({ ...node, op: rootLike(node.op, like.op) });
+/**
+ * An occurrence with its root as `like`'s, for comparing: its children are its own, but for a label
+ * on one line, which draws the same at its variant's alignment. A link styled as a button does not
+ * centre its text as a `<button>` does.
+ */
+function treeLike(node: Tree, like: Tree): Tree {
+  const label = like.children.find((c) => c.op.op === "text")?.op;
+  const children = node.children.map((child) => {
+    const { op } = child;
+    if (op.op !== "text" || label?.op !== "text" || op.wrap || op.lineCount !== 1) return child;
+    return op.align === label.align ? child : { ...child, op: { ...op, align: label.align } };
+  });
+  return { ...node, op: rootLike(node.op, like.op), children };
+}
 
 /** An occurrence's root as its look compares it, without its children. */
 function rootOwn(node: Tree, looks: Looks, sized: boolean): string {
@@ -635,7 +671,7 @@ function partsOf(side: Side, { kept, booleans }: Axes): { parts: Part[]; notJoin
   }
   const tunes = new Map<Tree, Tree>();
   /**
-   * Joins `node` to the one variant it looks like but for its root's padding and effects, which
+   * Joins `node` to the one variant it looks like but for what `rootLike` gives its root, which
    * Figma keeps on an instance. One that fits two this way could be either, so it joins neither.
    */
   const tuned = (node: Tree): boolean => {

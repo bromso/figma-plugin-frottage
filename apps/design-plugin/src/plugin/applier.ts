@@ -1810,11 +1810,29 @@ export function createApplier(api: PluginAPI) {
     if (definition) overrideFailuresInMains += count;
   }
 
-  /** `resize` fixes both axes, so an axis the main hugs goes back to hugging. */
-  function sizeLike(node: InstanceNode, main: ComponentNode, w: number, h: number) {
+  /**
+   * `resize` fixes both axes, so an axis the main hugs goes back to hugging, unless it is one the
+   * instance `keeps` as its own.
+   */
+  function sizeLike(
+    node: InstanceNode,
+    main: ComponentNode,
+    w: number,
+    h: number,
+    keeps: ("w" | "h")[] = []
+  ) {
     node.resize(clampSize(w), clampSize(h));
-    if (main.layoutSizingHorizontal === "HUG") node.layoutSizingHorizontal = "HUG";
-    if (main.layoutSizingVertical === "HUG") node.layoutSizingVertical = "HUG";
+    if (main.layoutSizingHorizontal === "HUG" && !keeps.includes("w")) {
+      node.layoutSizingHorizontal = "HUG";
+    }
+    if (main.layoutSizingVertical === "HUG" && !keeps.includes("h")) {
+      node.layoutSizingVertical = "HUG";
+    }
+  }
+
+  function hug(node: InstanceNode, sides: ("w" | "h")[] = []) {
+    if (sides.includes("w")) node.layoutSizingHorizontal = "HUG";
+    if (sides.includes("h")) node.layoutSizingVertical = "HUG";
   }
 
   async function applyOverride(instance: InstanceNode, override: PlanOverride) {
@@ -1846,6 +1864,16 @@ export function createApplier(api: PluginAPI) {
       // The main's linked style would put its own shadows back.
       if (node.effectStyleId) await node.setEffectStyleIdAsync("");
       node.effects = effects(override.effects);
+      if (override.fills) {
+        // As for the effects: a linked style would put the main's own fill back.
+        if (node.fillStyleId) await node.setFillStyleIdAsync("");
+        node.fills = paints(override.fills);
+      }
+      if (override.clips !== undefined) node.clipsContent = override.clips;
+      hug(node, override.hugs);
+      // Its own width is the instance op's, set when the instance is sized: Figma ignores `resize`
+      // on a layer inside an instance, so one further in has no way to take it.
+      if (override.ownWidth && override.path.length > 0) throw new Error("cannot size");
     } else if (override.kind === "swap") {
       const main = mainOf(override.key);
       if (!main || node.type !== "INSTANCE") throw new Error("nothing to swap");
@@ -1905,7 +1933,11 @@ export function createApplier(api: PluginAPI) {
   function sizeInstance(node: InstanceNode, main: ComponentNode, op: InstanceOp) {
     const lostHug = main.layoutMode === "NONE" && (main.width !== op.w || main.height !== op.h);
     if (lostHug && main.children.length > 0) resizedFallbacks++;
-    if (op.resize || lostHug) sizeLike(node, main, op.w, op.h);
+    const own = op.overrides.find((o) => o.kind === "root" && o.path.length === 0);
+    const root = own?.kind === "root" ? own : undefined;
+    if (op.resize || lostHug) sizeLike(node, main, op.w, op.h, root?.ownWidth ? ["w"] : []);
+    // `resize` fixed a side the instance itself hugs, where its main does not.
+    hug(node, root?.hugs);
   }
 
   /** A main of this version's, or of its device set's shared definitions. */
