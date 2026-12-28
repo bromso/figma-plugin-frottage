@@ -251,6 +251,39 @@ describe("findSiteParts", () => {
     expect(findSiteParts([low(0), low(1)]).parts[0]?.name).not.toBe("Header");
   });
 
+  describe("a part whose element keys differ between devices", () => {
+    /** Two pages on two devices, the Phone's header keyed `phoneKey` and tagged `<header>`. */
+    const drifted = (phoneKey: string, phoneParts: () => PlanOp[][] = () => [H(phoneKey)]) => {
+      const entries = [
+        entry(0, "Laptop", [H()]),
+        entry(1, "Laptop", [H()]),
+        entry(0, "Phone", phoneParts()),
+        entry(1, "Phone", phoneParts()),
+      ];
+      for (const e of entries.slice(2)) e.tags.set(`p${e.page}Phone-${phoneKey}`, "header");
+      return entries;
+    };
+
+    test("is one part when each device has one of its landmark", () => {
+      const { parts, named } = findSiteParts(drifted("hx"));
+      expect(parts).toEqual([{ name: "Header", pages: 2, byDevice: false }]);
+      expect(named.get(2)?.get("p0Phone-hx")?.name).toBe("Header");
+    });
+
+    test("stays apart when a device has two of that landmark", () => {
+      const entries = drifted("hx", () => [H("hx"), H("hy", 6)]);
+      for (const e of entries.slice(2)) e.tags.set(`p${e.page}Phone-hy`, "header");
+      const names = findSiteParts(entries).parts.map((p) => p.name);
+      expect(names).toEqual(["Header", "Header 2", "Header 3"]);
+    });
+
+    test("stays apart without a landmark", () => {
+      const entries = drifted("hx");
+      for (const e of entries) e.tags.clear();
+      expect(findSiteParts(entries).parts).toHaveLength(2);
+    });
+  });
+
   test("a part holding the page's main is never one", () => {
     const withMain = (): PlanOp[] => H().map((op) => op);
     const e0 = entry(0, "Laptop", [withMain()]);

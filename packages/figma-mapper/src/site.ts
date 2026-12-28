@@ -108,7 +108,8 @@ type Group = { device: string; occurrences: Occurrence[]; pages: Set<number> };
  * The parts a site's pages repeat: a frame of at least 5 layers that looks the same on two or more
  * pages of one device, once per frame, never holding the page's main content. The largest such part
  * wins when it reaches at least the pages the parts inside it do; otherwise the inner part wins.
- * The same part on other devices is found by its element key; when its look differs between them,
+ * The same part on other devices is found by its element key, or by its landmark where each
+ * device has one part of it; when its look differs between them,
  * sizes aside, each device's occurrences carry their device as a prop, so the set gets a Device
  * property. Each is named as a component the page's code names would be, by entry and op id.
  */
@@ -197,6 +198,24 @@ export function findSiteParts(entries: SiteEntry[]): {
       if (known === undefined) byElement.set(at, g);
       else parent[find(g)] = find(known);
     }
+  }
+  // Element keys are positional, and drift once a page's content differs between widths: a part
+  // is also the one on another device that stands for the same landmark, where each device has
+  // one part of it and no more.
+  const byLandmark = new Map<string, Map<string, Set<number>>>();
+  for (const [g, group] of kept.entries()) {
+    const first = group.occurrences[0] as Occurrence;
+    const landmark = landmarkOf(first.node, (entries[first.entry] as SiteEntry).tags);
+    if (!landmark) continue;
+    const devices = byLandmark.get(landmark) ?? new Map<string, Set<number>>();
+    devices.set(group.device, (devices.get(group.device) ?? new Set()).add(find(g)));
+    byLandmark.set(landmark, devices);
+  }
+  for (const devices of byLandmark.values()) {
+    const roots = [...devices.values()];
+    if (roots.some((set) => set.size > 1)) continue;
+    const [first, ...rest] = roots.map((set) => [...set][0] as number);
+    for (const g of rest) parent[find(g)] = find(first as number);
   }
   const unions = new Map<number, Group[]>();
   for (const [g, group] of kept.entries()) {
