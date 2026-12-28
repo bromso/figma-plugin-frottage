@@ -7,12 +7,12 @@ import {
   flatten,
   type HoverNotes,
   hugged,
-  INNER,
   nodeAt,
   ownLook,
   placement,
   rewraps,
   rootSize,
+  TOKENS,
   type Tree,
   uncoloured,
 } from "./components";
@@ -35,19 +35,6 @@ export type VariantSet = {
 
 type FrameOp = Extract<PlanOp, { op: "frame" }>;
 type SvgOp = Extract<PlanOp, { op: "svg" }>;
-
-/**
- * Fields a variant's look leaves out wherever they sit: token keys follow the value beside them, and
- * a token bound per Breakpoint is the same look on another device.
- */
-const TOKENS = new Set([
-  ...INNER,
-  "spacingKeys",
-  "radiusKeys",
-  "effectStyleKey",
-  "gradientStyleKey",
-  "textKey",
-]);
 
 /**
  * Looks of nodes below an occurrence's root, for one set: its children's sets are settled. `norm`
@@ -815,6 +802,9 @@ function buildSet(
   const cross = newLooks(norm);
   const crossLook = (part: Part, bare: boolean) => rootLook(part.ref, cross, bare);
   const sizeless = newLooks(norm, true);
+  // As each entry shows it, whatever binds its values: one page's tokens are not another's.
+  const shown = newLooks((op) => (site ? uncoloured(op) : op));
+  const rangeOf = (part: Part) => sizing?.rangeAt[part.side.entry] ?? 0;
   type Variant = { name: string; parts: Part[]; slot: number[] | undefined; sized: SizeAt[] };
   const variants: Variant[] = [];
   for (const [variantName, parts] of byVariant) {
@@ -884,6 +874,22 @@ function buildSet(
         continue;
       }
       if (joinsBySize(part)) {
+        joined.push(part);
+        paths.push(...part.slots);
+        continue;
+      }
+      // One that shows what a joined part of its own breakpoint shows is shown by the same main,
+      // in that breakpoint's mode: another page binds its own tokens and text styles to the look.
+      const range = rangeOf(part);
+      const mine = rootLook(part.ref, shown, bare);
+      if (
+        joined.some(
+          (other) =>
+            rangeOf(other) === range &&
+            (!iconOf(other.main) || !iconOf(winner.main)) === bare &&
+            rootLook(other.ref, shown, bare) === mine
+        )
+      ) {
         joined.push(part);
         paths.push(...part.slots);
         continue;

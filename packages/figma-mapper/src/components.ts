@@ -95,6 +95,19 @@ const CONTENT: Partial<Record<PlanOp["op"], string[]>> = {
  */
 export const INNER = new Set(["colorKey", "styleKey", "start", "end", "href"]);
 
+/**
+ * `INNER` and every other token and style key, for comparing across pages or devices: a key follows
+ * the value beside it, and each page binds its own, so one page may bind what another leaves plain.
+ */
+export const TOKENS = new Set([
+  ...INNER,
+  "spacingKeys",
+  "radiusKeys",
+  "effectStyleKey",
+  "gradientStyleKey",
+  "textKey",
+]);
+
 const without = (inner: Set<string>) => (key: string, value: unknown) =>
   inner.has(key) ? undefined : value;
 
@@ -115,7 +128,7 @@ export function uncoloured(op: PlanOp): PlanOp {
 
 /** Everything in the op that compares, leaving out `skip` as well, and `inner` at any depth. */
 export function ownLook(op: PlanOp, skip: string[] = [], inner = INNER): string {
-  const excluded = new Set([...PLACEMENT, ...(CONTENT[op.op] ?? []), ...skip]);
+  const excluded = new Set([...PLACEMENT, ...(CONTENT[op.op] ?? []), ...skip, ...inner]);
   if (op.op === "text" && !op.wrap) excluded.add("w");
   const kept = Object.entries(op).filter(([key]) => !excluded.has(key));
   const look = op.op === "text" ? [...kept, ["runs", runLooks(op.runs, inner)]] : kept;
