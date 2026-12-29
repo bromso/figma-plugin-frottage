@@ -15,6 +15,11 @@ type Axis = "H" | "V";
 
 /** How far apart two measurements may be and still mean the same; the verifier's 1 px. */
 const TOL = 1;
+/**
+ * How far a child may sit from the edge its row aligns to and still be in the row: an icon moved a
+ * pixel or two to sit on its text's line. Auto layout then places it on the edge.
+ */
+const NUDGE = 2;
 /** How close a wrapper's box must be to its child's for the two to be one thing. */
 const MATCH = 0.5;
 
@@ -411,8 +416,8 @@ function fitsCross(
   if (align === "BASELINE") return true;
   return slots.every((s) => {
     if (stretched(s)) return near(s.crossStart, lo);
-    if (align === "MIN") return near(s.crossStart, lo);
-    if (align === "MAX") return near(s.crossEnd, hi);
+    if (align === "MIN") return near(s.crossStart, lo, NUDGE);
+    if (align === "MAX") return near(s.crossEnd, hi, NUDGE);
     return near(s.crossStart - lo, hi - s.crossEnd);
   });
 }
