@@ -1,5 +1,14 @@
 # @repo/capture-dom
 
+## 0.23.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.23.4
+  - @repo/component-probe@0.23.4
+  - @repo/ui-libraries@0.1.4
+
 ## 0.23.3
 
 ### Patch Changes

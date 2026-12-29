@@ -1,5 +1,16 @@
 # @repo/design-plugin
 
+## 0.23.4
+
+### Patch Changes
+
+- [#128](https://github.com/bromso/figma-plugin-frottage/pull/128) [`8e842c7`](https://github.com/bromso/figma-plugin-frottage/commit/8e842c7ee578ec49a680f3f342fec43dd789147b) Thanks [@bromso](https://github.com/bromso)! - A flex row keeps auto layout when a child sits up to 2 px from the edge the row aligns to, as an icon does when the page nudges it onto its text's line. Auto layout places that child on the edge. On Mainline's Astro build the accordion triggers are auto layout again, so they join their component on every device.
+
+- [#126](https://github.com/bromso/figma-plugin-frottage/pull/126) [`9e13662`](https://github.com/bromso/figma-plugin-frottage/commit/9e1366285f761e7fa16ed49545894a15d38324d4) Thanks [@bromso](https://github.com/bromso)! - A site component is now one component across devices when its element could not be matched between them: parts that stand for the same landmark (header, footer, navigation) are joined when each device has exactly one. On Mainline, `Footer`, `Footer 2` and `Footer 3` are one `Footer` with a `Device` property.
+- Updated dependencies []:
+  - @repo/common@2.15.10
+  - @repo/ui@2.15.10
+
 ## 0.23.3
 
 ### Patch Changes
