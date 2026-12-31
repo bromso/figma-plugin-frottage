@@ -1466,6 +1466,83 @@ describe("components across devices", () => {
     expect(merge.report).toContain("Card: 2 sizes follow the breakpoint.");
   });
 
+  /** A coded Quote: a column that hugs a nested Quote body of a fixed height, taller than its text. */
+  function quote(id: string, height: number): ElementNode {
+    const base = el(id, [0, 0]);
+    const column: ElementNode["layout"] = {
+      ...base.layout,
+      display: "flex",
+      flexDirection: "column",
+      flexWrap: "nowrap",
+      justifyContent: "normal",
+      alignItems: "flex-start",
+      gap: [0, 0],
+      position: "static",
+      padding: [0, 0, 0, 0],
+      margin: [0, 0, 0, 0],
+      order: 0,
+      grow: 0,
+      shrink: 1,
+    };
+    const text = textNode(`${id}-t`, {
+      text: "Said",
+      box: { x: 0, y: 0, w: 40, h: 16 },
+      lines: [{ x: 0, y: 0, w: 40, h: 16 }],
+      runs: [run({ end: 4 })],
+    });
+    const body = el(
+      `${id}-body`,
+      [0, 0],
+      [text],
+      {
+        layout: column,
+        style: { ...base.style, backgroundColor: white },
+        component: { source: "react", name: "QuoteBody", props: {} },
+      },
+      [300, height]
+    );
+    return el(
+      id,
+      [0, 0],
+      [body],
+      {
+        layout: column,
+        style: { ...base.style, backgroundColor: white },
+        component: { source: "react", name: "Quote", props: {} },
+      },
+      [300, height]
+    );
+  }
+
+  // Measured in Figma: a nested instance in a main takes a height variable, and shows each
+  // Breakpoint mode's value inside the outer component's instances.
+  test("a card whose nested component is another fixed height on the Phone follows the breakpoint", () => {
+    const merge = mergeDevices([
+      on("Laptop", [quote("la", 534), quote("lb", 534)]),
+      on("Phone", [quote("pa", 476), quote("pb", 476)]),
+    ]);
+    const outer = (plan: LayerPlan) =>
+      instancesOf(plan)
+        .filter((o) => o.key === "component:Quote")
+        .map((o) => o.id);
+    expect(outer(merge.plans[0] as LayerPlan)).toEqual(["la", "lb"]);
+    expect(outer(merge.plans[1] as LayerPlan)).toEqual(["pa", "pb"]);
+    expect(merge.report.some((line) => line.includes("look different"))).toBe(false);
+    const nested = merge.components.find((o) => o.op === "instance" && o.sizeKeys);
+    expect(nested?.sizeKeys).toEqual({ h: "theme:size/quote/quotebody/height" });
+    expect(merge.report).toContain("Quote: 1 size follows the breakpoint.");
+  });
+
+  test("a card whose nested component is another fixed height on one frame stays as it is", () => {
+    const merge = mergeDevices([
+      on("Laptop", [quote("la", 534), quote("lb", 534), quote("lc", 400)]),
+    ]);
+    const laptop = instancesOf(merge.plans[0] as LayerPlan).filter(
+      (o) => o.key === "component:Quote"
+    );
+    expect(laptop.map((o) => o.id)).toEqual(["la", "lb"]);
+  });
+
   test("an extra makes no frame, so its buttons neither count nor make a variant", () => {
     const lg = on("Laptop", [
       ...pair("x").map((b) => btn(b.id, { variant: "outline", size: "icon" }, { pad: 8, bg: red })),
