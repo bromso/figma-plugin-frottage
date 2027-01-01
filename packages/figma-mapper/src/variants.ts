@@ -130,10 +130,11 @@ function placed(child: Tree, parent: Tree): string {
 const wrapped = (node: Tree): string[] => (rewraps(node) ? ["w", "h", "wrap", "lineCount"] : []);
 
 /**
- * Whether a layer in a main can take its size from a variable. A text's size is its lines', and a
- * nested component's is its own main's.
+ * Whether a layer in a main can take its size from a variable. A text's size is its lines'. A
+ * nested component can: its instance in the main binds the size, and shows each Breakpoint mode's
+ * value inside the outer component's instances (measured in Figma).
  */
-const sizable = (node: Tree) => node.op.op !== "text" && !node.component;
+const sizable = (node: Tree) => node.op.op !== "text";
 
 /** What a layer a variable can size leaves out of a look without sizes. */
 const unsized = (node: Tree, looks: Looks): string[] =>
@@ -141,7 +142,13 @@ const unsized = (node: Tree, looks: Looks): string[] =>
 
 /** What a child adds to its parent's look: an occurrence of a set reads as that set, any variant. */
 function childLook(child: Tree, parent: Tree, looks: Looks): string {
-  if (child.component) return `${placed(child, parent)}${bareTag(child.component.tag, child)}`;
+  if (child.component) {
+    // Without sizes it is its set alone: a variable can hold the size it is fixed at.
+    const tag = looks.sizeless
+      ? `tag:${child.component.tag}:`
+      : bareTag(child.component.tag, child);
+    return `${placed(child, parent)}${tag}`;
+  }
   return `${placed(child, parent)}${innerLook(child, looks)}`;
 }
 
@@ -740,7 +747,7 @@ function fixedSize({ op }: Tree, field: "w" | "h"): number | undefined {
 
 /**
  * The fixed sizes below `a`'s root that `b` has otherwise, for two occurrences that look alike
- * without sizes: every layer a variable can size, down to nested components.
+ * without sizes: every layer a variable can size, a nested component included but not below it.
  */
 function sizeDiffs(a: Tree, b: Tree): SizeAt[] {
   const out: SizeAt[] = [];
@@ -756,7 +763,8 @@ function sizeDiffs(a: Tree, b: Tree): SizeAt[] {
           out.push({ path, field });
         }
       }
-      stack.push({ a: child, b: other, path });
+      // A nested component's own layers are its main's.
+      if (!child.component) stack.push({ a: child, b: other, path });
     }
   }
   const rank = (at: SizeAt) => `${at.path.join(".")}|${at.field === "w" ? 0 : 1}`;
@@ -979,7 +987,8 @@ function buildSet(
       }
       sizes.push({
         component: name,
-        layer: layer.op.name,
+        // A nested component goes by its own name: its layer's is often its first text's.
+        layer: layer.component?.set?.name ?? layer.component?.name ?? layer.op.name,
         id: `${component.key}/${layer.op.id}`,
         field: at.field,
         values,

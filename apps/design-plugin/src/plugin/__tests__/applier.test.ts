@@ -2928,27 +2928,54 @@ describe("a device set", () => {
     expect(r.rootIds.map((id) => f.node(id).parent)).toEqual([f.page, f.page]);
   });
   /** Two frames with an instance each of a shared Tile whose icon box may bind its size. */
-  async function tiles(sizeKeys: PlanOp["sizeKeys"]) {
+  async function tiles(sizeKeys: PlanOp["sizeKeys"], nested = false) {
     const f = fakeFigma();
     const a = createApplier(f.figma);
     await a.beginDeviceSet(open("current-page"));
     const key = "component:Tile";
-    const components: PlanOp[] = [
-      frame(`${key}/n`, null, {
-        name: "Tile",
-        w: 80,
-        h: 80,
-        childCount: 1,
-        component: { key, name: "Tile" },
-      }),
-      frame(`${key}/i`, `${key}/n`, {
-        name: "Icon",
-        w: 32,
-        h: 32,
-        layout: { mode: "NONE" },
-        ...(sizeKeys ? { sizeKeys } : {}),
-      }),
-    ];
+    const inner = "component:Inner";
+    const tile = frame(`${key}/n`, null, {
+      name: "Tile",
+      w: 80,
+      h: 80,
+      childCount: 1,
+      component: { key, name: "Tile" },
+    });
+    const components: PlanOp[] = nested
+      ? [
+          frame(`${inner}/n`, null, {
+            name: "Inner",
+            w: 32,
+            h: 32,
+            layout: { mode: "NONE" },
+            component: { key: inner, name: "Inner" },
+          }),
+          tile,
+          {
+            op: "instance",
+            id: `${key}/i`,
+            parent: `${key}/n`,
+            name: "Inner",
+            x: 0,
+            y: 0,
+            w: 32,
+            h: 32,
+            key: inner,
+            resize: false,
+            overrides: [],
+            ...(sizeKeys ? { sizeKeys } : {}),
+          },
+        ]
+      : [
+          tile,
+          frame(`${key}/i`, `${key}/n`, {
+            name: "Icon",
+            w: 32,
+            h: 32,
+            layout: { mode: "NONE" },
+            ...(sizeKeys ? { sizeKeys } : {}),
+          }),
+        ];
     const devices = [
       { device: "Desktop", breakpoint: "lg", w: 1440 },
       { device: "Phone", breakpoint: "base", w: 390 },
@@ -2961,7 +2988,12 @@ describe("a device set", () => {
         version: { index, label: d.device },
         device: { mode: d.device, breakpoint: d.breakpoint },
         ...(index === 0
-          ? { components: { keys: [key], device: { mode: "Desktop", breakpoint: "lg" } } }
+          ? {
+              components: {
+                keys: nested ? [inner, key] : [key],
+                device: { mode: "Desktop", breakpoint: "lg" },
+              },
+            }
           : {}),
       });
       await a.importTokens(
@@ -3002,6 +3034,16 @@ describe("a device set", () => {
     expect(icons.map((icon) => f.sizeIn(icon))).toEqual([
       { width: 32, height: 32 },
       { width: 16, height: 16 },
+    ]);
+  });
+
+  // Measured in Figma: a nested instance in a main takes the binding, and shows each mode's value.
+  test("a nested instance in a main bound to a size by breakpoint shows each frame's size", async () => {
+    const { f, icons, failures } = await tiles({ h: themeGap.key }, true);
+    expect(failures).toBe(0);
+    expect(icons.map((icon) => f.sizeIn(icon))).toEqual([
+      { width: 32, height: 32 },
+      { width: 32, height: 16 },
     ]);
   });
 
