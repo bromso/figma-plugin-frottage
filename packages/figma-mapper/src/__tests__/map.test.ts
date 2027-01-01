@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { CaptureNode, ElementNode } from "@repo/capture-schema";
+import type { CaptureNode, ElementNode, TextNode } from "@repo/capture-schema";
 import {
   batchOps,
   DEFAULT_IMPORT_OPTIONS,
@@ -1742,5 +1742,50 @@ describe("prototype links", () => {
     // The main holds no link of its own to show.
     const main = plan.ops.find((o) => o.op === "frame" && o.component);
     expect(main?.link).toBeUndefined();
+  });
+});
+
+describe("a page wider than its device", () => {
+  const wide = (body: number, text: Partial<TextNode> = {}, over: Partial<ElementNode> = {}) => {
+    const link = textNode("link", { box: { x: 52, y: 40, w: 853, h: 20 }, ...text });
+    const c = cap(
+      el(
+        "root",
+        [0, 0],
+        [el("body", [0, 0], [el("p", [16, 40], [link], over, [358, 20])], {}, [body, 600])],
+        {},
+        [905, 600]
+      )
+    );
+    c.source.viewport = { w: 390, h: 600 };
+    c.source.scrollSize = { w: 905, h: 600 };
+    return mapCapture(c, inter);
+  };
+  const line = /905 px wide on the site/;
+
+  test("keeps the device's width when only layers inside reach past it, and says so", () => {
+    const plan = wide(390);
+    const root = plan.ops.find((o) => o.id === "root") as FramePlanOp;
+    expect(root.w).toBe(390);
+    expect(root.clips).toBe(false);
+    // What reaches past stays where the page drew it.
+    const link = plan.ops.find((o) => o.id === "link");
+    expect((link as { w: number }).w).toBe(853);
+    expect(plan.report.warnings.filter((w) => line.test(w))).toEqual([
+      "The page is 905 px wide on the site, wider than its 390 px device: 1 layer reaches past the frame.",
+    ]);
+  });
+
+  test("keeps the page's width when the page itself is laid out wider", () => {
+    const plan = wide(905);
+    expect((plan.ops.find((o) => o.id === "root") as FramePlanOp).w).toBe(905);
+    expect(plan.report.warnings.some((w) => line.test(w))).toBe(false);
+  });
+
+  test("says nothing of a page that fits", () => {
+    const c = cap(el("root", [0, 0], [el("body", [0, 0], [], {}, [390, 600])], {}, [390, 600]));
+    c.source.viewport = { w: 390, h: 600 };
+    const plan = mapCapture(c, inter);
+    expect(plan.report.warnings.some((w) => /wide on the site/.test(w))).toBe(false);
   });
 });
