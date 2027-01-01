@@ -1,5 +1,17 @@
 # @repo/figma-mapper
 
+## 0.24.0
+
+### Minor Changes
+
+- [#129](https://github.com/bromso/figma-plugin-frottage/pull/129) [`c1052ae`](https://github.com/bromso/figma-plugin-frottage/commit/c1052ae7c4b3e3224a785afcfec3f9494053acb4) Thanks [@bromso](https://github.com/bromso)! - A component nested inside another one can have a fixed size that differs between breakpoints: its copy in the outer component takes a size variable with one value per Breakpoint mode, as a picture or icon already does. Before, the outer component's occurrences on other devices stayed plain frames. On Mainline's Astro build the testimonial cards on tablet and phone now join their Card component.
+
+### Patch Changes
+
+- [#131](https://github.com/bromso/figma-plugin-frottage/pull/131) [`32d8049`](https://github.com/bromso/figma-plugin-frottage/commit/32d80493a7fa416096f6fc7e66ad260f3e64fb8f) Thanks [@bromso](https://github.com/bromso)! - Where occurrences with the same props look different, the variant is now the look most of them share, counted over every frame, and not the first one met. An occurrence the code gives props to also joins its variant with its own padding, shadow and the other values an instance keeps, as a marker-only button already did. Before, one customised button met first took the variant and the ordinary ones stayed plain frames: on Mainline's Astro build the buttons that stay frames drop from 34 to 12, on the Next.js build from 21 to 18.
+- Updated dependencies []:
+  - @repo/capture-schema@0.24.0
+
 ## 0.23.4
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @repo/component-probe
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/capture-schema@0.24.0
+  - @repo/ui-libraries@0.1.5
+
 ## 0.23.4
 
 ### Patch Changes
