@@ -16,8 +16,15 @@ type VNode = {
   suspense?: { activeBranch?: VNode | null } | null;
 };
 
-// Vue's own wrappers, which render their slot's element rather than one of their own.
-const BUILT_IN = new Set(["Transition", "TransitionGroup", "BaseTransition", "KeepAlive"]);
+// Vue's own wrappers, which render their slot's element rather than one of their own, or, for a
+// lazily loaded component (`defineAsyncComponent`, Nuxt's `Lazy…`), the component once it has loaded.
+const BUILT_IN = new Set([
+  "Transition",
+  "TransitionGroup",
+  "BaseTransition",
+  "KeepAlive",
+  "AsyncComponentWrapper",
+]);
 // Bounds the walk on a huge or cyclic tree.
 const MAX_NODES = 50_000;
 
