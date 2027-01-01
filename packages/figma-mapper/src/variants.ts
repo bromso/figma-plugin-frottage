@@ -641,10 +641,25 @@ type Part = {
   ref: Tree;
 };
 
-/** An entry's variants against fixed axes; occurrences that look different are counted. */
-function partsOf(side: Side, { kept, booleans }: Axes): { parts: Part[]; notJoined: number } {
+/** An occurrence's prop values on the kept axes, as one key. */
+const combinationIn = (side: Side, { kept, booleans }: Axes) => {
   const propValue = propValueIn(side, booleans);
-  const combination = (node: Tree) => JSON.stringify(kept.map((k) => propValue(node, k)));
+  return (node: Tree) => JSON.stringify(kept.map((k) => propValue(node, k)));
+};
+
+/**
+ * An entry's variants against fixed axes; occurrences that look different are counted. A variant
+ * is the look most of its occurrences share: `shared` counts a look over every entry that decides,
+ * then the entry's own count says, then the first met.
+ */
+function partsOf(
+  side: Side,
+  axes: Axes,
+  shared: (node: Tree) => number = () => 0
+): { parts: Part[]; notJoined: number } {
+  const { kept, booleans } = axes;
+  const propValue = propValueIn(side, booleans);
+  const combination = combinationIn(side, axes);
   let notJoined = 0;
   const groups = new Map<string, Tree[]>();
   const slots = new Map<Tree[], number[][]>();
@@ -656,28 +671,81 @@ function partsOf(side: Side, { kept, booleans }: Axes): { parts: Part[]; notJoin
     slots.set(members, [...(slots.get(members) ?? []), path]);
     return true;
   };
+  const tunes = new Map<Tree, Tree>();
+  /** Whether `node` looks like `members` but for what `rootLike` gives its root. */
+  const fitsTuned = (members: Tree[], node: Tree) => {
+    const first = members[0] as Tree;
+    return rootLook(treeLike(node, first), side.looks, true, true) === side.sizedOf(first);
+  };
+  /** Joins `node` to `members` as one that keeps its own root, where it has something to keep. */
+  const tune = (members: Tree[], node: Tree): boolean => {
+    if (rootLike(node.op, (members[0] as Tree).op) === node.op) return false;
+    tunes.set(node, members[0] as Tree);
+    members.push(node);
+    return true;
+  };
+  const combos = new Map<string, Tree[]>();
   for (const node of side.coded) {
     const c = combination(node);
-    const members = groups.get(c);
-    if (!members) groups.set(c, [node]);
-    else if (side.bareOf(members[0] as Tree) === side.bareOf(node)) members.push(node);
-    else if (!slotted(members, node, false)) notJoined++;
+    const all = combos.get(c);
+    if (all) all.push(node);
+    else combos.set(c, [node]);
   }
-  const tunes = new Map<Tree, Tree>();
+  for (const [c, all] of combos) {
+    // One combination's looks, each in the order it was met.
+    const looks = new Map<string, Tree[]>();
+    for (const node of all) {
+      const look = side.bareOf(node);
+      const alike = looks.get(look);
+      if (alike) alike.push(node);
+      else looks.set(look, [node]);
+    }
+    const [first] = looks.values() as unknown as [Tree[]];
+    let most = first;
+    for (const alike of looks.values()) {
+      const [n, m] = [shared(alike[0] as Tree), shared(most[0] as Tree)];
+      if (n > m || (n === m && alike.length > most.length)) most = alike;
+    }
+    /** The variant as `alike`'s look: who joins it by a slot or with a root of its own. */
+    const attempt = (alike: Tree[]) => {
+      const members = [...alike];
+      const base = new Set(alike);
+      const paths: number[][] = [];
+      const own: Tree[] = [];
+      let failed = 0;
+      for (const node of all) {
+        if (base.has(node)) continue;
+        const path = slotPath(members[0] as Tree, node, side.looks, false);
+        // The code names its variant, so beyond a slot only what an instance keeps may differ.
+        const keeps =
+          !path &&
+          fitsTuned(members, node) &&
+          rootLike(node.op, (members[0] as Tree).op) !== node.op;
+        if (path) paths.push(path);
+        else if (keeps) own.push(node);
+        else failed++;
+        if (path || keeps) members.push(node);
+      }
+      return { members, paths, own, failed };
+    };
+    // The look most share, unless the first met lets them all join: a slot opens one way.
+    let made = attempt(most);
+    if (made.failed > 0 && first !== most) {
+      const other = attempt(first);
+      if (other.failed === 0) made = other;
+    }
+    groups.set(c, made.members);
+    if (made.paths.length > 0) slots.set(made.members, made.paths);
+    for (const node of made.own) tunes.set(node, made.members[0] as Tree);
+    notJoined += made.failed;
+  }
   /**
    * Joins `node` to the one variant it looks like but for what `rootLike` gives its root, which
    * Figma keeps on an instance. One that fits two this way could be either, so it joins neither.
    */
   const tuned = (node: Tree): boolean => {
-    const fits = [...groups.values()].filter((m) => {
-      const first = m[0] as Tree;
-      return rootLook(treeLike(node, first), side.looks, true, true) === side.sizedOf(first);
-    });
-    const members = fits.length === 1 ? fits[0] : undefined;
-    if (!members || rootLike(node.op, (members[0] as Tree).op) === node.op) return false;
-    tunes.set(node, members[0] as Tree);
-    members.push(node);
-    return true;
+    const fits = [...groups.values()].filter((m) => fitsTuned(m, node));
+    return fits.length === 1 && tune(fits[0] as Tree[], node);
   };
   for (const node of side.late) {
     // Nothing but the look ties it to a variant, so its size must match too.
@@ -794,8 +862,24 @@ function buildSet(
   const { kept } = axes;
   let notJoined = 0;
   const byVariant = new Map<string, Part[]>();
+  // Each variant's main entry, and the others that look like it.
+  const norm = (op: PlanOp) => bound(site ? uncoloured(op) : op, switches);
+  const cross = newLooks(norm);
+  // How many occurrences share a look, over the entries that decide: one page's first is not all.
+  const counts = new Map<string, number>();
+  // Without sizes: one card is as many sizes as there are devices.
+  const sizeless = newLooks(norm, true);
+  const lookKey = (side: Side, node: Tree) =>
+    `${combinationIn(side, axes)(node)}${rootLook(node, sizeless, true)}`;
   for (const side of sides) {
-    const made = partsOf(side, axes);
+    if (!decides(side)) continue;
+    for (const node of side.coded) {
+      const key = lookKey(side, node);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  for (const side of sides) {
+    const made = partsOf(side, axes, (node) => counts.get(lookKey(side, node)) ?? 0);
     if (decides(side)) notJoined += made.notJoined;
     for (const part of made.parts) {
       const variantName = part.values.map(([k, v]) => `${k}=${v}`).join(", ");
@@ -805,11 +889,7 @@ function buildSet(
     }
   }
 
-  // Each variant's main entry, and the others that look like it.
-  const norm = (op: PlanOp) => bound(site ? uncoloured(op) : op, switches);
-  const cross = newLooks(norm);
   const crossLook = (part: Part, bare: boolean) => rootLook(part.ref, cross, bare);
-  const sizeless = newLooks(norm, true);
   // As each entry shows it, whatever binds its values: one page's tokens are not another's.
   const shown = newLooks((op) => (site ? uncoloured(op) : op));
   const rangeOf = (part: Part) => sizing?.rangeAt[part.side.entry] ?? 0;
