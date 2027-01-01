@@ -226,8 +226,10 @@ describe("a set from the page's components", () => {
   });
 
   test("two that look different are counted together", () => {
+    // As many as the variant's own look has, which was met first.
     const p = plan([
       ...mainline(),
+      button("g", { variant: "outline" }, { bg: white, label: "G" }),
       button("e", { variant: "outline" }, { bg: red }),
       button("f", { variant: "outline" }, { bg: red }),
     ]);
@@ -310,6 +312,45 @@ describe("a set from the page's components", () => {
       expect(instance(p, "s")?.w).toBe(80);
     });
 
+    test("named in the code and met first, it still joins the look most of its variant share", () => {
+      const own = button(
+        "s",
+        { variant: "outline" },
+        { bg: white, padX: 12, label: "S", icon: ARROW, trailing: true, shadow: 0.1 }
+      );
+      const p = plan([
+        own,
+        button("b", { variant: "outline" }, { bg: white, label: "B" }),
+        button("b2", { variant: "outline" }, { bg: white, label: "B2" }),
+        button("c", {}, { bg: black, label: "C" }),
+      ]);
+      expect(main(p, outline)?.layout).toMatchObject({ padding: [16, 16, 16, 16] });
+      expect(main(p, outline)?.effects).toEqual([]);
+      expect(instance(p, "b")?.key).toBe(outline);
+      expect(instance(p, "b")?.overrides).toEqual([]);
+      expect(instance(p, "b2")?.overrides).toEqual([]);
+      expect(instance(p, "s")?.key).toBe(outline);
+      expect(instance(p, "s")?.overrides).toEqual([
+        expect.objectContaining({ kind: "root", padding: [16, 12, 16, 12] }),
+      ]);
+      expect(p.report.warnings.filter((w) => w.includes("different"))).toEqual([]);
+    });
+
+    test("one of another colour met first stays as it is, and the others are the variant", () => {
+      const p = plan([
+        button("r", { variant: "outline" }, { bg: red, label: "R" }),
+        button("b", { variant: "outline" }, { bg: white, label: "B" }),
+        button("b2", { variant: "outline" }, { bg: white, label: "B2" }),
+        button("c", {}, { bg: black, label: "C" }),
+      ]);
+      expect(instance(p, "b")?.key).toBe(outline);
+      expect(instance(p, "b2")?.key).toBe(outline);
+      expect(instance(p, "r")).toBeUndefined();
+      expect(p.report.warnings.filter((w) => w.includes("different"))).toEqual([
+        "1 button looks different from its Button variant and stays as it is.",
+      ]);
+    });
+
     test("its icon is the variant's, shown or not", () => {
       const p = plan([...pair(), stories()]);
       expect(main(p, outline)?.component?.properties).toContainEqual({
@@ -352,10 +393,23 @@ describe("a set from the page's components", () => {
       );
     });
 
-    test("a button the code gives props to still has to look like its variant", () => {
+    test("a button the code gives props to joins its variant the same way", () => {
       const p = plan([
         ...mainline(),
         button("e", { variant: "outline" }, { bg: white, padX: 12, label: "E" }),
+      ]);
+      expect(instance(p, "e")?.key).toBe("set:Button|Variant=outline, Size=default");
+      expect(instance(p, "e")?.overrides).toEqual([
+        expect.objectContaining({ kind: "root", padding: [16, 12, 16, 12] }),
+      ]);
+      expect(instance(p, "b")?.overrides).toEqual([]);
+      expect(p.report.warnings.filter((w) => w.includes("different"))).toEqual([]);
+    });
+
+    test("one the code gives props to, of another colour, stays as it is", () => {
+      const p = plan([
+        ...mainline(),
+        button("e", { variant: "outline" }, { bg: red, padX: 12, label: "E" }),
       ]);
       expect(instance(p, "e")).toBeUndefined();
       expect(p.report.warnings).toContain(
