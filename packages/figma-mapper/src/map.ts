@@ -482,6 +482,43 @@ export function mapCapture(
  * plan to make them again across its frames (`DeviceEntry.components`). Null with components off
  * or none named. The input stays out of the plan, which crosses postMessage.
  */
+/**
+ * The page's root at its device's width, where only layers inside it reach past that width: a long
+ * address that cannot wrap, a divider drawn wider. The walker gives the root the scrollable width,
+ * which leaves the page at the device's width with an empty strip beside it. A page that is itself
+ * laid out wider keeps its width.
+ */
+function deviceWide(
+  root: CaptureNode,
+  device: number,
+  warn: (message: string) => void
+): CaptureNode {
+  const past = (node: CaptureNode) => node.box.x + node.box.w > device + 0.5;
+  if (root.kind !== "element" || !(device > 0) || !past(root)) return root;
+  const shown = root.children.filter((child) => child.visible);
+  if (shown.length === 0 || shown.some(past)) return root;
+  // The deepest layers that reach past and that nothing above them clips: what hangs over the edge.
+  let count = 0;
+  const stack: CaptureNode[] = [...shown];
+  while (stack.length > 0) {
+    const node = stack.pop() as CaptureNode;
+    if (!node.visible) continue;
+    const inside = node.kind === "element" ? node.children : [];
+    if (past(node) && !inside.some((child) => child.visible && past(child))) count++;
+    if (node.kind !== "element") continue;
+    // What a layer clips does not widen the page.
+    if (node.style.overflow.split(/\s+/).some((o) => o !== "" && o !== "visible")) continue;
+    stack.push(...inside);
+  }
+  const wide = Math.round(root.box.w);
+  warn(
+    `The page is ${wide} px wide on the site, wider than its ${Math.round(device)} px device: ${count} ${
+      count === 1 ? "layer reaches" : "layers reach"
+    } past the frame.`
+  );
+  return { ...root, box: { ...root.box, w: device } };
+}
+
 export function mapCaptureParts(
   capture: Capture,
   available: FontRef[],
@@ -515,7 +552,7 @@ export function mapCaptureParts(
 
   const ignoredFilters = new Map<string, number>();
   // Boxes inside a rotated element are turned back first, so everything below reads local space.
-  const pageRoot = unrotateTree(capture.root, warn);
+  const pageRoot = deviceWide(unrotateTree(capture.root, warn), capture.source.viewport.w, warn);
   let scaledLayers = 0;
   let skewedLayers = 0;
   /** The rotation to apply to a layer, counting the scale and skew of its transform that are left out. */
