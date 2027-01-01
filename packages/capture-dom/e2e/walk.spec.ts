@@ -2866,3 +2866,63 @@ async function addButtons(page: Page, label: string): Promise<void> {
     document.querySelector("main")?.append(actions);
   }, label);
 }
+
+test.describe("an icon drawn by a mask", () => {
+  const glyph =
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m21 21l-4.34-4.34'/%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3C/g%3E%3C/svg%3E\")";
+  const icon = (style: string, inner = "") =>
+    `<span id="i" style="display:inline-block;width:20px;height:20px;background-color:rgb(0, 193, 106);${style.replaceAll('"', "&quot;")}">${inner}</span>`;
+  const run = async (page: Page, html: string) => {
+    await page.setContent(`<body>${html}</body>`);
+    await page.addScriptTag({ content: bundle });
+    return runCapture(page, "x");
+  };
+
+  test("is captured as a vector in the colour behind the mask", async ({ page }) => {
+    const c = await run(
+      page,
+      icon(`mask-image:${glyph};mask-size:100% 100%;mask-repeat:no-repeat`)
+    );
+    const found = svgs(c);
+    expect(found).toHaveLength(1);
+    const svg = found[0];
+    expect(svg?.box.w).toBe(20);
+    expect(svg?.box.h).toBe(20);
+    expect(svg?.markup).toContain('viewBox="0 0 24 24"');
+    expect(svg?.markup).toContain('width="20"');
+    expect(svg?.markup).toContain('stroke="#00c16a"');
+    expect(svg?.markup).toContain('fill="none"');
+    expect(svg?.markup).toContain('d="m21 21l-4.34-4.34"');
+    expect(svg?.markup).not.toContain("black");
+  });
+
+  test("a shape with no paint of its own is filled with that colour", async ({ page }) => {
+    const filled =
+      'url("data:image/svg+xml;base64,' +
+      Buffer.from(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M0 0h24v24H0z'/></svg>"
+      ).toString("base64") +
+      '")';
+    const c = await run(page, icon(`mask-image:${filled};mask-size:100% 100%`));
+    expect(svgs(c)[0]?.markup).toContain('fill="#00c16a"');
+  });
+
+  test("any other mask stays the box it was", async ({ page }) => {
+    const masks = [
+      "mask-image:linear-gradient(black, transparent)",
+      `mask-image:${glyph}, ${glyph};mask-size:100% 100%`,
+      `mask-image:${glyph};mask-size:10px 10px`,
+      `mask-image:${glyph};mask-size:100% 100%;border:1px solid red`,
+      `mask-image:${glyph};mask-size:100% 100%;background-image:linear-gradient(red, blue)`,
+    ];
+    for (const style of masks) {
+      expect(svgs(await run(page, icon(style)))).toHaveLength(0);
+    }
+    const withText = await run(page, icon(`mask-image:${glyph};mask-size:100% 100%`, "Hello"));
+    expect(svgs(withText)).toHaveLength(0);
+    const scripted =
+      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cstyle%3Epath%7Bfill:red%7D%3C/style%3E%3Cpath d='M0 0h24v24H0z'/%3E%3C/svg%3E\")";
+    const styled = await run(page, icon(`mask-image:${scripted};mask-size:100% 100%`));
+    expect(svgs(styled)).toHaveLength(0);
+  });
+});

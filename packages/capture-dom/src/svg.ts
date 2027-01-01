@@ -504,3 +504,86 @@ export function serialiseSvg(el: SVGSVGElement, report: SvgReport = emptySvgRepo
 
   return new win.XMLSerializer().serializeToString(root);
 }
+
+const MASK_URL = /^url\(\s*"((?:[^"\\]|\\.)*)"\s*\)$/;
+const MASK_DATA = /^data:image\/svg\+xml((?:;[^,;]*)*),([\s\S]*)$/i;
+/** What a mask's glyph may be built from; anything else leaves the element as it was. */
+const MASK_TAGS = new Set("svg g path rect circle ellipse line polyline polygon".split(" "));
+
+/**
+ * The drawing of an icon that a page paints as a solid colour seen through one inline SVG mask, as
+ * Iconify's CSS icons are: the mask's own shapes, painted in that colour at the element's size.
+ * Null for any mask this does not cover, and for a glyph that holds more than plain opaque shapes.
+ *
+ * A mask image shows the colour wherever the image is opaque, whatever its own colour, so every
+ * paint becomes `color`. Like `serialiseSvg`, the result is built fresh from named shapes and
+ * drawing attributes only.
+ */
+export function maskIconSvg(
+  mask: string,
+  color: { r: number; g: number; b: number; a: number },
+  w: number,
+  h: number,
+  doc: Document
+): string | null {
+  const url = MASK_URL.exec(mask.trim());
+  const data = url ? MASK_DATA.exec((url[1] ?? "").replace(/\\(.)/g, "$1")) : null;
+  const win = doc.defaultView as (Window & typeof globalThis) | null;
+  if (!data || !win || !(w > 0) || !(h > 0)) return null;
+  let text = "";
+  try {
+    if (/;base64$/i.test(data[1] ?? "")) {
+      const bytes = Uint8Array.from(win.atob((data[2] ?? "").trim()), (ch) => ch.charCodeAt(0));
+      text = new TextDecoder().decode(bytes);
+    } else {
+      text = decodeURIComponent(data[2] ?? "");
+    }
+  } catch {
+    return null;
+  }
+  if (text.length > MAX_SVG_BYTES) return null;
+  const source = new win.DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+  if (!source || source.localName !== "svg" || source.namespaceURI !== SVG_NS) return null;
+
+  const paint = `#${hex2(color.r)}${hex2(color.g)}${hex2(color.b)}`;
+  let elements = 0;
+  const copy = (orig: Element): Element | null => {
+    if (orig.namespaceURI !== SVG_NS || !MASK_TAGS.has(orig.localName)) return null;
+    if (++elements > MAX_ELEMENTS) return null;
+    const clone = doc.createElementNS(SVG_NS, orig.localName);
+    for (const attr of Array.from(orig.attributes)) {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.trim();
+      if (name === "style" || REFERENCING.includes(name) || /url\(/i.test(value)) return null;
+      if (name === "id" || !DRAWING_ATTRIBUTES.has(name)) continue;
+      if (name !== "fill" && name !== "stroke") {
+        clone.setAttribute(attr.name, value);
+        continue;
+      }
+      if (/^(none|transparent)$/i.test(value)) {
+        clone.setAttribute(name, "none");
+        continue;
+      }
+      // A paint that is partly see-through would show the colour fainter there.
+      const c = /^currentcolor$/i.test(value) ? { a: 1 } : parseComputedColor(value);
+      if (!c || c.a < 1) return null;
+      clone.setAttribute(name, paint);
+    }
+    for (const child of Array.from(orig.children)) {
+      const made = copy(child);
+      if (!made) return null;
+      clone.appendChild(made);
+    }
+    return clone;
+  };
+  const root = copy(source);
+  if (!root) return null;
+  if (!root.hasAttribute("fill")) root.setAttribute("fill", paint);
+  root.setAttribute("width", round3(w));
+  root.setAttribute("height", round3(h));
+  if (color.a < 1) {
+    const own = Number.parseFloat(root.getAttribute("opacity") ?? "1");
+    root.setAttribute("opacity", round3((Number.isFinite(own) ? own : 1) * color.a));
+  }
+  return new win.XMLSerializer().serializeToString(root);
+}
