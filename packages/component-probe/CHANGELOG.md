@@ -1,5 +1,14 @@
 # @repo/component-probe
 
+## 0.24.1
+
+### Patch Changes
+
+- [#133](https://github.com/bromso/figma-plugin-frottage/pull/133) [`cc02aeb`](https://github.com/bromso/figma-plugin-frottage/commit/cc02aebbc77745b2206f08c509e10809486400f2) Thanks [@bromso](https://github.com/bromso)! - Vue's wrapper of a lazily loaded component (`AsyncComponentWrapper`, as `defineAsyncComponent` and Nuxt's `Lazy…` components make) is no longer taken as a component. The element takes the name of the component that loaded, or none.
+- Updated dependencies []:
+  - @repo/capture-schema@0.24.1
+  - @repo/ui-libraries@0.1.6
+
 ## 0.24.0
 
 ### Patch Changes
