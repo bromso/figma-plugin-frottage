@@ -1,5 +1,17 @@
 # @repo/design-plugin
 
+## 0.24.0
+
+### Minor Changes
+
+- [#129](https://github.com/bromso/figma-plugin-frottage/pull/129) [`c1052ae`](https://github.com/bromso/figma-plugin-frottage/commit/c1052ae7c4b3e3224a785afcfec3f9494053acb4) Thanks [@bromso](https://github.com/bromso)! - A component nested inside another one can have a fixed size that differs between breakpoints: its copy in the outer component takes a size variable with one value per Breakpoint mode, as a picture or icon already does. Before, the outer component's occurrences on other devices stayed plain frames. On Mainline's Astro build the testimonial cards on tablet and phone now join their Card component.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @repo/common@2.15.11
+  - @repo/ui@2.15.11
+
 ## 0.23.4
 
 ### Patch Changes

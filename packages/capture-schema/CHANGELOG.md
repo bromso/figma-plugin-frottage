@@ -1,5 +1,9 @@
 # @repo/capture-schema
 
+## 0.24.0
+
+No changes in this release.
+
 ## 0.23.4
 
 No changes in this release.
