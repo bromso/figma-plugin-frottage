@@ -48,7 +48,7 @@ import {
   readTransform,
   readZIndex,
 } from "./styles";
-import { emptySvgReport, MAX_SVG_BYTES, SvgTooLargeError, serialiseSvg } from "./svg";
+import { emptySvgReport, MAX_SVG_BYTES, maskIconSvg, SvgTooLargeError, serialiseSvg } from "./svg";
 import { readThemes, walkStyleRules } from "./themes";
 import { createRefReader } from "./token-refs";
 import { cleanUrl, rememberUrl } from "./urls";
@@ -1270,6 +1270,36 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
     return out;
   }
 
+  /**
+   * The drawing of an element that is nothing but a solid colour seen through one inline SVG mask
+   * stretched over it, as an Iconify CSS icon is; null for anything else.
+   */
+  function maskedIcon(el: Element, s: CSSStyleDeclaration, box: Box): string | null {
+    const mask = s.getPropertyValue("mask-image") || s.getPropertyValue("-webkit-mask-image");
+    if (!mask.startsWith('url("data:image/svg+xml')) return null;
+    const size = s.getPropertyValue("mask-size") || s.getPropertyValue("-webkit-mask-size");
+    if (size !== "100% 100%" || boxArea(box) <= 0) return null;
+    if (el.firstElementChild || (el.textContent ?? "").trim() !== "" || shadowRootOf(el, env)) {
+      return null;
+    }
+    if (readPseudo(el, "before", pseudoCtx) || readPseudo(el, "after", pseudoCtx)) return null;
+    if (readLayout(s).padding.some((p) => p > 0)) return null;
+    const style = readStyle(s, box.w, box.h);
+    const edges = style.borders;
+    if (
+      !(style.backgroundColor.a > 0) ||
+      style.backgroundImages.length > 0 ||
+      style.boxShadows.length > 0 ||
+      edges.top.width > 0 ||
+      edges.right.width > 0 ||
+      edges.bottom.width > 0 ||
+      edges.left.width > 0
+    ) {
+      return null;
+    }
+    return maskIconSvg(mask, style.backgroundColor, box.w, box.h, doc);
+  }
+
   /** The one element a collapsible wrapper holds, or null when `el` is not such a wrapper. */
   function wrappedChild(el: Element, s: CSSStyleDeclaration): Element | null {
     if (el === root || el === doc.body || el.namespaceURI !== XHTML) return null;
@@ -1453,6 +1483,11 @@ export function captureDocument(doc: Document, env: CaptureEnv): Capture {
         }
         return [imageNode(leaf, sourceUrl, s, box, el)];
       }
+    }
+
+    if (el.namespaceURI === XHTML && !isRoot) {
+      const markup = maskedIcon(el, s, box);
+      if (markup) return [{ ...leaf, kind: "svg", markup, overflow: "hidden" }];
     }
 
     if (depth >= MAX_DEPTH && (el.firstChild || shadowRootOf(el, env))) {
