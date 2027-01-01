@@ -1,5 +1,15 @@
 # @repo/capture-dom
 
+## 0.24.1
+
+### Patch Changes
+
+- [#135](https://github.com/bromso/figma-plugin-frottage/pull/135) [`d87eda8`](https://github.com/bromso/figma-plugin-frottage/commit/d87eda8c02a6f79e2d50c5f3359a90ce28957e35) Thanks [@bromso](https://github.com/bromso)! - An icon that a page draws with a CSS mask over a solid colour, as Iconify's CSS icons and Nuxt UI's icons are, is captured as a vector instead of a solid square.
+- Updated dependencies [[`cc02aeb`](https://github.com/bromso/figma-plugin-frottage/commit/cc02aebbc77745b2206f08c509e10809486400f2)]:
+  - @repo/component-probe@0.24.1
+  - @repo/capture-schema@0.24.1
+  - @repo/ui-libraries@0.1.6
+
 ## 0.24.0
 
 ### Patch Changes

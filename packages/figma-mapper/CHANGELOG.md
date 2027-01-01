@@ -1,5 +1,13 @@
 # @repo/figma-mapper
 
+## 0.24.1
+
+### Patch Changes
+
+- [#132](https://github.com/bromso/figma-plugin-frottage/pull/132) [`e5688d2`](https://github.com/bromso/figma-plugin-frottage/commit/e5688d2a0eed7540710e3b9296efadd415dced58) Thanks [@bromso](https://github.com/bromso)! - A page that scrolls sideways on the site because a layer inside it reaches past the device now gets a frame at the device's width, with that layer hanging past the edge, and a report line giving the page's width on the site. Before, the frame took the scrollable width and left an empty strip beside the page.
+- Updated dependencies []:
+  - @repo/capture-schema@0.24.1
+
 ## 0.24.0
 
 ### Minor Changes
