@@ -332,6 +332,26 @@ describe("probeComponents", () => {
     expect(found(a)).toEqual({ source: "vue", name: "UButton", props: { size: "md" } });
   });
 
+  test("Vue's wrapper of a lazily loaded component is not a component", () => {
+    const doc = page('<div id="__nuxt"><span>new</span><p>text</p></div>');
+    const [span, p] = [doc.querySelector("span"), doc.querySelector("p")];
+    const badge = { el: span, component: { type: { name: "UBadge" }, props: { size: "sm" } } };
+    const lazy = {
+      el: span,
+      component: { type: { name: "AsyncComponentWrapper" }, props: {}, subTree: badge },
+    };
+    // One that wraps a plain element names nothing.
+    const plain = {
+      el: p,
+      component: { type: { name: "AsyncComponentWrapper" }, props: {}, subTree: { el: p } },
+    };
+    const app = { _container: { _vnode: { children: [lazy, plain] } } };
+    Object.assign(doc.querySelector("#__nuxt") as object, { __vue_app__: app });
+    expect(probeComponents(doc)).toBe(1);
+    expect(found(span)).toEqual({ source: "vue", name: "UBadge", props: { size: "sm" } });
+    expect(p?.hasAttribute(ATTRIBUTE)).toBe(false);
+  });
+
   test("a Vue trigger yields to the component it wraps on the same element", () => {
     const doc = page('<div id="__nuxt"><button>x</button><span>y</span></div>');
     const [button, span] = [doc.querySelector("button"), doc.querySelector("span")];
